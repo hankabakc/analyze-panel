@@ -1,4 +1,5 @@
 import axios from 'axios';
+import type { InternalAxiosRequestConfig } from 'axios';
 import type { ApiResponse, AuthResponse, User } from './types';
 
 /**
@@ -6,19 +7,68 @@ import type { ApiResponse, AuthResponse, User } from './types';
  * OWASP 2026: withCredentials zorunludur, böylece HttpOnly çerezler otomatik iletilir.
  */
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081/api/v1',
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
   withCredentials: true,
   xsrfCookieName: 'XSRF-TOKEN', // Spring Boot'un gönderdiği çerez adı
   xsrfHeaderName: 'X-XSRF-TOKEN', // Axios'un göndereceği header adı
+  // Axios 1.6.2'den beri XSRF başlığını kendiliğinden eklemiyor; açıkça istemek
+  // gerekiyor. Bu satır olmadan CSRF korumalı bütün POST/PUT/DELETE istekleri
+  // 403 döner (PDF yükleme dahil).
+  withXSRFToken: true,
 });
 
 /**
- * Request Interceptor: Artık manuel token eklemeye gerek yok. 
- * Tarayıcı HttpOnly çerezleri otomatik olarak isteğe ekler.
+ * refreshClient: Token yenileme isteği için ayrı istemci.
+ *
+ * Ayrı olmasının iki sebebi var: (1) interceptor'a takılmadığı için yenileme isteği
+ * kendisi 401 dönse bile sonsuz döngü oluşmuyor, (2) CSRF başlığını kendisi ekliyor -
+ * refresh ucu CSRF muafiyet listesinde değil, çıplak axios ile çağrıldığında 403 dönerdi.
  */
-api.interceptors.request.use((config) => {
-  return config;
+const refreshClient = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
+  withCredentials: true,
+  xsrfCookieName: 'XSRF-TOKEN',
+  xsrfHeaderName: 'X-XSRF-TOKEN',
+  withXSRFToken: true,
 });
+
+/**
+ * csrfBasligiEkle: XSRF-TOKEN çerezini okuyup X-XSRF-TOKEN başlığına koyar.
+ *
+ * Axios'un kendi xsrf desteği (withXSRFToken) sürümden sürüme ve isteğin aynı
+ * origin sayılıp sayılmamasına göre değişiyor; sessizce başlık eklemediğinde
+ * CSRF korumalı her istek 403 dönüyor ve sebebi hiçbir yerde görünmüyor.
+ * Bu yüzden başlık burada açıkça ekleniyor - davranış artık tahmine bağlı değil.
+ *
+ * Okuma istekleri (GET/HEAD/OPTIONS) CSRF token'ı gerektirmez.
+ */
+const csrfBasligiEkle = (config: InternalAxiosRequestConfig) => {
+  const method = (config.method ?? 'get').toLowerCase();
+  if (method === 'get' || method === 'head' || method === 'options') return config;
+
+  let token = document.cookie
+    .split('; ')
+    .find((c) => c.startsWith('XSRF-TOKEN='))
+    ?.split('=')[1];
+
+  if (!token) {
+    // Sunucu her yanıtta CSRF çerezini önce siliyor sonra yenisini yazıyor.
+    // Eşzamanlı istekler (yükleme sürerken devam eden rapor sorgulaması gibi)
+    // bu iki adımın arasına denk geldiğinde çerez bir an ortadan kalkıyor ve
+    // istek 403 dönüyordu. Sunucu tarafı durumsuz "double submit" doğrulaması
+    // yaptığı - yani sadece çerez ile başlığın eşit olmasına baktığı - için
+    // istemci eksik çerezi kendisi üretebilir. Güvenlik korunur: başka bir
+    // origin bu alan adına çerez yazamaz, mevcut çerezi de okuyamaz.
+    token = crypto.randomUUID();
+    document.cookie = `XSRF-TOKEN=${token}; path=/; SameSite=Lax`;
+  }
+
+  config.headers.set('X-XSRF-TOKEN', decodeURIComponent(token));
+  return config;
+};
+
+api.interceptors.request.use(csrfBasligiEkle);
+refreshClient.interceptors.request.use(csrfBasligiEkle);
 
 /**
  * Response Interceptor: Backend'den gelen cevapları izler. 
@@ -33,7 +83,7 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
       try {
-        await axios.post('http://localhost:8081/api/v1/auth/refresh', {}, { withCredentials: true });
+        await refreshClient.post('/auth/refresh', {});
         return api(originalRequest);
       } catch (refreshError) {
         localStorage.removeItem('user');

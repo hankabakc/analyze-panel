@@ -51,12 +51,19 @@ public class AuthController {
     @PostMapping("/refresh")
     public ApiResponse<Void> refresh(HttpServletRequest request, HttpServletResponse response) {
         String refreshTokenStr = jwtService.extractTokenFromCookie(request, "refresh_token");
-        
-        if (refreshTokenStr == null) throw new RuntimeException("Refresh token bulunamadı.");
+
+        // Oturumun tamamen dolması olağan bir durumdur, uygulama hatası değil.
+        // Bu yüzden 401 döner: arayüz kullanıcıyı giriş ekranına yollar ve olay
+        // hata izleme sistemine bir arıza olarak düşmez.
+        if (refreshTokenStr == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.UNAUTHORIZED, "Oturum bulunamadı.");
+        }
 
         RefreshToken refreshToken = refreshTokenService.findByToken(refreshTokenStr)
                 .map(refreshTokenService::verifyExpiration)
-                .orElseThrow(() -> new RuntimeException("Refresh token geçersiz."));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.UNAUTHORIZED, "Oturum süresi doldu."));
 
         String newAccessToken = jwtService.generateToken(refreshToken.getUser().getEmail());
         addCookie(response, "access_token", newAccessToken, 900); // 15 dk

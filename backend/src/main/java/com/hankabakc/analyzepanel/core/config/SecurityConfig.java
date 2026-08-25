@@ -46,7 +46,11 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         CsrfTokenRequestAttributeHandler requestHandler = new CsrfTokenRequestAttributeHandler();
-        requestHandler.setCsrfRequestAttributeName("_csrf");
+        // null: CSRF token'ı isteğin başında bir kez yüklenir (eager). Varsayılan
+        // "deferred" modda token yalnızca birileri ona dokununca üretiliyor ve her
+        // dokunuşta yeni bir çerez yazılıyordu; arayüz çerezi okuyup başlığa koyarken
+        // sunucu onu çoktan değiştirmiş oluyor, istek 403 dönüyordu.
+        requestHandler.setCsrfRequestAttributeName(null);
 
         http
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
@@ -67,10 +71,26 @@ public class SecurityConfig {
             .httpBasic(AbstractHttpConfigurer::disable)
             .formLogin(AbstractHttpConfigurer::disable)
             .authorizeHttpRequests(auth -> auth
+                // Hata sayfasına yönlenen istekler (ERROR dispatch) güvenlikten muaf.
+                // Aksi halde istek daha filtre zincirine girmeden patladığında -örneğin
+                // yüklenen dosya boyut sınırını aştığında- kimlik doğrulanamamış sayılıp
+                // asıl hata "Oturum süresi doldu" (401) diye maskeleniyordu.
+                .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                 .requestMatchers("/api/v1/auth/**").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").hasRole("MANAGER")
                 .anyRequest().authenticated()
             )
+            // Kimliği doğrulanmamış istekler 401 döner, 403 değil.
+            // Varsayılan davranışta ikisi de 403 olduğu için arayüzdeki token yenileme
+            // mekanizması (yalnızca 401'de tetikleniyor) hiç çalışmıyordu: access_token
+            // 15 dakikada dolunca kullanıcı "giriş yapmış" görünüyor ama her istek
+            // sessizce 403 dönüyordu. 403 artık sadece "girişli ama yetkisiz" demek.
+            .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
+                response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write(
+                    "{\"success\":false,\"message\":\"Oturum bulunamadı veya süresi doldu.\"}");
+            }))
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             )
@@ -78,7 +98,7 @@ public class SecurityConfig {
             .addFilterBefore(globalWafFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterAfter(rateLimitingFilter, JwtAuthenticationFilter.class);
-        
+
         return http.build();
     }
 

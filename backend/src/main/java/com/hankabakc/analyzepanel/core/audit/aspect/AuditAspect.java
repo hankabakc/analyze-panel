@@ -37,17 +37,36 @@ public class AuditAspect {
         String ipAddress = request.getRemoteAddr();
         String action = auditAction.value();
         
-        // İşlem detaylarını argümanlardan alalım
+        // İşlem detaylarını argümanlardan alalım.
+        //
+        // GÜVENLİK: Argümanlar olduğu gibi yazılamaz. AuthRequest/RegisterRequest birer
+        // record olduğu için toString() çıktıları kullanıcının şifresini de içeriyordu;
+        // bu da giriş şifrelerinin veritabanına düz metin düşmesi demekti. Bu yüzden
+        // yalnızca basit değerler (id, sayı, bayrak) kaydedilir; DTO'lar, servlet
+        // nesneleri ve dosyalar atlanır. Zaten anlamlı olan kısım da bunlar.
         StringBuilder details = new StringBuilder();
         Object[] args = joinPoint.getArgs();
-        if (args != null && args.length > 0) {
+        if (args != null) {
             for (Object arg : args) {
-                if (arg != null) details.append(arg.toString()).append(" ");
+                if (isSafeToLog(arg)) details.append(arg).append(" ");
             }
         }
 
         AuditLog log = new AuditLog(action, userEmail, ipAddress, sanitizeForLog(details.toString().trim()));
         auditLogRepository.save(log);
+    }
+
+    /**
+     * isSafeToLog: Yalnızca kendi başına anlamlı ve hassas veri taşımayan basit
+     * değerlerin kaydedilmesine izin verir. İstek DTO'ları (şifre içerebilir),
+     * servlet nesneleri ve yüklenen dosyalar dışarıda kalır.
+     */
+    private boolean isSafeToLog(Object arg) {
+        return arg instanceof java.util.UUID
+                || arg instanceof Number
+                || arg instanceof Boolean
+                || arg instanceof Enum<?>
+                || arg instanceof CharSequence;
     }
 
     /**

@@ -150,7 +150,7 @@ export default function CumulativeAnalysis() {
               <div className="mt-12 p-10 bg-white/5 border border-white/5 rounded-[3rem] backdrop-blur-md relative z-10">
                  <div className="flex items-center gap-4 mb-8">
                     <TrendingUp className="h-6 w-6 text-indigo-400" />
-                    <h4 className="font-black text-sm uppercase tracking-widest text-indigo-200">AI Global Stratejik Özet</h4>
+                    <h4 className="font-black text-sm uppercase tracking-widest text-indigo-200">Global Stratejik Özet</h4>
                  </div>
                  <p className="text-slate-100 font-bold leading-relaxed text-2xl italic whitespace-pre-line">
                     "{globalSummary || "Veriler harmanlandığında burada öğrencinin genel gelişim serüveni hakkında derinlemesine bir analiz belirecektir."}"

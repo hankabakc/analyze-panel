@@ -63,6 +63,19 @@
 			<version>3.0.3</version>
 		</dependency>
 
+		<!--
+			Hata İzleme (Sentry).
+			Not: Resmi kurulum Gradle eklentisi ve sentry-spring-boot-starter-jakarta
+			üzerinden anlatılıyor; ancak o starter Spring Boot 4'ü desteklemiyor
+			(RestClientAutoConfiguration paket değiştirdiği için context açılmıyor).
+			Bu yüzden çekirdek SDK kullanılıp başlatma SentryConfig içinde elle yapılır.
+		-->
+		<dependency>
+			<groupId>io.sentry</groupId>
+			<artifactId>sentry</artifactId>
+			<version>8.53.0</version>
+		</dependency>
+
 		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-database-postgresql</artifactId>

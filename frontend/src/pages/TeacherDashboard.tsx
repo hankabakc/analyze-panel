@@ -79,13 +79,19 @@ export default function TeacherDashboard() {
       const response = await analysisApi.uploadPdf(studentId, 0, 'AUTO', file);
       if (response.data.success) {
         toast.dismiss();
-        toast.success("Dosya alındı! AI çalışmaya başladı.");
+        toast.success("Dosya alındı! Karne ayrıştırılıyor.");
         // Hemen ilk sorguyu yap, bu zaten polling'i tetikleyecek
         fetchReports(studentId);
       }
-    } catch (error) {
+    } catch (error: any) {
       toast.dismiss();
-      toast.error("Yükleme başarısız oldu.");
+      // Sunucunun kendi mesajını göster; genel bir "başarısız" metni hatayı gizliyordu.
+      // 413 ayrıca ele alınır: bu durum sunucuya Spring'e ulaşmadan takıldığında
+      // yanıt gövdesi teknik bir metin oluyor, kullanıcıya onu göstermenin anlamı yok.
+      const mesaj = error?.response?.status === 413
+        ? "Dosya çok büyük. Daha küçük bir PDF seçiniz."
+        : error?.response?.data?.message || "Yükleme başarısız oldu.";
+      toast.error(mesaj);
     } finally {
       event.target.value = '';
     }
@@ -154,8 +160,8 @@ export default function TeacherDashboard() {
                          <Sparkles className="h-10 w-10 animate-pulse" />
                       </div>
                       <div className="space-y-1">
-                         <h3 className="font-black text-slate-900 text-xl tracking-tight uppercase">Süper Analist AI</h3>
-                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em]">PDF Dosyasını Atın, AI Türünü ve İçeriğini Kendi Belirlesin</p>
+                         <h3 className="font-black text-slate-900 text-xl tracking-tight uppercase">Karne Analizi</h3>
+                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em]">PDF Karneyi Yükleyin, Netler ve Konular Otomatik Okunsun</p>
                       </div>
                    </div>
 

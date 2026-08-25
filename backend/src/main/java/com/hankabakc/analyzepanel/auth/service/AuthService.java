@@ -199,7 +199,10 @@ public class AuthService {
             UserStatus.PENDING
         );
 
-        userRepository.save(user);
+        // saveAndFlush: refresh token kaydı bu kullanıcıya yabancı anahtarla bağlanıyor.
+        // save() aynı işlem içinde hemen veritabanına yazmadığı için, flush edilmezse
+        // RefreshToken henüz var olmayan bir satıra referans veriyor ve kayıt patlıyor.
+        userRepository.saveAndFlush(user);
 
         String accessToken = jwtService.generateToken(user.getEmail());
         String refreshToken = refreshTokenService.createRefreshToken(user);

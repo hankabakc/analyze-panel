@@ -4,7 +4,6 @@ import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
-import jakarta.persistence.EntityManager;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -16,7 +15,6 @@ import java.util.UUID;
 public class DataInitializer implements CommandLineRunner {
 
     private final AppUserRepository userRepository;
-    private final EntityManager entityManager;
     private final PasswordEncoder passwordEncoder;
 
     @org.springframework.beans.factory.annotation.Value("${application.security.initial-admin-email}")
@@ -25,24 +23,29 @@ public class DataInitializer implements CommandLineRunner {
     @org.springframework.beans.factory.annotation.Value("${application.security.initial-admin-password}")
     private String adminPassword;
 
-    public DataInitializer(AppUserRepository userRepository, EntityManager entityManager, PasswordEncoder passwordEncoder) {
+    public DataInitializer(AppUserRepository userRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
-        this.entityManager = entityManager;
         this.passwordEncoder = passwordEncoder;
     }
 
+    /**
+     * run: Sistem yöneticisi hesabı yoksa oluşturur, varsa dokunmaz.
+     *
+     * <p>Kayıt arama repository üzerinden yapılır; e-posta alanı PiiConverter ile
+     * şifreli saklandığı için sorgu parametresi de aynı dönüşümden geçmelidir.
+     * Native SQL ile düz metin arama hiçbir zaman eşleşmez ve ardından gelen
+     * kayıt denemesi unique constraint'e çarpardı.</p>
+     */
     @Override
     @Transactional
     public void run(String... args) {
         String adminPhone = "0000000000";
 
-        // Çakışan tüm verileri (email veya phone eşleşen) temizle
-        entityManager.createNativeQuery("DELETE FROM app_users WHERE email = :email OR phone_number = :phone")
-                .setParameter("email", adminEmail)
-                .setParameter("phone", adminPhone)
-                .executeUpdate();
+        if (userRepository.findByEmail(adminEmail).isPresent()) {
+            System.out.println(">> Sistem Yöneticisi zaten mevcut: " + adminEmail);
+            return;
+        }
 
-        // Temiz veritabanına admini ekle
         AppUser admin = new AppUser(
             UUID.randomUUID(),
             adminEmail,

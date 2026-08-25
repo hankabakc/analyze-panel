@@ -27,7 +27,7 @@ public class AnalysisService {
     private final StudentProfileRepository profileRepository;
     private final ReferenceSchoolRepository schoolRepository;
     private final StorageService storageService;
-    private final GeminiAiService geminiAiService;
+    private final SinavzaKarneParser karneParser;
     private final ObjectMapper objectMapper;
     private final jakarta.persistence.EntityManager entityManager;
     private final TransactionTemplate transactionTemplate;
@@ -41,7 +41,7 @@ public class AnalysisService {
                            StudentProfileRepository profileRepository,
                            ReferenceSchoolRepository schoolRepository,
                            StorageService storageService,
-                           GeminiAiService geminiAiService,
+                           SinavzaKarneParser karneParser,
                            ObjectMapper objectMapper,
                            jakarta.persistence.EntityManager entityManager,
                            TransactionTemplate transactionTemplate,
@@ -54,7 +54,7 @@ public class AnalysisService {
         this.profileRepository = profileRepository;
         this.schoolRepository = schoolRepository;
         this.storageService = storageService;
-        this.geminiAiService = geminiAiService;
+        this.karneParser = karneParser;
         this.objectMapper = objectMapper;
         this.entityManager = entityManager;
         this.transactionTemplate = transactionTemplate;
@@ -100,16 +100,30 @@ public class AnalysisService {
         report.setReportType(reportType);
         reportRepository.save(report);
 
-        String history = getStudentHistory(studentId);
+        // Dosya içeriği istek iş parçacığı kapanmadan okunur; MultipartFile'ın geçici
+        // dosyası istek bitince silinebileceği için arka plana taşınamaz.
+        final byte[] pdfBytes;
+        try {
+            pdfBytes = file.getBytes();
+        } catch (java.io.IOException e) {
+            throw new RuntimeException("Yüklenen dosya okunamadı: " + e.getMessage(), e);
+        }
 
         Thread.ofVirtual().start(() -> {
             try {
-                String aiJsonResponse = geminiAiService.analyzeReportPdf(file, examCount, reportType, history);
-                AnalysisResponse aiData = objectMapper.readValue(aiJsonResponse, AnalysisResponse.class);
-                String validationErrors = validateAiData(aiData);
-                
+                // Veri PDF'in kendi metin ve koordinatlarından okunur: dış servis yok,
+                // ücret yok, milisaniyeler sürer ve aynı dosya her zaman aynı sonucu verir.
+                // Format tanınmazsa ayrıştırıcı hata fırlatır ve rapor "Analiz Başarısız"
+                // olarak işaretlenir; öğretmen bunu görür.
+                AnalysisResponse data = karneParser.parse(pdfBytes, examCount);
+                String raw = objectMapper.writeValueAsString(data);
+
+                String validationErrors = (data.validationErrors() != null && !data.validationErrors().isBlank())
+                        ? data.validationErrors()
+                        : validateAiData(data);
+
                 transactionTemplate.execute(status -> {
-                    saveAnalysisData(report.getId(), aiData, aiJsonResponse, validationErrors);
+                    saveAnalysisData(report.getId(), data, raw, validationErrors);
                     return null;
                 });
             } catch (Exception e) {
@@ -129,16 +143,6 @@ public class AnalysisService {
         reportRepository.deleteById(reportId);
     }
 
-    private String getStudentHistory(UUID studentId) {
-        List<AnalysisReport> lastReports = reportRepository.findAllByStudentIdOrderByProcessedAtDesc(studentId)
-                .stream().limit(5).toList();
-        if (lastReports.isEmpty()) return "Henüz geçmiş veri yok.";
-        StringBuilder sb = new StringBuilder();
-        for (var r : lastReports) {
-            sb.append(String.format("[%s: %s], ", r.getProcessedAt(), r.getExamTitle()));
-        }
-        return sb.toString();
-    }
 
     @Transactional
     protected void saveAnalysisData(UUID reportId, AnalysisResponse data, String rawResponse, String validationErrors) {
@@ -335,18 +339,77 @@ public class AnalysisService {
         reportRepository.save(report);
     }
 
+    /**
+     * generateGlobalStrategicSummary: Onaylanmış tüm raporlardan öğrencinin genel
+     * durumunu özetler.
+     *
+     * <p>Özet doğrudan veritabanındaki sayılardan hesaplanır; dış bir servise
+     * gidilmez. Ders başarı oranları ve en çok yanlış yapılan konular zaten
+     * veride durduğu için önerinin kendisi de veriden çıkar.</p>
+     */
     @Transactional(readOnly = true)
     public String generateGlobalStrategicSummary(UUID studentId) {
         validateAccess(studentId); // IDOR Kontrolü
-        List<AnalysisReport> approvedReports = reportRepository.findAllByStudentIdOrderByProcessedAtDesc(studentId)
-                .stream().filter(r -> "APPROVED".equals(r.getStatus())).toList();
-        if (approvedReports.isEmpty()) return "Henüz onaylanmış bir analiz raporu bulunmuyor.";
-        StringBuilder historyBuilder = new StringBuilder();
-        for (var report : approvedReports) {
-            historyBuilder.append(String.format("- %s: %s (Öncelik: %s)\n", report.getProcessedAt(), report.getExamTitle(), report.getStrategicPriority()));
+
+        @SuppressWarnings("unchecked")
+        List<Object[]> lessonRows = entityManager.createNativeQuery(
+            "SELECT la.lesson_name, SUM(la.correct_count), SUM(la.wrong_count), SUM(la.empty_count) " +
+            "FROM lesson_analyses la JOIN analysis_reports ar ON la.report_id = ar.id " +
+            "WHERE ar.student_id = :sid AND ar.status = 'APPROVED' " +
+            "GROUP BY la.lesson_name")
+            .setParameter("sid", studentId).getResultList();
+
+        if (lessonRows.isEmpty()) return "Henüz onaylanmış bir analiz raporu bulunmuyor.";
+
+        record LessonStat(String name, int correct, int total) {
+            double rate() { return total == 0 ? 0 : correct * 100.0 / total; }
         }
-        String prompt = "GÖREV: Sen kıdemli bir Eğitim Direktörüsün. Anonim akademik gelişim seyrini analiz et.\nGEÇMİŞ:\n" + historyBuilder.toString();
-        return geminiAiService.generateText(prompt);
+        List<LessonStat> stats = new java.util.ArrayList<>();
+        int totalQuestions = 0;
+        int totalCorrect = 0;
+        for (Object[] row : lessonRows) {
+            int correct = toInt(row[1]);
+            int total = correct + toInt(row[2]) + toInt(row[3]);
+            stats.add(new LessonStat((String) row[0], correct, total));
+            totalQuestions += total;
+            totalCorrect += correct;
+        }
+        stats.sort(java.util.Comparator.comparingDouble(LessonStat::rate));
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.format("Onaylanmış denemelerde toplam %d soruda %d doğru (%%%.0f genel başarı).%n%n",
+                totalQuestions, totalCorrect, totalQuestions == 0 ? 0 : totalCorrect * 100.0 / totalQuestions));
+
+        LessonStat weakest = stats.get(0);
+        LessonStat strongest = stats.get(stats.size() - 1);
+        sb.append(String.format("En çok desteğe ihtiyaç duyulan ders %s (%%%.0f).%n",
+                weakest.name(), weakest.rate()));
+        if (stats.size() > 1) {
+            sb.append(String.format("En güçlü ders ise %s (%%%.0f).%n", strongest.name(), strongest.rate()));
+        }
+
+        @SuppressWarnings("unchecked")
+        List<Object[]> topicRows = entityManager.createNativeQuery(
+            "SELECT la.lesson_name, td.topic_name, SUM(td.wrong_count) AS yanlis " +
+            "FROM topic_details td " +
+            "JOIN lesson_analyses la ON td.lesson_analysis_id = la.id " +
+            "JOIN analysis_reports ar ON la.report_id = ar.id " +
+            "WHERE ar.student_id = :sid AND ar.status = 'APPROVED' AND td.wrong_count > 0 " +
+            "GROUP BY la.lesson_name, td.topic_name " +
+            "ORDER BY yanlis DESC LIMIT 5")
+            .setParameter("sid", studentId).getResultList();
+
+        if (!topicRows.isEmpty()) {
+            sb.append("\nTekrar edilmesi gereken konular:\n");
+            for (Object[] row : topicRows) {
+                sb.append(String.format("• %s — %s (%d yanlış)%n", row[0], row[1], toInt(row[2])));
+            }
+        }
+        return sb.toString().trim();
+    }
+
+    private int toInt(Object value) {
+        return value == null ? 0 : ((Number) value).intValue();
     }
 
     @Transactional(readOnly = true)

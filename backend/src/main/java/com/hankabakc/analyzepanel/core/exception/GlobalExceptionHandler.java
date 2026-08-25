@@ -76,18 +76,68 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ApiResponse<Void>> handleRuntimeException(RuntimeException e, HttpServletRequest request) {
+        // Durum kodunu kendisi taşıyan 4xx hataları (ör. ResponseStatusException ile
+        // bildirilen "oturum süresi doldu") istemci kaynaklıdır; raporlanmaz.
+        ResponseEntity<ApiResponse<Void>> clientError = asClientError(e);
+        if (clientError != null) return clientError;
+
         // validateAccess tarafından fırlatılan yetki hatalarını yakala ve logla
         if (e.getMessage() != null && (e.getMessage().contains("yetkiniz yok") || e.getMessage().contains("erişebilirsiniz"))) {
             logSecurityViolation(request, "IDOR/BOLA Girişimi: " + e.getMessage());
         }
-        
+
+        io.sentry.Sentry.captureException(e);
+
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.error(e.getMessage()));
     }
 
+
+    /**
+     * handleUnreadableBody: Bozuk veya okunamayan istek gövdesi.
+     *
+     * <p>Gönderilen JSON'ın hatalı olması istemci tarafının sorunudur; sunucuda
+     * düzeltilecek bir şey yoktur, bu yüzden Sentry'ye raporlanmaz.</p>
+     */
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnreadableBody(
+            org.springframework.http.converter.HttpMessageNotReadableException e) {
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("İstek gövdesi okunamadı. Geçerli bir JSON gönderiniz."));
+    }
+
+
+    /**
+     * asClientError: Hata kendi durum kodunu taşıyor ve bu kod 4xx ise, istemci
+     * kaynaklı sayılır ve hazır bir yanıt döndürülür; aksi halde null döner.
+     *
+     * <p>Olmayan yol, eksik parametre, desteklenmeyen içerik türü, süresi dolmuş
+     * oturum... Bunlarda sunucuda düzeltilecek bir şey yoktur. Sentry'ye
+     * gönderilmezler; aksi halde her bot taraması bir hata kaydı üretirdi.</p>
+     */
+    private ResponseEntity<ApiResponse<Void>> asClientError(Exception e) {
+        if (!(e instanceof org.springframework.web.ErrorResponse er) || !er.getStatusCode().is4xxClientError()) {
+            return null;
+        }
+        int status = er.getStatusCode().value();
+        String message = switch (status) {
+            case 401 -> "Oturum bulunamadı veya süresi doldu.";
+            case 404 -> "İstenen kaynak bulunamadı.";
+            default -> "Geçersiz istek.";
+        };
+        return ResponseEntity.status(er.getStatusCode()).body(ApiResponse.error(message));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGeneralException(Exception e) {
+        ResponseEntity<ApiResponse<Void>> clientError = asClientError(e);
+        if (clientError != null) return clientError;
+
+        // Kullanıcıya genel bir mesaj döner; asıl yığın izi Sentry'ye gider.
+        io.sentry.Sentry.captureException(e);
+
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.error("Sistemsel bir hata oluştu. Lütfen daha sonra tekrar deneyiniz."));

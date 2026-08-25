@@ -269,10 +269,10 @@ export default function AnalysisDetail() {
                   <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-[80px] -mr-20 -mt-20"></div>
                   <div className="relative z-10 flex items-center gap-6">
                      <div className="w-12 h-12 bg-emerald-500/20 text-emerald-400 rounded-2xl flex items-center justify-center border border-emerald-500/30"><Zap className="h-6 w-6" /></div>
-                     <div><h4 className="font-black text-sm uppercase tracking-[0.3em] text-emerald-400">Öğretmen Aksiyon Planı</h4><p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">Sadece sizin görebileceğiniz AI Stratejisi</p></div>
+                     <div><h4 className="font-black text-sm uppercase tracking-[0.3em] text-emerald-400">Öğretmen Aksiyon Planı</h4><p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">Sadece sizin görebileceğiniz strateji notu</p></div>
                   </div>
                   <div className="relative z-10 p-8 bg-white/5 rounded-[2rem] border border-white/5 backdrop-blur-sm"><p className="text-slate-100 font-bold leading-relaxed text-xl italic whitespace-pre-line">{data.teacherActionPlan}</p></div>
-                  <div className="relative z-10"><p className="text-[9px] font-black text-slate-500 uppercase tracking-widest italic">* Bu bilgiler AI tarafından sadece öğretmenin stratejik planlaması için üretilmiştir.</p></div>
+                  <div className="relative z-10"><p className="text-[9px] font-black text-slate-500 uppercase tracking-widest italic">* Bu bilgiler karne verilerinden öğretmenin stratejik planlaması için üretilmiştir.</p></div>
                </Card>
              )}
 
@@ -356,11 +356,15 @@ export default function AnalysisDetail() {
              </div>
 
              <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                {/* Projeksiyon yalnızca hesaplanmışsa gösterilir; boşken kalıcı bir
+                    "analiz ediliyor" yazısı kalıyordu, oysa hiçbir zaman dolmuyordu. */}
+                {data.futureProjection && (
                 <Card className="rounded-[3rem] border-0 shadow-xl bg-emerald-900 text-white p-12 space-y-8 relative overflow-hidden">
                    <div className="absolute bottom-0 left-0 w-64 h-64 bg-emerald-500/20 rounded-full blur-[80px] -ml-20 -mb-20"></div>
                    <div className="relative z-10 flex items-center gap-6"><Compass className="h-10 w-10 text-emerald-400" /><h4 className="font-black text-sm uppercase tracking-widest">Gelecek Projeksiyonu</h4></div>
-                   <p className="relative z-10 text-emerald-50 font-bold leading-relaxed text-2xl italic">"{data.futureProjection || "Projeksiyon oluşturmak için veriler analiz ediliyor..."}"</p>
+                   <p className="relative z-10 text-emerald-50 font-bold leading-relaxed text-2xl italic">"{data.futureProjection}"</p>
                 </Card>
+                )}
                 <div className="space-y-8">
                    <Card className="rounded-[3rem] border-0 shadow-xl bg-white p-12 space-y-8">
                       <div className="flex items-center gap-4"><div className="w-12 h-12 bg-red-50 text-red-500 rounded-2xl flex items-center justify-center"><ArrowUpRight className="h-6 w-6" /></div><h4 className="font-black text-sm uppercase tracking-widest text-slate-900">Hedef Mesafesi (Puan)</h4></div>

@@ -12,6 +12,16 @@ export default defineConfig({
   server: {
     port: 5174,
     strictPort: true,
+    // Backend'e aynı origin üzerinden gidilir. Doğrudan localhost:8081'e istek
+    // atıldığında tarayıcı backend'in çerezlerini üçüncü taraf sayıp JS'den
+    // gizliyor; bu yüzden axios XSRF-TOKEN çerezini okuyamıyor ve CSRF korumalı
+    // bütün POST istekleri 403 dönüyordu. Proxy ile çerezler birinci taraf olur.
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8081',
+        changeOrigin: false,
+      },
+    },
   },
   resolve: {
     alias: {
