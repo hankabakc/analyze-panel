@@ -1,15 +1,77 @@
-# Docker & Environment
+# ============================================================
+# SIRLAR — yigindan bagimsiz, her projede gecerli (ENG-10 §1)
+# ============================================================
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+secrets.*
+credentials.json
+**/serviceAccountKey.json
+google-services.json
+GoogleService-Info.plist
 
-# Development Notes & Internal Docs
+# ============================================================
+# OGRENCI VERISI — asla commit edilmez (APP-03 §4)
+# ============================================================
+# Yuklenen karne PDF'leri gercek ogrenci verisi tasir.
+uploads/
+*.pdf
+!docs/**/*.pdf
+
+# ============================================================
+# ARAC YEREL AYARLARI
+# ============================================================
+**/.claude/settings.local.json
+.idea/
+*.iml
+.vscode/
+!.vscode/settings.json
+*.swp
+
+# ============================================================
+# ISLETIM SISTEMI
+# ============================================================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ============================================================
+# LOG VE GECICI
+# ============================================================
+*.log
+logs/
+tmp/
+temp/
+
+# ============================================================
+# YIGINA OZEL — Java / Maven
+# ============================================================
+target/
+*.class
+.mvn/wrapper/maven-wrapper.jar
+
+# ============================================================
+# YIGINA OZEL — Node / Vite
+# ============================================================
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.local
+
+# ============================================================
+# GELISTIRME NOTLARI (depoya girmez)
+# ============================================================
 amac.txt
 fazlar.txt
-PROJE_DURUMU.md
 edumatch-ui-style.skill
 edumatch-ui-style.zip
 edumatch_skill_content/
 incele/
-
-# OS Files
-.DS_Store
-Thumbs.db
