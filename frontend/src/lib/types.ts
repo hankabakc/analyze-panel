@@ -58,14 +58,6 @@ export interface RegisterPayload {
   role: 'STUDENT' | 'TEACHER';
 }
 
-/**
- * AuthResponse: Başarılı Login veya Register sonrası dönen veri yapısı.
- */
-export interface AuthResponse {
-  token: string;
-  user: User;
-}
-
 // Backend'deki AnalysisResponse DTO'su ile eşleşen tipler
 export interface AnalysisData {
   id: string;
