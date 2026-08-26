@@ -23,10 +23,11 @@ public class SecurityUtils {
 
     /**
      * getCurrentUserEmail: Oturumdaki kullanıcının e-posta adresini döner.
+     * Kullanıcı doğrulanmamışsa veya anonim ise null döner.
      */
     public String getCurrentUserEmail() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()) {
+        if (authentication == null || !authentication.isAuthenticated() || "anonymousUser".equals(authentication.getName())) {
             return null;
         }
         return authentication.getName();
@@ -34,12 +35,14 @@ public class SecurityUtils {
 
     /**
      * getCurrentUser: Oturumdaki kullanıcıyı veritabanından yükleyerek döner.
+     * Oturum yoksa null döner.
      */
     public AppUser getCurrentUser() {
         String email = getCurrentUserEmail();
-        if (email == null) return null;
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("Oturumdaki kullanıcı bulunamadı."));
+        if (email == null) {
+            return null;
+        }
+        return userRepository.findByEmail(email).orElse(null);
     }
 
     /**

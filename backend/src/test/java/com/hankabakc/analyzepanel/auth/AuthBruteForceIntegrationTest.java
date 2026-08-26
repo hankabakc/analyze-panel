@@ -1,5 +1,7 @@
 package com.hankabakc.analyzepanel.auth;
 
+import com.hankabakc.analyzepanel.auth.controller.AuthController;
+import com.hankabakc.analyzepanel.auth.dto.UserDto;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.entity.OtpCode;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
@@ -7,21 +9,26 @@ import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
 import com.hankabakc.analyzepanel.auth.service.AuthService;
+import com.hankabakc.analyzepanel.core.model.ApiResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * AuthBruteForceIntegrationTest: T-001C kapsamında kaba kuvvet sayaçlarının
- * transaction rollback'e rağmen veritabanına kalıcı olarak yazıldığını
- * (REQUIRES_NEW izolasyonu) gerçek veritabanı üzerinde test eden entegrasyon sınıfıdır.
+ * AuthBruteForceIntegrationTest: T-001C ve T-002 kapsamında kaba kuvvet sayaçlarının
+ * transaction izolasyonunu ve /auth/me oturum sorgulama ucunu gerçek veritabanı
+ * üzerinde test eden entegrasyon sınıfıdır.
  *
  * <p>Mühendislik Standartları:</p>
  * <ul>
@@ -36,6 +43,9 @@ class AuthBruteForceIntegrationTest {
     private AuthService authService;
 
     @Autowired
+    private AuthController authController;
+
+    @Autowired
     private OtpCodeRepository otpCodeRepository;
 
     @Autowired
@@ -47,6 +57,8 @@ class AuthBruteForceIntegrationTest {
 
     @AfterEach
     void tearDown() {
+        SecurityContextHolder.clearContext();
+
         // Test verilerini temizle
         userRepository.findByPhoneNumber(TEST_PHONE_1).ifPresent(userRepository::delete);
         userRepository.findByPhoneNumber(TEST_PHONE_2).ifPresent(userRepository::delete);
@@ -155,5 +167,42 @@ class AuthBruteForceIntegrationTest {
 
         RuntimeException lockEx = assertThrows(RuntimeException.class, () -> authService.verifyOtp(TEST_PHONE_2, "333333"));
         assertTrue(lockEx.getMessage().contains("Hesabınız geçici olarak kilitlendi"));
+    }
+
+    @Test
+    @DisplayName("T-002 Entegrasyon: Oturum yokken /api/v1/auth/me 401 Unauthorized fırlatır")
+    void testMe_Unauthenticated_Throws401() {
+        SecurityContextHolder.clearContext();
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> authController.me());
+        assertEquals(401, ex.getStatusCode().value());
+    }
+
+    @Test
+    @DisplayName("T-002 Entegrasyon: Oturum açıkken /api/v1/auth/me geçerli UserDto döner")
+    void testMe_Authenticated_ReturnsUserDto() {
+        UUID userId = UUID.randomUUID();
+        AppUser user = new AppUser(
+                userId,
+                TEST_EMAIL,
+                TEST_PHONE_1,
+                "Ayşe Öğretmen",
+                UserRole.TEACHER,
+                UserStatus.ACTIVE
+        );
+        userRepository.save(user);
+
+        // SecurityContext'e kimlik bilgisini yerleştir
+        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                TEST_EMAIL, null, Collections.emptyList()
+        );
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        ApiResponse<UserDto> response = authController.me();
+        assertNotNull(response);
+        assertTrue(response.success());
+        assertNotNull(response.data());
+        assertEquals(TEST_EMAIL, response.data().email());
+        assertEquals("Ayşe Öğretmen", response.data().fullName());
+        assertEquals(UserRole.TEACHER, response.data().role());
     }
 }

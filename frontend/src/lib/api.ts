@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
-import type { ApiResponse, AuthResponse, User } from './types';
+import type { ApiResponse, OtpVerifyResponse, RegisterPayload, User } from './types';
 
 /**
  * api: Uygulama genelinde backend ile iletişim kurmak için kullanılan Axios instance'ı.
@@ -73,29 +73,32 @@ refreshClient.interceptors.request.use(csrfBasligiEkle);
 /**
  * Response Interceptor: Backend'den gelen cevapları izler. 
  * Eğer 401 (Unauthorized) hatası alınırsa, sessizce token yenilemeyi (refresh) dener.
+ * /auth/me açılış sorgusu 401 aldığında döngüye girmemesi için refresh denenmez.
  */
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
 
-    // Eğer hata 401 ise (Unauthorized)
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    // /auth/me veya /auth/login / auth/otp/verify gibi auth isteklerinde 401 yenileme denenmez
+    const isAuthEndpoint = originalRequest?.url?.includes('/auth/me') ||
+                           originalRequest?.url?.includes('/auth/otp/') ||
+                           originalRequest?.url?.includes('/auth/refresh');
+
+    if (error.response?.status === 401 && !originalRequest?._retry && !isAuthEndpoint) {
       originalRequest._retry = true;
       try {
         await refreshClient.post('/auth/refresh', {});
         return api(originalRequest);
       } catch (refreshError) {
-        localStorage.removeItem('user');
+        // Oturum tamamen bitmişse yönlendirme yapılabilir
         window.location.href = '/';
+        return Promise.reject(refreshError);
       }
     }
 
-    // Eğer hata 403 ise (Forbidden - Yetkisiz Erişim Denemesi)
     if (error.response?.status === 403) {
-      console.error("Yetkisiz Erişim Hatası (403):", error.config.url);
-      // Kullanıcıyı yetkisiz olduğu bir yere erişmeye çalıştığı için uyaralım.
-      // Not: 'toast' burada import edilemezse window.alert veya custom event kullanılabilir.
+      console.error("Yetkisiz Erişim Hatası (403):", error.config?.url);
     }
 
     return Promise.reject(error);
@@ -104,24 +107,28 @@ api.interceptors.response.use(
 
 /**
  * authApi: Kimlik doğrulama süreçlerine ait HTTP isteklerini yöneten nesne.
- * Backend'deki AuthController uç noktaları ile doğrudan eşleşir.
+ * T-001 ve T-002 tek akışlı telefon + SMS OTP mimarisiyle %100 uyumludur.
  */
 export const authApi = {
-  // Telefon numarasına OTP gönderimi
-  sendOtp: (phoneNumber: string) => 
-    api.post<ApiResponse<void>>('/auth/send-otp', { phoneNumber }),
+  // 1. Adım: Telefon numarasına tek kullanımlık SMS OTP kodu gönderir
+  requestOtp: (phoneNumber: string) => 
+    api.post<ApiResponse<void>>('/auth/otp/request', { phoneNumber }),
     
-  // OTP kodunun doğrulanması (Geriye Boolean döner)
+  // 2. Adım: OTP kodunu doğrular (registered: true -> user; false -> profil formu gerekir)
   verifyOtp: (phoneNumber: string, code: string) => 
-    api.post<ApiResponse<boolean>>('/auth/verify-otp', { phoneNumber, code }),
-
-  // E-posta ve şifre ile giriş
-  login: (email: string, password: string) =>
-    api.post<ApiResponse<AuthResponse>>('/auth/login', { email, password }),
+    api.post<ApiResponse<OtpVerifyResponse>>('/auth/otp/verify', { phoneNumber, code }),
     
-  // Yeni kullanıcı kaydı
-  register: (data: any) => 
-    api.post<ApiResponse<AuthResponse>>('/auth/register', data),
+  // 3. Adım: Yeni kullanıcı kaydı (OTP kanıtı ile)
+  register: (payload: RegisterPayload) => 
+    api.post<ApiResponse<OtpVerifyResponse>>('/auth/register', payload),
+
+  // Oturumdaki kullanıcının profil bilgilerini sorgular
+  me: () => 
+    api.get<ApiResponse<User>>('/auth/me'),
+
+  // Oturumu kapatır ve çerezleri temizler
+  logout: () => 
+    api.post<ApiResponse<void>>('/auth/logout'),
 };
 
 /**

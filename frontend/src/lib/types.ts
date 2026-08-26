@@ -40,8 +40,26 @@ export interface User {
 }
 
 /**
- * AnalysisResponse: Başarılı Login veya Register sonrası dönen veri yapısı.
- * NOT: Bu isim çakışmasını önlemek için AuthResponse'dan ayırdık. Backend'deki DTO ile aynıdır.
+ * OtpVerifyResponse: OTP doğrulama yanıt veri yapısı.
+ */
+export interface OtpVerifyResponse {
+  registered: boolean;
+  user?: User | null;
+}
+
+/**
+ * RegisterPayload: Kayıt isteği yükü (şifresiz, OTP kod kanıtlı).
+ */
+export interface RegisterPayload {
+  email: string;
+  phoneNumber: string;
+  fullName: string;
+  code: string;
+  role: 'STUDENT' | 'TEACHER';
+}
+
+/**
+ * AuthResponse: Başarılı Login veya Register sonrası dönen veri yapısı.
  */
 export interface AuthResponse {
   token: string;

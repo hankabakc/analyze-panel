@@ -5,12 +5,14 @@ import com.hankabakc.analyzepanel.auth.dto.OtpVerifyRequest;
 import com.hankabakc.analyzepanel.auth.dto.OtpVerifyResponse;
 import com.hankabakc.analyzepanel.auth.dto.RegisterRequest;
 import com.hankabakc.analyzepanel.auth.dto.UserDto;
+import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.entity.RefreshToken;
 import com.hankabakc.analyzepanel.auth.service.AuthService;
 import com.hankabakc.analyzepanel.auth.service.JwtService;
 import com.hankabakc.analyzepanel.auth.service.RefreshTokenService;
 import com.hankabakc.analyzepanel.core.audit.annotation.AuditAction;
 import com.hankabakc.analyzepanel.core.model.ApiResponse;
+import com.hankabakc.analyzepanel.core.security.SecurityUtils;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,13 +34,16 @@ public class AuthController {
     private final AuthService authService;
     private final RefreshTokenService refreshTokenService;
     private final JwtService jwtService;
+    private final SecurityUtils securityUtils;
 
     public AuthController(AuthService authService,
                           RefreshTokenService refreshTokenService,
-                          JwtService jwtService) {
+                          JwtService jwtService,
+                          SecurityUtils securityUtils) {
         this.authService = authService;
         this.refreshTokenService = refreshTokenService;
         this.jwtService = jwtService;
+        this.securityUtils = securityUtils;
     }
 
     /**
@@ -97,6 +102,21 @@ public class AuthController {
         addCookie(response, "refresh_token", refreshToken, 604800);
 
         return ApiResponse.success(new OtpVerifyResponse(true, user), "Kayıt başarılı. Onay bekliyor.");
+    }
+
+    /**
+     * GET /api/v1/auth/me: Oturumdaki kullanıcının profil bilgilerini döner.
+     * Oturum yoksa 401 Unauthorized döner (T-002).
+     * Denetim logunu kirletmemek için @AuditAction eklenmez.
+     */
+    @GetMapping("/me")
+    public ApiResponse<UserDto> me() {
+        AppUser user = securityUtils.getCurrentUser();
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya süresi doldu.");
+        }
+        UserDto userDto = new UserDto(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), user.getStatus());
+        return ApiResponse.success(userDto, "Kullanıcı bilgileri alındı.");
     }
 
     /**

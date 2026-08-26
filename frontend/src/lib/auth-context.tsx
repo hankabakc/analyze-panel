@@ -1,7 +1,8 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import type { ReactNode } from "react";
-import type { User } from "./types";
-import api, { authApi } from "./api";
+import axios from "axios";
+import type { OtpVerifyResponse, RegisterPayload, User } from "./types";
+import { authApi } from "./api";
 import { toast } from "sonner";
 
 /**
@@ -11,108 +12,126 @@ interface AuthContextType {
   user: User | null;         // Giriş yapmış kullanıcının bilgileri
   isAuthenticated: boolean;  // Oturumun açık olup olmadığı
   isLoading: boolean;        // İlk yükleme aşamasında mı?
-  login: (email: string, password: string) => Promise<void>;
-  sendOtp: (phone: string) => Promise<void>;
-  verifyOtp: (phone: string, code: string) => Promise<boolean>;
-  register: (data: any) => Promise<void>;
-  logout: () => void;
+  requestOtp: (phone: string) => Promise<void>;
+  verifyOtp: (phone: string, code: string) => Promise<OtpVerifyResponse>;
+  register: (payload: RegisterPayload) => Promise<OtpVerifyResponse>;
+  logout: () => Promise<void>;
+  setUser: (user: User | null) => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 /**
  * AuthProvider: Uygulama genelinde kimlik doğrulama durumunu (state) yöneten sarmalayıcı bileşen.
+ * 
+ * <p>K5 Kararı (IST-06 §1.1): Kişisel veriler (ad, e-posta) localStorage'a asla yazılmaz.
+ * Oturum açılışta sunucudan /auth/me ile sorgulanır.</p>
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Sayfa ilk yüklendiğinde yerel depolamadaki kullanıcı bilgisini kontrol et
+  // Sayfa ilk yüklendiğinde oturum durumunu sunucudan sorgula (K5)
   useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
-    }
-    setIsLoading(false);
+    let isMounted = true;
+
+    authApi.me()
+      .then((response) => {
+        if (isMounted && response.data?.success && response.data?.data) {
+          setUser(response.data.data);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   /**
-   * login: E-posta ve şifre ile giriş yapar. Token artık çerezlerde otomatik saklanır.
+   * requestOtp: Telefon numarasına tek kullanımlık SMS OTP kodu gönderir.
    */
-  const login = async (email: string, password: string) => {
+  const requestOtp = async (phone: string): Promise<void> => {
     try {
-      const response = await authApi.login(email, password);
-      const { user } = response.data.data; // Artık 'token' gelmiyor, sadece 'user'
-      
-      localStorage.setItem('user', JSON.stringify(user));
-      setUser(user);
-      
-      toast.success(response.data.message);
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Giriş başarısız.");
+      const response = await authApi.requestOtp(phone);
+      toast.success(response.data.message || "Doğrulama kodu gönderildi.");
+    } catch (error: unknown) {
+      let message = "Kod gönderilemedi.";
+      if (axios.isAxiosError(error)) {
+        message = error.response?.data?.message || message;
+      }
+      toast.error(message);
       throw error;
     }
   };
 
   /**
-   * register: Yeni kullanıcı kaydını tamamlar.
+   * verifyOtp: Girilen OTP kodunu doğrular.
+   * Kayıtlı ise oturum açar ve kullanıcıyı günceller.
    */
-  const register = async (data: any) => {
-    try {
-      const response = await authApi.register(data);
-      const { user } = response.data.data;
-      
-      localStorage.setItem('user', JSON.stringify(user));
-      setUser(user);
-      
-      toast.success(response.data.message);
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Kayıt başarısız.");
-      throw error;
-    }
-  };
-
-  /**
-   * sendOtp: Telefon numarasına doğrulama kodu gönderir.
-   */
-  const sendOtp = async (phone: string) => {
-    try {
-      const response = await authApi.sendOtp(phone);
-      toast.success(response.data.message);
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Kod gönderilemedi.");
-      throw error;
-    }
-  };
-
-  /**
-   * verifyOtp: Gönderilen kodu doğrular.
-   */
-  const verifyOtp = async (phone: string, code: string): Promise<boolean> => {
+  const verifyOtp = async (phone: string, code: string): Promise<OtpVerifyResponse> => {
     try {
       const response = await authApi.verifyOtp(phone, code);
-      if (response.data.success && response.data.data === true) {
-        toast.success(response.data.message);
-        return true;
+      const verifyData = response.data.data;
+
+      if (verifyData.registered && verifyData.user) {
+        setUser(verifyData.user);
+        toast.success(response.data.message || "Giriş başarılı.");
       }
-      toast.error(response.data.message || "Kod geçersiz.");
-      return false;
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Kod doğrulanamadı.");
-      return false;
+
+      return verifyData;
+    } catch (error: unknown) {
+      let message = "Kod doğrulanamadı.";
+      if (axios.isAxiosError(error)) {
+        message = error.response?.data?.message || message;
+      }
+      toast.error(message);
+      throw error;
+    }
+  };
+
+  /**
+   * register: Yeni kullanıcı kaydını OTP kanıtı ve profil bilgileriyle tamamlar.
+   */
+  const register = async (payload: RegisterPayload): Promise<OtpVerifyResponse> => {
+    try {
+      const response = await authApi.register(payload);
+      const verifyData = response.data.data;
+
+      if (verifyData.registered && verifyData.user) {
+        setUser(verifyData.user);
+        toast.success(response.data.message || "Kayıt başarılı.");
+      }
+
+      return verifyData;
+    } catch (error: unknown) {
+      let message = "Kayıt başarısız.";
+      if (axios.isAxiosError(error)) {
+        message = error.response?.data?.message || message;
+      }
+      toast.error(message);
+      throw error;
     }
   };
 
   /**
    * logout: Backend çerezlerini temizler ve yerel state'i sıfırlar.
    */
-  const logout = async () => {
+  const logout = async (): Promise<void> => {
     try {
-      await api.post('/auth/logout');
+      await authApi.logout();
     } catch (error) {
       console.error("Logout hatası:", error);
     } finally {
-      localStorage.removeItem('user');
       setUser(null);
       toast.info("Oturum kapatıldı.");
     }
@@ -123,11 +142,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user, 
       isAuthenticated: !!user, 
       isLoading, 
-      login, 
-      sendOtp, 
+      requestOtp, 
       verifyOtp, 
       register, 
-      logout 
+      logout,
+      setUser 
     }}>
       {children}
     </AuthContext.Provider>
