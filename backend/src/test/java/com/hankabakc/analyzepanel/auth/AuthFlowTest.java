@@ -34,7 +34,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /**
- * AuthFlowTest: T-001 gereğince telefon + SMS OTP tabanlı kimlik doğrulama,
+ * AuthFlowTest: T-001 ve T-001B gereğince telefon + SMS OTP tabanlı kimlik doğrulama,
  * kaba kuvvet koruması, kullanıcı sayımı (enumeration) önleme ve hız sınırı
  * mekanizmalarını doğrulayan test sınıfıdır.
  *
@@ -242,6 +242,67 @@ class AuthFlowTest {
     }
 
     @Test
+    @DisplayName("B-1 Güvenlik: Kayıtlı telefon/e-posta ile yanlış kodla register çağrıldığında hesap varlığı sızdırılmaz")
+    void testRegister_ExistingEmailOrPhone_WrongOtp_DoesNotLeakUserExistence() {
+        RegisterRequest request = new RegisterRequest(
+                DUMMY_EMAIL,
+                DUMMY_PHONE,
+                "Kayıtlı Kişi",
+                "999999", // Yanlış kod
+                UserRole.TEACHER
+        );
+
+        // E-posta ve telefon veritabanında zaten kayıtlı olsun
+        AppUser existingUser = new AppUser(
+                UUID.randomUUID(),
+                DUMMY_EMAIL,
+                DUMMY_PHONE,
+                "Kayıtlı Kişi",
+                UserRole.TEACHER,
+                UserStatus.ACTIVE
+        );
+        when(userRepository.findByEmail(DUMMY_EMAIL)).thenReturn(Optional.of(existingUser));
+        when(userRepository.findByPhoneNumber(DUMMY_PHONE)).thenReturn(Optional.of(existingUser));
+
+        OtpCode validOtp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now().plusMinutes(5));
+        when(otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(DUMMY_PHONE))
+                .thenReturn(Optional.of(validOtp));
+
+        // Yanlış kod girildiği için "zaten kullanılıyor" veya "zaten kayıtlı" HATASI ALINMAMALI;
+        // doğrudan genel kod hatası dönmelidir (ENG-11 §1.2 - User Enumeration Koruması).
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.register(request));
+        assertEquals("Geçersiz veya süresi dolmuş kod.", ex.getMessage());
+        assertFalse(ex.getMessage().contains("zaten"));
+    }
+
+    @Test
+    @DisplayName("B-2 Güvenlik: Ortada hiç OTP kaydı yokken verifyOtp çağrıldığında hesap kilitlenmez")
+    void testOtp_NoOtpRequested_DoesNotIncrementAttemptsOrLockUser() {
+        AppUser registeredUser = new AppUser(
+                UUID.randomUUID(),
+                DUMMY_EMAIL,
+                DUMMY_PHONE,
+                "Ayşe Öğretmen",
+                UserRole.TEACHER,
+                UserStatus.ACTIVE
+        );
+        when(userRepository.findByPhoneNumber(DUMMY_PHONE)).thenReturn(Optional.of(registeredUser));
+        when(otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(DUMMY_PHONE))
+                .thenReturn(Optional.empty()); // Hiç OTP istenmemiş
+
+        // Saldırgan 5 kez art arda kod doğrulamayı dener
+        for (int i = 0; i < 5; i++) {
+            RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.verifyOtp(DUMMY_PHONE, "123456"));
+            assertEquals("Geçersiz veya süresi dolmuş kod.", ex.getMessage());
+        }
+
+        // Kullanıcının deneme sayısı artmamalı ve kilitlenmemeli (B-2)
+        assertEquals(0, registeredUser.getFailedLoginAttempts());
+        assertNull(registeredUser.getLockTime());
+        verify(userRepository, never()).save(registeredUser);
+    }
+
+    @Test
     @DisplayName("Kaba Kuvvet: Kod başına 3 hatalı denemede kod iptal edilir (used=true)")
     void testOtp_ThreeWrongAttempts_InvalidatesCode() {
         OtpCode otp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now().plusMinutes(5));
@@ -260,7 +321,7 @@ class AuthFlowTest {
     }
 
     @Test
-    @DisplayName("Kaba Kuvvet: Kayıtlı kullanıcının 5 hatalı denemesinde hesap 15 dakika kilitlenir")
+    @DisplayName("Kaba Kuvvet: Aktif kod varken 5 hatalı denemede kayıtlı kullanıcının hesabı 15 dakika kilitlenir")
     void testOtp_FiveWrongAttempts_LocksUserFor15Minutes() {
         AppUser registeredUser = new AppUser(
                 UUID.randomUUID(),

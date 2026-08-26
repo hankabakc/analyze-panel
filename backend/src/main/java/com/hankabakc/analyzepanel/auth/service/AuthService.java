@@ -23,7 +23,7 @@ import java.util.UUID;
  * 
  * <p>Mühendislik Kuralları Standartları:</p>
  * <ul>
- *   <li>ENG-11 §1.2: Kullanıcı sayımı (User Enumeration) engellenir; kod isteme ve doğrulama
+ *   <li>ENG-11 §1.2: Kullanıcı sayımı (User Enumeration) engellenir; kod isteme, doğrulama ve kayıt
  *       hatalarında kullanıcı varlığı ele verilmez.</li>
  *   <li>ENG-11 §1.3: Kaba kuvvet koruması; kod başına 3 hatalı deneme ve kayıtlı kullanıcı için
  *       5 hatalı denemede 15 dakikalık hesap kilidi uygulanır.</li>
@@ -113,12 +113,19 @@ public class AuthService {
     /**
      * register: Kayıtsız kullanıcının OTP kodu ve profil bilgileriyle hesabını oluşturur.
      * OTP kodunu yeniden doğrular ve bu aşamada tüketir (K2 - Kanıt Temelli Kayıt).
+     * 
+     * <p>B-1 Güvenlik Düzeltmesi: Kod doğrulaması ilk satırda yapılır; böylece geçersiz kodla
+     * gelen isteklerde e-posta veya telefonun kayıtlı olup olmadığı bilgisi ele verilmez (ENG-11 §1.2).</p>
      *
      * @param request Kayıt istek parametreleri (email, phoneNumber, fullName, code, role)
      * @return Oluşturulan kullanıcı ve oturum token bilgileri
      */
     @Transactional
     public Map<String, Object> register(RegisterRequest request) {
+        // 1. Kodu önce doğrula ve tüket (Kanıt olmadan hesap varlığı sorgulanamaz - ENG-11 §1.2 / K2)
+        validateOtpInternal(request.phoneNumber(), request.code(), true);
+
+        // 2. Kod doğrulandıktan sonra benzersizlik kontrolleri
         if (userRepository.findByEmail(request.email()).isPresent()) {
             throw new RuntimeException("Bu e-posta adresi zaten kullanılıyor.");
         }
@@ -126,9 +133,6 @@ public class AuthService {
         if (userRepository.findByPhoneNumber(request.phoneNumber()).isPresent()) {
             throw new RuntimeException("Bu telefon numarası zaten sisteme kayıtlı.");
         }
-
-        // Kodu doğrula ve tüket
-        validateOtpInternal(request.phoneNumber(), request.code(), true);
 
         AppUser user = new AppUser(
             UUID.randomUUID(),
@@ -185,7 +189,7 @@ public class AuthService {
         Optional<OtpCode> otpOpt = otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(phoneNumber);
 
         if (otpOpt.isEmpty()) {
-            handleFailedLoginAttempt(userOpt);
+            // Kod hiç istenmemişken başarısız deneme sayacı artırılmaz (Saldırganın kod istemeden hesap kilitlemesini önler - B-2)
             throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
         }
 
@@ -193,7 +197,7 @@ public class AuthService {
 
         // 3. Kod Süresi Kontrolü (5 dakika)
         if (otp.getExpiryDate().isBefore(LocalDateTime.now())) {
-            handleFailedLoginAttempt(userOpt);
+            // Süresi dolmuş kodda da kullanıcı sayacı artırılmaz
             throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
         }
 
@@ -207,6 +211,7 @@ public class AuthService {
             }
 
             otpCodeRepository.save(otp);
+            // Yalnızca aktif bir kod varken yanlış girildiğinde kullanıcının sayacı artırılır (B-2)
             handleFailedLoginAttempt(userOpt);
 
             throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
