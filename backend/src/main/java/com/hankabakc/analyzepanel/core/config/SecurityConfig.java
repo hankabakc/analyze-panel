@@ -5,7 +5,6 @@ import com.hankabakc.analyzepanel.core.security.RateLimitingFilter;
 import com.hankabakc.analyzepanel.core.security.GlobalWafFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -23,6 +22,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.Arrays;
 import java.util.List;
 
+/**
+ * SecurityConfig: Spring Security zincirini, CORS, CSRF ve HTTP güvenlik başlıklarını yapılandırır.
+ */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -31,25 +33,19 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthFilter;
     private final RateLimitingFilter rateLimitingFilter;
     private final GlobalWafFilter globalWafFilter;
-    private final AuthenticationProvider authenticationProvider;
 
     public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter, 
                           RateLimitingFilter rateLimitingFilter,
-                          GlobalWafFilter globalWafFilter,
-                          AuthenticationProvider authenticationProvider) {
+                          GlobalWafFilter globalWafFilter) {
         this.jwtAuthFilter = jwtAuthFilter;
         this.rateLimitingFilter = rateLimitingFilter;
         this.globalWafFilter = globalWafFilter;
-        this.authenticationProvider = authenticationProvider;
     }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         CsrfTokenRequestAttributeHandler requestHandler = new CsrfTokenRequestAttributeHandler();
-        // null: CSRF token'ı isteğin başında bir kez yüklenir (eager). Varsayılan
-        // "deferred" modda token yalnızca birileri ona dokununca üretiliyor ve her
-        // dokunuşta yeni bir çerez yazılıyordu; arayüz çerezi okuyup başlığa koyarken
-        // sunucu onu çoktan değiştirmiş oluyor, istek 403 dönüyordu.
+        // null: CSRF token'ı isteğin başında bir kez yüklenir (eager).
         requestHandler.setCsrfRequestAttributeName(null);
 
         http
@@ -57,7 +53,13 @@ public class SecurityConfig {
             .csrf(csrf -> csrf
                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                 .csrfTokenRequestHandler(requestHandler)
-                .ignoringRequestMatchers("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/send-otp", "/api/v1/auth/verify-otp")
+                .ignoringRequestMatchers(
+                    "/api/v1/auth/otp/request",
+                    "/api/v1/auth/otp/verify",
+                    "/api/v1/auth/register",
+                    "/api/v1/auth/refresh",
+                    "/api/v1/auth/logout"
+                )
             )
             .headers(headers -> {
                 headers.frameOptions(frame -> frame.deny());
@@ -72,19 +74,12 @@ public class SecurityConfig {
             .formLogin(AbstractHttpConfigurer::disable)
             .authorizeHttpRequests(auth -> auth
                 // Hata sayfasına yönlenen istekler (ERROR dispatch) güvenlikten muaf.
-                // Aksi halde istek daha filtre zincirine girmeden patladığında -örneğin
-                // yüklenen dosya boyut sınırını aştığında- kimlik doğrulanamamış sayılıp
-                // asıl hata "Oturum süresi doldu" (401) diye maskeleniyordu.
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                 .requestMatchers("/api/v1/auth/**").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").hasRole("MANAGER")
                 .anyRequest().authenticated()
             )
             // Kimliği doğrulanmamış istekler 401 döner, 403 değil.
-            // Varsayılan davranışta ikisi de 403 olduğu için arayüzdeki token yenileme
-            // mekanizması (yalnızca 401'de tetikleniyor) hiç çalışmıyordu: access_token
-            // 15 dakikada dolunca kullanıcı "giriş yapmış" görünüyor ama her istek
-            // sessizce 403 dönüyordu. 403 artık sadece "girişli ama yetkisiz" demek.
             .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
                 response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType("application/json;charset=UTF-8");
@@ -94,7 +89,6 @@ public class SecurityConfig {
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             )
-            .authenticationProvider(authenticationProvider)
             .addFilterBefore(globalWafFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterAfter(rateLimitingFilter, JwtAuthenticationFilter.class);

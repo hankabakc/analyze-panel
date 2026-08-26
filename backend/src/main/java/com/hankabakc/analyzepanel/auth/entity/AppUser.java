@@ -10,6 +10,7 @@ import java.util.UUID;
 
 /**
  * AppUser: Sistemdeki ana kullanıcı tablosunu temsil eder.
+ * T-001 gereği şifre alanı kaldırılmış olup kimlik doğrulama telefon + SMS OTP ile sağlanır.
  * OWASP 2026: Hassas veriler (Email, Telefon, Ad) veritabanında şifreli (AES-256) saklanır.
  */
 @Entity
@@ -39,10 +40,6 @@ public class AppUser {
     @Column(nullable = false, length = 20)
     private UserStatus status;
 
-    @com.fasterxml.jackson.annotation.JsonIgnore
-    @Column(nullable = false)
-    private String password;
-
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -58,12 +55,11 @@ public class AppUser {
     public AppUser() {
     }
 
-    public AppUser(UUID id, String email, String phoneNumber, String fullName, String password, UserRole role, UserStatus status) {
+    public AppUser(UUID id, String email, String phoneNumber, String fullName, UserRole role, UserStatus status) {
         this.id = id;
         this.email = email;
         this.phoneNumber = phoneNumber;
         this.fullName = fullName;
-        this.password = password;
         this.role = role;
         this.status = status;
         this.failedLoginAttempts = 0;
@@ -82,9 +78,6 @@ public class AppUser {
 
     public String getFullName() { return fullName; }
     public void setFullName(String fullName) { this.fullName = fullName; }
-
-    public String getPassword() { return password; }
-    public void setPassword(String password) { this.password = password; }
 
     public UserRole getRole() { return role; }
     public void setRole(UserRole role) { this.role = role; }

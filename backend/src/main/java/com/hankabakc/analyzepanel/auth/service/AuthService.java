@@ -1,24 +1,34 @@
 package com.hankabakc.analyzepanel.auth.service;
 
-import com.hankabakc.analyzepanel.auth.dto.AuthResponse;
 import com.hankabakc.analyzepanel.auth.dto.RegisterRequest;
 import com.hankabakc.analyzepanel.auth.dto.UserDto;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
+import com.hankabakc.analyzepanel.auth.entity.BlacklistedToken;
+import com.hankabakc.analyzepanel.auth.entity.OtpCode;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
+import com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository;
 import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
- * AuthService: Kimlik doğrulama, kayıt ve OTP süreçlerini yöneten servis sınıfıdır.
- * Tüm işlemler veritabanı tutarlılığı için @Transactional ile işaretlenmiştir.
+ * AuthService: Kimlik doğrulama, tek akışlı telefon + SMS OTP ile giriş ve kayıt
+ * süreçlerini yöneten merkezi servis sınıfıdır.
+ * 
+ * <p>Mühendislik Kuralları Standartları:</p>
+ * <ul>
+ *   <li>ENG-11 §1.2: Kullanıcı sayımı (User Enumeration) engellenir; kod isteme ve doğrulama
+ *       hatalarında kullanıcı varlığı ele verilmez.</li>
+ *   <li>ENG-11 §1.3: Kaba kuvvet koruması; kod başına 3 hatalı deneme ve kayıtlı kullanıcı için
+ *       5 hatalı denemede 15 dakikalık hesap kilidi uygulanır.</li>
+ *   <li>ENG-11 §2.5 & ENG-03 §3.3: Üretilen OTP kodları loglara veya hata mesajlarına sızdırılmaz.</li>
+ * </ul>
  */
 @Service
 public class AuthService {
@@ -28,58 +38,31 @@ public class AuthService {
     private final OtpService otpService;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
-    private final com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository blacklistedTokenRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final BlacklistedTokenRepository blacklistedTokenRepository;
 
-    public AuthService(AppUserRepository userRepository, OtpCodeRepository otpCodeRepository, 
-                       OtpService otpService, JwtService jwtService, 
+    public AuthService(AppUserRepository userRepository,
+                       OtpCodeRepository otpCodeRepository,
+                       OtpService otpService,
+                       JwtService jwtService,
                        RefreshTokenService refreshTokenService,
-                       com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository blacklistedTokenRepository,
-                       PasswordEncoder passwordEncoder) {
+                       BlacklistedTokenRepository blacklistedTokenRepository) {
         this.userRepository = userRepository;
         this.otpCodeRepository = otpCodeRepository;
         this.otpService = otpService;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
         this.blacklistedTokenRepository = blacklistedTokenRepository;
-        this.passwordEncoder = passwordEncoder;
     }
 
     /**
-     * logout: Kullanıcının oturumunu tam güvenli olarak kapatır.
-     * 1. Refresh token'ı siler.
-     * 2. Mevcut Access token'ı kara listeye alır.
-     */
-    @Transactional
-    public void logout(String accessToken, String refreshToken) {
-        // 1. Refresh token'ı veritabanından temizle
-        if (refreshToken != null) {
-            refreshTokenService.findByToken(refreshToken).ifPresent(token -> {
-                refreshTokenService.deleteByUserId(token.getUser());
-            });
-        }
-
-        // 2. Access token'ı kara listeye al
-        if (accessToken != null) {
-            try {
-                LocalDateTime expiry = jwtService.extractExpirationDateTime(accessToken);
-                blacklistedTokenRepository.save(new com.hankabakc.analyzepanel.auth.entity.BlacklistedToken(accessToken, expiry));
-            } catch (Exception e) {
-                // Token zaten geçersizse veya parse edilemiyorsa işlem yapmaya gerek yok
-            }
-        }
-    }
-
-    /**
-     * sendOtp: Kullanıcının telefon numarasına doğrulama kodu gönderir.
-     * OWASP 2026: Spam ve kaynak tüketimi saldırılarına karşı 60 sn cooldown uygular.
+     * sendOtp: Telefon numarasına tek kullanımlık SMS OTP kodu gönderir.
+     * Numaranın sistemde kayıtlı olup olmadığı kontrol edilmez (Kullanıcı Sayımı Önleme - ENG-11 §1.2).
+     * DoS ve spam saldırılarına karşı 60 saniyelik cooldown uygulanır.
+     *
+     * @param phoneNumber Doğrulama kodunun gönderileceği telefon numarası
      */
     public void sendOtp(String phoneNumber) {
-        if (userRepository.findByPhoneNumber(phoneNumber).isPresent()) {
-            throw new RuntimeException("Bu telefon numarası zaten sisteme kayıtlı. Lütfen giriş yapın.");
-        }
-
-        // Son 60 saniyede gönderilmiş aktif bir kod var mı kontrol et
+        // Son 60 saniyede gönderilmiş aktif bir kod var mı kontrol et (Cooldown)
         otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(phoneNumber).ifPresent(lastOtp -> {
             if (lastOtp.getCreatedAt().plusSeconds(60).isAfter(LocalDateTime.now())) {
                 throw new RuntimeException("Yeni bir kod istemek için lütfen 60 saniye bekleyin.");
@@ -90,98 +73,49 @@ public class AuthService {
     }
 
     /**
-     * verifyOtp: Kullanıcının girdiği OTP kodunu doğrular.
-     * OWASP 2026: Brute-force saldırılarına karşı deneme sınırı (3) uygulanır.
+     * verifyOtp: Tek akışın 2. adımıdır. Girilen OTP kodunu doğrular.
+     * Kullanıcı kayıtlı ise giriş yapar, token'ları üretir ve kodu tüketir.
+     * Kullanıcı kayıtlı değilse kodu tüketmez ve { registered: false } döner; istemci kodu kayıt adımında kullanır.
+     *
+     * @param phoneNumber Telefon numarası
+     * @param code 6 haneli doğrulama kodu
+     * @return Doğrulama ve oturum verilerini içeren harita
      */
     @Transactional
-    public boolean verifyOtp(String phoneNumber, String code) {
-        var otp = otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(phoneNumber)
-                .orElseThrow(() -> new RuntimeException("Geçerli bir kod bulunamadı."));
+    public Map<String, Object> verifyOtp(String phoneNumber, String code) {
+        Optional<AppUser> userOpt = userRepository.findByPhoneNumber(phoneNumber);
 
-        if (otp.getExpiryDate().isBefore(LocalDateTime.now())) {
-            throw new RuntimeException("Kodun süresi dolmuş.");
+        if (userOpt.isPresent()) {
+            // Kayıtlı kullanıcı: Kodu doğrula ve tüket (markUsed = true)
+            validateOtpInternal(phoneNumber, code, true);
+
+            AppUser user = userOpt.get();
+            String accessToken = jwtService.generateToken(user.getEmail());
+            String refreshToken = refreshTokenService.createRefreshToken(user);
+            UserDto userDto = new UserDto(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), user.getStatus());
+
+            return Map.of(
+                "registered", true,
+                "accessToken", accessToken,
+                "refreshToken", refreshToken,
+                "user", userDto
+            );
+        } else {
+            // Kayıtsız kullanıcı: Kodu doğrula fakat henüz tüketme (markUsed = false)
+            validateOtpInternal(phoneNumber, code, false);
+
+            return Map.of(
+                "registered", false
+            );
         }
-
-        // Girilen kodun doğruluğu
-        if (!otp.getCode().equals(code)) {
-            int currentAttempts = otp.getAttempts() + 1;
-            otp.setAttempts(currentAttempts);
-            
-            if (currentAttempts >= 3) {
-                otp.setUsed(true); // Çok fazla hatalı deneme, kodu iptal et
-                otpCodeRepository.save(otp);
-                throw new RuntimeException("Çok fazla hatalı deneme yaptınız. Lütfen yeni bir kod isteyin.");
-            }
-            
-            otpCodeRepository.save(otp);
-            throw new RuntimeException("Hatalı kod girdiniz. Kalan hakkınız: " + (3 - currentAttempts));
-        }
-
-        // Kod doğruysa kullanıldı olarak işaretle
-        otp.setUsed(true);
-        otpCodeRepository.save(otp);
-        return true;
     }
 
     /**
-     * login: E-posta ve şifre ile sisteme giriş yapar.
-     * OWASP 2026: Brute-force saldırılarına karşı hesap kilitleme mekanizması içerir.
-     */
-    @Transactional
-    public Map<String, Object> login(String email, String password) {
-        AppUser user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("E-posta veya şifre hatalı."));
-
-        // 1. Hesap Kilidi Kontrolü
-        if (user.getLockTime() != null) {
-            if (user.getLockTime().plusMinutes(15).isAfter(LocalDateTime.now())) {
-                throw new RuntimeException("Çok fazla hatalı deneme. Hesabınız geçici olarak kilitlendi. Lütfen 15 dakika sonra tekrar deneyin.");
-            } else {
-                // Kilit süresi dolmuş, temizle
-                user.setLockTime(null);
-                user.setFailedLoginAttempts(0);
-                userRepository.save(user);
-            }
-        }
-
-        boolean passwordMatches = passwordEncoder.matches(password, user.getPassword());
-
-        if (!passwordMatches) {
-            // 2. Hatalı Deneme Kaydı
-            int attempts = user.getFailedLoginAttempts() + 1;
-            user.setFailedLoginAttempts(attempts);
-            
-            if (attempts >= 5) {
-                user.setLockTime(LocalDateTime.now());
-                userRepository.save(user);
-                throw new RuntimeException("Hatalı deneme sınırı aşıldı. Hesabınız 15 dakika süreyle kilitlendi.");
-            }
-            
-            userRepository.save(user);
-            throw new RuntimeException("Hatalı e-posta veya şifre. Kalan hak: " + (5 - attempts));
-        }
-
-        // 3. Başarılı Giriş: Denemeleri Sıfırla
-        user.setFailedLoginAttempts(0);
-        user.setLockTime(null);
-        userRepository.save(user);
-
-        // Token üretim süreci
-        String accessToken = jwtService.generateToken(user.getEmail());
-        String refreshToken = refreshTokenService.createRefreshToken(user);
-
-        // Entity sızıntısını engellemek için DTO'ya map et
-        UserDto userDto = new UserDto(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), user.getStatus());
-
-        return Map.of(
-            "accessToken", accessToken,
-            "refreshToken", refreshToken,
-            "user", userDto
-        );
-    }
-
-    /**
-     * register: Yeni bir kullanıcı kaydı oluşturur.
+     * register: Kayıtsız kullanıcının OTP kodu ve profil bilgileriyle hesabını oluşturur.
+     * OTP kodunu yeniden doğrular ve bu aşamada tüketir (K2 - Kanıt Temelli Kayıt).
+     *
+     * @param request Kayıt istek parametreleri (email, phoneNumber, fullName, code, role)
+     * @return Oluşturulan kullanıcı ve oturum token bilgileri
      */
     @Transactional
     public Map<String, Object> register(RegisterRequest request) {
@@ -189,31 +123,151 @@ public class AuthService {
             throw new RuntimeException("Bu e-posta adresi zaten kullanılıyor.");
         }
 
+        if (userRepository.findByPhoneNumber(request.phoneNumber()).isPresent()) {
+            throw new RuntimeException("Bu telefon numarası zaten sisteme kayıtlı.");
+        }
+
+        // Kodu doğrula ve tüket
+        validateOtpInternal(request.phoneNumber(), request.code(), true);
+
         AppUser user = new AppUser(
             UUID.randomUUID(),
             request.email(),
             request.phoneNumber(),
             request.fullName(),
-            passwordEncoder.encode(request.password()),
             request.role(),
             UserStatus.PENDING
         );
 
-        // saveAndFlush: refresh token kaydı bu kullanıcıya yabancı anahtarla bağlanıyor.
-        // save() aynı işlem içinde hemen veritabanına yazmadığı için, flush edilmezse
-        // RefreshToken henüz var olmayan bir satıra referans veriyor ve kayıt patlıyor.
+        // saveAndFlush: RefreshToken kaydının foreign key tutarlılığı için hemen yazılır
         userRepository.saveAndFlush(user);
 
         String accessToken = jwtService.generateToken(user.getEmail());
         String refreshToken = refreshTokenService.createRefreshToken(user);
-
-        // Entity sızıntısını engellemek için DTO'ya map et
         UserDto userDto = new UserDto(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), user.getStatus());
 
         return Map.of(
+            "registered", true,
             "accessToken", accessToken,
             "refreshToken", refreshToken,
             "user", userDto
         );
+    }
+
+    /**
+     * validateOtpInternal: OTP kodunun doğruluğunu, geçerlilik süresini ve kaba kuvvet denemelerini
+     * yöneten tek ve merkezi yardımcı metottur.
+     *
+     * @param phoneNumber Telefon numarası
+     * @param code 6 haneli OTP kodu
+     * @param markUsed Doğrulama başarılı olduğunda kodun tüketilmiş olarak işaretlenip işaretlenmeyeceği
+     * @return Doğrulanmış OtpCode nesnesi
+     */
+    private OtpCode validateOtpInternal(String phoneNumber, String code, boolean markUsed) {
+        Optional<AppUser> userOpt = userRepository.findByPhoneNumber(phoneNumber);
+
+        // 1. Hesap Kilidi Kontrolü (ENG-11 §1.3)
+        if (userOpt.isPresent()) {
+            AppUser user = userOpt.get();
+            if (user.getLockTime() != null) {
+                if (user.getLockTime().plusMinutes(15).isAfter(LocalDateTime.now())) {
+                    throw new RuntimeException("Çok fazla hatalı deneme. Hesabınız geçici olarak kilitlendi. Lütfen 15 dakika sonra tekrar deneyin.");
+                } else {
+                    // Kilit süresi dolmuş, temizle
+                    user.setLockTime(null);
+                    user.setFailedLoginAttempts(0);
+                    userRepository.save(user);
+                }
+            }
+        }
+
+        // 2. Aktif ve kullanılmamış en son kodu bul
+        Optional<OtpCode> otpOpt = otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(phoneNumber);
+
+        if (otpOpt.isEmpty()) {
+            handleFailedLoginAttempt(userOpt);
+            throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
+        }
+
+        OtpCode otp = otpOpt.get();
+
+        // 3. Kod Süresi Kontrolü (5 dakika)
+        if (otp.getExpiryDate().isBefore(LocalDateTime.now())) {
+            handleFailedLoginAttempt(userOpt);
+            throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
+        }
+
+        // 4. Kod Eşleşme Kontrolü
+        if (!otp.getCode().equals(code)) {
+            int currentAttempts = otp.getAttempts() + 1;
+            otp.setAttempts(currentAttempts);
+
+            if (currentAttempts >= 3) {
+                otp.setUsed(true); // Kod başına 3 hatalı denemede kod iptal edilir
+            }
+
+            otpCodeRepository.save(otp);
+            handleFailedLoginAttempt(userOpt);
+
+            throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
+        }
+
+        // 5. Başarılı Kod Doğrulaması
+        if (markUsed) {
+            otp.setUsed(true);
+            otpCodeRepository.save(otp);
+        }
+
+        // Kayıtlı kullanıcının başarısız deneme sayaçlarını sıfırla
+        if (userOpt.isPresent()) {
+            AppUser user = userOpt.get();
+            if (user.getFailedLoginAttempts() > 0 || user.getLockTime() != null) {
+                user.setFailedLoginAttempts(0);
+                user.setLockTime(null);
+                userRepository.save(user);
+            }
+        }
+
+        return otp;
+    }
+
+    /**
+     * handleFailedLoginAttempt: Kayıtlı kullanıcının hatalı giriş denemelerini takip eder
+     * ve 5 hatalı denemede hesabı 15 dakika kilitler (ENG-11 §1.3).
+     */
+    private void handleFailedLoginAttempt(Optional<AppUser> userOpt) {
+        if (userOpt.isPresent()) {
+            AppUser user = userOpt.get();
+            int attempts = user.getFailedLoginAttempts() + 1;
+            user.setFailedLoginAttempts(attempts);
+
+            if (attempts >= 5) {
+                user.setLockTime(LocalDateTime.now());
+            }
+
+            userRepository.save(user);
+        }
+    }
+
+    /**
+     * logout: Kullanıcının oturumunu tam güvenli olarak kapatır.
+     * Refresh token'ı siler ve mevcut Access token'ı kara listeye alır.
+     */
+    @Transactional
+    public void logout(String accessToken, String refreshToken) {
+        if (refreshToken != null) {
+            refreshTokenService.findByToken(refreshToken).ifPresent(token -> {
+                refreshTokenService.deleteByUserId(token.getUser());
+            });
+        }
+
+        if (accessToken != null) {
+            try {
+                LocalDateTime expiry = jwtService.extractExpirationDateTime(accessToken);
+                blacklistedTokenRepository.save(new BlacklistedToken(accessToken, expiry));
+            } catch (Exception e) {
+                // Token parse edilemiyorsa veya süresi zaten dolmuşsa yok sayılır
+            }
+        }
     }
 }

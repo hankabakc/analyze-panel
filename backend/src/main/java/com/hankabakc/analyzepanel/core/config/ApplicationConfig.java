@@ -7,15 +7,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.AuthenticationProvider;
-import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
@@ -23,6 +19,7 @@ import java.util.Collections;
 
 /**
  * ApplicationConfig: Uygulama genelindeki temel Spring Security ve Web bean'lerini tanımlar.
+ * T-001 mimari kararları gereğince PasswordEncoder ve AuthenticationProvider bean'leri kaldırılmıştır.
  */
 @Configuration
 public class ApplicationConfig {
@@ -45,7 +42,7 @@ public class ApplicationConfig {
 
     /**
      * restClientBuilder: REST API çağrıları için yapılandırılmış modern HTTP istemcisi.
-     * 240 saniyelik zaman aşımı (Timeout) eklenerek PDF analizi gibi uzun süren AI işlemleri desteklenmiştir.
+     * 240 saniyelik zaman aşımı (Timeout) eklenerek PDF analizi gibi uzun süren AI/işlem süreçleri desteklenmiştir.
      */
     @Bean
     public RestClient.Builder restClientBuilder() {
@@ -56,35 +53,20 @@ public class ApplicationConfig {
     }
 
     /**
-     * UserDetailsService: Kullanıcı kimlik bilgilerini veritabanından yüklemek için kullanılır.
+     * UserDetailsService: Kullanıcı kimlik bilgilerini e-posta üzerinden veritabanından yükler.
+     * T-001 Mimarisi: Parola veritabanından kaldırıldığı ve sistem OTP ile çalıştığı için
+     * Spring Security User nesnesine şifre olarak boş dize ("") verilir. Bu alan artık
+     * hiçbir kimlik doğrulama adımında kullanılmamaktadır.
      */
     @Bean
     public UserDetailsService userDetailsService() {
         return username -> userRepository.findByEmail(username)
                 .map(user -> new User(
                         user.getEmail(),
-                        user.getPassword(),
+                        "", // Parola artık doğrulanmıyor; Spring User nesnesi için boş dize geçilir.
                         Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
                 ))
                 .orElseThrow(() -> new UsernameNotFoundException("Kullanıcı bulunamadı: " + username));
-    }
-
-    /**
-     * authenticationProvider: Kimlik doğrulama mantığını (DAO tabanlı) yapılandırır.
-     */
-    @Bean
-    public AuthenticationProvider authenticationProvider() {
-        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService());
-        authProvider.setPasswordEncoder(passwordEncoder());
-        return authProvider;
-    }
-
-    /**
-     * passwordEncoder: Şifreleri hashlemek için BCrypt algoritmasını sağlar.
-     */
-    @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
     }
 
     /**

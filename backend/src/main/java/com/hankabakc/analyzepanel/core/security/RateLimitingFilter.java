@@ -1,7 +1,7 @@
 package com.hankabakc.analyzepanel.core.security;
 
-import io.github.bucket4j.Bucket;
 import io.github.bucket4j.Bandwidth;
+import io.github.bucket4j.Bucket;
 import io.github.bucket4j.Refill;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -18,8 +18,15 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * RateLimitingFilter: Hem IP bazlı hem de Kullanıcı bazlı hız sınırlandırması yapar.
- * OWASP 2026: Automated Threat (A07) ve Scraping koruması sağlar.
+ * RateLimitingFilter: IP ve kullanıcı bazlı hız sınırlandırması (Rate Limiting) uygular.
+ * 
+ * <p>Mühendislik Standartları:</p>
+ * <ul>
+ *   <li>ENG-07 §3.1: Açık kimlik doğrulama uç noktaları (/api/v1/auth/otp/**, /api/v1/auth/register)
+ *       için IP başına dakikada maksimum 5 istek sınırı uygulanır.</li>
+ *   <li>Diğer API uç noktaları için genel sınır dakikada 60 istektir.</li>
+ *   <li>429 Too Many Requests yanıtında standart Retry-After başlığı döner.</li>
+ * </ul>
  */
 @Component
 public class RateLimitingFilter extends OncePerRequestFilter {
@@ -30,28 +37,51 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        // 1. Tanımlayıcıyı Belirle (Giriş yapmış kullanıcı adı veya IP adresi)
-        String identifier = request.getRemoteAddr();
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        
-        if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getName())) {
-            identifier = "USER:" + auth.getName();
-        }
+        String uri = request.getRequestURI();
+        boolean isAuthEndpoint = uri.startsWith("/api/v1/auth/otp/") || uri.equals("/api/v1/auth/register");
 
-        Bucket bucket = buckets.computeIfAbsent(identifier, k -> createNewBucket());
+        String ip = request.getRemoteAddr();
+        String identifier;
+        Bucket bucket;
+
+        if (isAuthEndpoint) {
+            // Açık auth uç noktaları için katı hız sınırı: IP başına dakikada 5 istek
+            identifier = "AUTH_IP:" + ip;
+            bucket = buckets.computeIfAbsent(identifier, k -> createAuthBucket());
+        } else {
+            // Genel uç noktalar için kullanıcı veya IP bazlı sınır: dakikada 60 istek
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getName())) {
+                identifier = "USER:" + auth.getName();
+            } else {
+                identifier = "IP:" + ip;
+            }
+            bucket = buckets.computeIfAbsent(identifier, k -> createGeneralBucket());
+        }
 
         if (bucket.tryConsume(1)) {
             filterChain.doFilter(request, response);
         } else {
             response.setStatus(429);
-            response.setContentType("application/json");
-            response.setCharacterEncoding("UTF-8");
-            response.getWriter().write("{\"success\": false, \"message\": \"Hız sınırını aştınız. Lütfen bir dakika bekleyin.\"}");
+            response.setHeader("Retry-After", "60");
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write("{\"success\":false,\"message\":\"Hız sınırını aştınız. Lütfen bir dakika bekleyin.\"}");
         }
     }
 
-    private Bucket createNewBucket() {
-        // Dakikada 60 istek sınırı (Kurumsal Standart)
+    /**
+     * createAuthBucket: Açık auth uçları için dakikada 5 istek sınırı.
+     */
+    private Bucket createAuthBucket() {
+        return Bucket.builder()
+                .addLimit(Bandwidth.classic(5, Refill.intervally(5, Duration.ofMinutes(1))))
+                .build();
+    }
+
+    /**
+     * createGeneralBucket: Standart uçlar için dakikada 60 istek sınırı.
+     */
+    private Bucket createGeneralBucket() {
         return Bucket.builder()
                 .addLimit(Bandwidth.classic(60, Refill.intervally(60, Duration.ofMinutes(1))))
                 .build();
