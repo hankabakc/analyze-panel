@@ -25,8 +25,8 @@ import java.util.UUID;
  * <ul>
  *   <li>ENG-11 §1.2: Kullanıcı sayımı (User Enumeration) engellenir; kod isteme, doğrulama ve kayıt
  *       hatalarında kullanıcı varlığı ele verilmez.</li>
- *   <li>ENG-11 §1.3: Kaba kuvvet koruması; kod başına 3 hatalı deneme ve kayıtlı kullanıcı için
- *       5 hatalı denemede 15 dakikalık hesap kilidi uygulanır.</li>
+ *   <li>ENG-11 §1.3 & ENG-08 §4: Kaba kuvvet koruması; başarısız deneme kayıtları OtpService
+ *       üzerinden bağımsız bir transaction (REQUIRES_NEW) ile işlenir ve rollback'ten etkilenmez (B-5).</li>
  *   <li>ENG-11 §2.5 & ENG-03 §3.3: Üretilen OTP kodları loglara veya hata mesajlarına sızdırılmaz.</li>
  * </ul>
  */
@@ -161,6 +161,10 @@ public class AuthService {
     /**
      * validateOtpInternal: OTP kodunun doğruluğunu, geçerlilik süresini ve kaba kuvvet denemelerini
      * yöneten tek ve merkezi yardımcı metottur.
+     * 
+     * <p>B-5 Koruması: Kod uyuşmazlığında sayaç artışı OtpService.recordFailedAttempt üzerinden
+     * REQUIRES_NEW bağımsız transaction ile yapılır; ana işlemin RuntimeException ile rollback olması
+     * sayaç artışlarını sıfırlayamaz.</p>
      *
      * @param phoneNumber Telefon numarası
      * @param code 6 haneli OTP kodu
@@ -203,16 +207,8 @@ public class AuthService {
 
         // 4. Kod Eşleşme Kontrolü
         if (!otp.getCode().equals(code)) {
-            int currentAttempts = otp.getAttempts() + 1;
-            otp.setAttempts(currentAttempts);
-
-            if (currentAttempts >= 3) {
-                otp.setUsed(true); // Kod başına 3 hatalı denemede kod iptal edilir
-            }
-
-            otpCodeRepository.save(otp);
-            // Yalnızca aktif bir kod varken yanlış girildiğinde kullanıcının sayacı artırılır (B-2)
-            handleFailedLoginAttempt(userOpt);
+            // B-5: Başarısız deneme sayacı artışı bağımsız transaction (REQUIRES_NEW) ile işlenir
+            otpService.recordFailedAttempt(otp.getId(), userOpt.map(AppUser::getId).orElse(null));
 
             throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
         }
@@ -234,24 +230,6 @@ public class AuthService {
         }
 
         return otp;
-    }
-
-    /**
-     * handleFailedLoginAttempt: Kayıtlı kullanıcının hatalı giriş denemelerini takip eder
-     * ve 5 hatalı denemede hesabı 15 dakika kilitler (ENG-11 §1.3).
-     */
-    private void handleFailedLoginAttempt(Optional<AppUser> userOpt) {
-        if (userOpt.isPresent()) {
-            AppUser user = userOpt.get();
-            int attempts = user.getFailedLoginAttempts() + 1;
-            user.setFailedLoginAttempts(attempts);
-
-            if (attempts >= 5) {
-                user.setLockTime(LocalDateTime.now());
-            }
-
-            userRepository.save(user);
-        }
     }
 
     /**

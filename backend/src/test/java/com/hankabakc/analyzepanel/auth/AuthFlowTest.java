@@ -34,9 +34,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /**
- * AuthFlowTest: T-001 ve T-001B gereğince telefon + SMS OTP tabanlı kimlik doğrulama,
+ * AuthFlowTest: T-001, T-001B ve T-001C gereğince telefon + SMS OTP tabanlı kimlik doğrulama,
  * kaba kuvvet koruması, kullanıcı sayımı (enumeration) önleme ve hız sınırı
- * mekanizmalarını doğrulayan test sınıfıdır.
+ * mekanizmalarını doğrulayan birim test sınıfıdır.
  *
  * <p>Mühendislik Standartları:</p>
  * <ul>
@@ -239,6 +239,7 @@ class AuthFlowTest {
 
         verify(userRepository, never()).save(any());
         verify(userRepository, never()).saveAndFlush(any());
+        verify(otpService).recordFailedAttempt(eq(validOtp.getId()), isNull());
     }
 
     @Test
@@ -273,10 +274,11 @@ class AuthFlowTest {
         RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.register(request));
         assertEquals("Geçersiz veya süresi dolmuş kod.", ex.getMessage());
         assertFalse(ex.getMessage().contains("zaten"));
+        verify(otpService).recordFailedAttempt(eq(validOtp.getId()), eq(existingUser.getId()));
     }
 
     @Test
-    @DisplayName("B-2 Güvenlik: Ortada hiç OTP kaydı yokken verifyOtp çağrıldığında hesap kilitlenmez")
+    @DisplayName("B-2 Güvenlik: Ortada hiç OTP kaydı yokken verifyOtp çağrıldığında hesap kilitlenmez ve recordFailedAttempt çağrılmaz")
     void testOtp_NoOtpRequested_DoesNotIncrementAttemptsOrLockUser() {
         AppUser registeredUser = new AppUser(
                 UUID.randomUUID(),
@@ -296,17 +298,17 @@ class AuthFlowTest {
             assertEquals("Geçersiz veya süresi dolmuş kod.", ex.getMessage());
         }
 
-        // Kullanıcının deneme sayısı artmamalı ve kilitlenmemeli (B-2)
+        // Kullanıcının deneme sayısı artmamalı, kaydedilmemeli ve recordFailedAttempt çağrılmamalı (B-2)
         assertEquals(0, registeredUser.getFailedLoginAttempts());
         assertNull(registeredUser.getLockTime());
         verify(userRepository, never()).save(registeredUser);
+        verify(otpService, never()).recordFailedAttempt(any(), any());
     }
 
     @Test
-    @DisplayName("Kaba Kuvvet: Kod başına 3 hatalı denemede kod iptal edilir (used=true)")
-    void testOtp_ThreeWrongAttempts_InvalidatesCode() {
+    @DisplayName("B-5 & Kaba Kuvvet: Yanlış kod denemesinde OtpService.recordFailedAttempt çağrılır")
+    void testOtp_WrongAttempt_DelegatesToOtpService() {
         OtpCode otp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now().plusMinutes(5));
-        otp.setAttempts(2); // 3. hatalı deneme yapılacak
 
         when(userRepository.findByPhoneNumber(DUMMY_PHONE)).thenReturn(Optional.empty());
         when(otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(DUMMY_PHONE))
@@ -315,39 +317,29 @@ class AuthFlowTest {
         RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.verifyOtp(DUMMY_PHONE, "000000"));
         assertEquals("Geçersiz veya süresi dolmuş kod.", ex.getMessage());
 
-        assertEquals(3, otp.getAttempts());
-        assertTrue(otp.isUsed());
-        verify(otpCodeRepository).save(otp);
+        // B-5: Hatalı deneme bağımsız transaction sahibi olan OtpService'e delege edilmelidir
+        verify(otpService).recordFailedAttempt(eq(otp.getId()), isNull());
     }
 
     @Test
-    @DisplayName("Kaba Kuvvet: Aktif kod varken 5 hatalı denemede kayıtlı kullanıcının hesabı 15 dakika kilitlenir")
-    void testOtp_FiveWrongAttempts_LocksUserFor15Minutes() {
-        AppUser registeredUser = new AppUser(
+    @DisplayName("Kaba Kuvvet: Kilitli kullanıcı süresi bitene kadar giriş yapamaz")
+    void testOtp_LockedUser_CannotLoginUntilLockExpires() {
+        AppUser lockedUser = new AppUser(
                 UUID.randomUUID(),
                 DUMMY_EMAIL,
                 DUMMY_PHONE,
-                "Ali Öğretmen",
+                "Kilitli Öğretmen",
                 UserRole.TEACHER,
                 UserStatus.ACTIVE
         );
-        registeredUser.setFailedLoginAttempts(4); // 5. hatalı deneme
+        lockedUser.setFailedLoginAttempts(5);
+        lockedUser.setLockTime(LocalDateTime.now().minusMinutes(5)); // 5 dk önce kilitlenmiş, 10 dk daha var
 
-        OtpCode otp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now().plusMinutes(5));
+        when(userRepository.findByPhoneNumber(DUMMY_PHONE)).thenReturn(Optional.of(lockedUser));
 
-        when(userRepository.findByPhoneNumber(DUMMY_PHONE)).thenReturn(Optional.of(registeredUser));
-        when(otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(DUMMY_PHONE))
-                .thenReturn(Optional.of(otp));
-
-        assertThrows(RuntimeException.class, () -> authService.verifyOtp(DUMMY_PHONE, "000000"));
-
-        assertEquals(5, registeredUser.getFailedLoginAttempts());
-        assertNotNull(registeredUser.getLockTime());
-        verify(userRepository).save(registeredUser);
-
-        // Kilitli kullanıcı sonraki denemesinde kilit mesajı almalıdır
         RuntimeException lockEx = assertThrows(RuntimeException.class, () -> authService.verifyOtp(DUMMY_PHONE, DUMMY_CODE));
         assertTrue(lockEx.getMessage().contains("Hesabınız geçici olarak kilitlendi"));
+        verify(otpCodeRepository, never()).findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(anyString());
     }
 
     @Test
