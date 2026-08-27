@@ -3,8 +3,10 @@ package com.hankabakc.analyzepanel.auth.service;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.entity.RefreshToken;
 import com.hankabakc.analyzepanel.auth.repository.RefreshTokenRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
@@ -12,7 +14,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * RefreshTokenService: Uzun ömürlü token'ların yaşam döngüsünü yönetir.
+ * RefreshTokenService: Uzun ömürlü oturum token'larının yaşam döngüsünü, rotasyonunu
+ * ve yeniden kullanım tespitini yönetir (T-006 / ENG-11 §2.3, §2.4).
+ * 
+ * <p>Güvenlik İlkeleri:</p>
+ * <ul>
+ *   <li>1. Rotasyon (K1): Her yenilemede eski token silinmez, replacedAt damgası alır ve yeni token üretilir.</li>
+ *   <li>2. Yeniden Kullanım Tespiti (K2): Damgalı bir token tekrar sunulursa kullanıcının tüm oturum ailesi silinir.</li>
+ *   <li>3. Bilgi Sızdırmama (K5): Yeniden kullanımda istemciye genel 401 Unauthorized döner.</li>
+ *   <li>4. Eşzamanlı Oturum: Yalnızca replacedAt == null olan aktif oturumlar 3 sınırına dahil edilir.</li>
+ * </ul>
  */
 @Service
 public class RefreshTokenService {
@@ -26,14 +37,23 @@ public class RefreshTokenService {
     }
 
     /**
-     * createRefreshToken: Kullanıcı için yeni bir oturum oluşturur.
-     * OWASP 2026: Eşzamanlı oturum sınırı (3) uygulanır.
+     * createRefreshToken: Kullanıcı giriş yaptığında yeni bir oturum oluşturur.
+     * Kullanıcının süresi dolmuş eski satırlarını temizler ve aktif oturum sınırını (3) denetler.
+     *
+     * @param user Oturum açan kullanıcı
+     * @return Üretilen refresh token dizesi
      */
+    @Transactional
     public String createRefreshToken(AppUser user) {
-        // 1. Mevcut aktif oturumları kontrol et
-        List<RefreshToken> activeSessions = refreshTokenRepository.findAllByUserOrderByExpiryDateAsc(user);
-        
-        // 2. Eğer 3 veya daha fazla oturum varsa, en eski olanları temizle
+        // 1. Süresi geçmiş eski satırları temizle (Zamanlayıcı yerine girişte tek sorgu)
+        refreshTokenRepository.findAllByUser(user).stream()
+                .filter(t -> t.getExpiryDate().isBefore(Instant.now()))
+                .forEach(refreshTokenRepository::delete);
+
+        // 2. Yalnızca aktif (damgasız) oturumları kontrol et (K1)
+        List<RefreshToken> activeSessions = refreshTokenRepository.findAllByUserAndReplacedAtIsNullOrderByExpiryDateAsc(user);
+
+        // 3. Eğer 3 veya daha fazla aktif oturum varsa, en eski aktif olanları temizle
         if (activeSessions.size() >= 3) {
             int sessionsToRemove = activeSessions.size() - 2; // Yeniye yer açmak için
             for (int i = 0; i < sessionsToRemove; i++) {
@@ -45,7 +65,7 @@ public class RefreshTokenService {
         RefreshToken refreshToken = new RefreshToken(
                 token,
                 user,
-                Instant.now().plusMillis(604800000) // 7 Gün
+                Instant.now().plusMillis(jwtService.getRefreshExpiration()) // 7 Gün
         );
 
         refreshTokenRepository.save(refreshToken);
@@ -53,20 +73,63 @@ public class RefreshTokenService {
     }
 
     /**
-     * verifyExpiration: Token'ın süresinin dolup dolmadığını kontrol eder.
+     * rotate: Sunulan refresh token'ı doğrular, eskisini damgalar (replacedAt) ve yeni token üretir (K1).
+     * <p>Eğer sunulan token daha önce rotasyona uğramışsa (replacedAt != null), bu bir hırsızlık/replay atağı
+     * olarak kabul edilir ve kullanıcının tüm oturum ailesi derhal iptal edilir (K2 - Token Family Revocation).</p>
+     * 
+     * <p>noRollbackFor: ResponseStatusException fırlatıldığında aile silme ve süre aşımı temizliği
+     * işlemlerinin veritabanında rollback olmadan kalıcı committed edilmesi sağlanır.</p>
+     *
+     * @param oldTokenStr İstemcinin sunduğu mevcut refresh token
+     * @return Üretilen yeni RefreshToken nesnesi
      */
-    public RefreshToken verifyExpiration(RefreshToken token) {
-        if (token.getExpiryDate().isBefore(Instant.now())) {
-            refreshTokenRepository.delete(token);
-            throw new RuntimeException("Refresh token süresi dolmuş. Lütfen tekrar giriş yapın.");
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public RefreshToken rotate(String oldTokenStr) {
+        if (oldTokenStr == null || oldTokenStr.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı.");
         }
-        return token;
+
+        // 1. Token varlık kontrolü
+        RefreshToken oldToken = refreshTokenRepository.findByToken(oldTokenStr)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya süresi doldu."));
+
+        // 2. Yeniden Kullanım Tespiti (ENG-11 §2.3 / K2): Damgalı token tekrar sunuldu -> Tüm aileyi düşür
+        if (oldToken.getReplacedAt() != null) {
+            deleteByUserId(oldToken.getUser());
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum süresi doldu. Lütfen tekrar giriş yapın.");
+        }
+
+        // 3. Süre Aşımı Kontrolü
+        if (oldToken.getExpiryDate().isBefore(Instant.now())) {
+            refreshTokenRepository.delete(oldToken);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum süresi doldu. Lütfen tekrar giriş yapın.");
+        }
+
+        // 4. Eskiyi Damgala (Rotasyon - K1)
+        oldToken.setReplacedAt(Instant.now());
+        refreshTokenRepository.save(oldToken);
+
+        // 5. Yeni Refresh Token Üret ve Kaydet
+        String newToken = UUID.randomUUID().toString();
+        RefreshToken newRefreshToken = new RefreshToken(
+                newToken,
+                oldToken.getUser(),
+                Instant.now().plusMillis(jwtService.getRefreshExpiration())
+        );
+
+        return refreshTokenRepository.save(newRefreshToken);
     }
 
     public Optional<RefreshToken> findByToken(String token) {
         return refreshTokenRepository.findByToken(token);
     }
 
+    /**
+     * deleteByUserId: Kullanıcının tüm refresh token kayıtlarını siler.
+     *
+     * @param user Kullanıcı entity'si
+     * @return Silinen kayıt sayısı
+     */
     @Transactional
     public int deleteByUserId(AppUser user) {
         return refreshTokenRepository.deleteByUser(user);

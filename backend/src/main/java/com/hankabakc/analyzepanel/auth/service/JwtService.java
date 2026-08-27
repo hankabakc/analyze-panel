@@ -39,6 +39,22 @@ public class JwtService {
     @Value("${application.security.jwt.refresh-token.expiration:604800000}") // 7 Gün (Refresh Token)
     private long refreshExpiration;
 
+    public long getJwtExpiration() {
+        return jwtExpiration;
+    }
+
+    public int getJwtExpirationInSeconds() {
+        return (int) (jwtExpiration / 1000);
+    }
+
+    public long getRefreshExpiration() {
+        return refreshExpiration;
+    }
+
+    public int getRefreshExpirationInSeconds() {
+        return (int) (refreshExpiration / 1000);
+    }
+
     /**
      * generateToken: Kısa ömürlü Access Token üretir.
      */

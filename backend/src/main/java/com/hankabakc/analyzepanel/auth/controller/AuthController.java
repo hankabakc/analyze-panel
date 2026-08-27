@@ -73,9 +73,9 @@ public class AuthController {
             String refreshToken = (String) authData.get("refreshToken");
             UserDto user = (UserDto) authData.get("user");
 
-            // Oturum çerezlerini ekle (access: 15 dk, refresh: 7 gün)
-            addCookie(response, "access_token", accessToken, 900);
-            addCookie(response, "refresh_token", refreshToken, 604800);
+            // Oturum çerezlerini ekle (access: 15 dk, refresh: 7 gün - dinamik ayar)
+            addCookie(response, "access_token", accessToken, jwtService.getJwtExpirationInSeconds());
+            addCookie(response, "refresh_token", refreshToken, jwtService.getRefreshExpirationInSeconds());
 
             return ApiResponse.success(new OtpVerifyResponse(true, user), "Giriş başarılı.");
         } else {
@@ -101,6 +101,8 @@ public class AuthController {
 
     /**
      * POST /api/v1/auth/refresh: Süresi dolan access token'ı geçerli refresh token ile yeniler.
+     * T-006: Her yenilemede refresh token rotasyona uğrar ve yeni refresh token çereze yazılır.
+     * Yeniden kullanım (hırsızlık) tespitinde tüm token ailesi iptal edilerek 401 döner (K1, K2).
      */
     @PostMapping("/refresh")
     public ApiResponse<Void> refresh(HttpServletRequest request, HttpServletResponse response) {
@@ -110,12 +112,15 @@ public class AuthController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı.");
         }
 
-        RefreshToken refreshToken = refreshTokenService.findByToken(refreshTokenStr)
-                .map(refreshTokenService::verifyExpiration)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum süresi doldu."));
+        // 1. Refresh Token Rotasyonu ve Yeniden Kullanım Tespiti (K1, K2)
+        RefreshToken newRefreshToken = refreshTokenService.rotate(refreshTokenStr);
 
-        String newAccessToken = jwtService.generateToken(refreshToken.getUser().getEmail());
-        addCookie(response, "access_token", newAccessToken, 900); // 15 dk
+        // 2. Yeni Access Token üret
+        String newAccessToken = jwtService.generateToken(newRefreshToken.getUser().getEmail());
+
+        // 3. Yeni Access Token ve yeni Refresh Token çerezlerini yaz (K4)
+        addCookie(response, "access_token", newAccessToken, jwtService.getJwtExpirationInSeconds());
+        addCookie(response, "refresh_token", newRefreshToken.getToken(), jwtService.getRefreshExpirationInSeconds());
 
         return ApiResponse.success(null, "Token yenilendi.");
     }
