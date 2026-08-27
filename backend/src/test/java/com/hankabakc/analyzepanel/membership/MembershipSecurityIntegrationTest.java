@@ -108,8 +108,8 @@ public class MembershipSecurityIntegrationTest {
     }
 
     @Test
-    @DisplayName("B-10 Rol Kapısı: Kimlik doğrulanmamış (anonim) istek 401 veya 403 ile engellenir")
-    void testCreateUser_Unauthenticated_ReturnsUnauthorizedOrForbidden() throws Exception {
+    @DisplayName("B-10 / B-14 Rol Kapısı: Kimlik doğrulanmamış (anonim) istek 401 Unauthorized döner")
+    void testCreateUser_Unauthenticated_ReturnsUnauthorized() throws Exception {
         CreateUserRequest request = new CreateUserRequest(
                 "Anonim İstek",
                 TEST_PHONE,
@@ -121,7 +121,9 @@ public class MembershipSecurityIntegrationTest {
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().is4xxClientError());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Oturum bulunamadı veya süresi doldu."));
     }
 
     @Test
