@@ -27,7 +27,10 @@ import java.util.Optional;
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>ENG-11 §1.2: Kullanıcı sayımı (User Enumeration) tamamen engellenmiştir.</li>
+ *   <li>ENG-11 §1.2 & T-009B / K1 (B-19): Sabit sahte BCrypt hash'i (DUMMY_BCRYPT_HASH) kullanılarak
+ *       var olan ve olmayan kullanıcıların yanıt süreleri eşitlenmiş, zamanlama saldırıları (Timing Attack) önlenmiştir.</li>
+ *   <li>T-009B / K2, K3 (B-20): validateUserActiveStatus metodu ile hem şifreli hem OTP girişlerinde hesap durumu
+ *       ortak olarak denetlenir; aktif olmayan hesaplar 403 Forbidden ile reddedilir.</li>
  *   <li>T-009 / K1, K2: E-posta ve BCrypt cost 12 şifre ile giriş desteği kurulmuştur.</li>
  *   <li>T-009 / K3: Şifre değişiminde mock-önce sızıntı denetimi yapılır.</li>
  *   <li>T-009 / K5 & ENG-11 §2.4: Şifre değiştiğinde eski refresh token'lar silinir ve must_change_password sıfırlanır.</li>
@@ -36,6 +39,9 @@ import java.util.Optional;
  */
 @Service
 public class AuthService {
+
+    // B-19 & K1: Zamanlama saldırılarını (Timing Attack) önlemek için kullanılan biçimsel olarak geçerli sahte BCrypt cost 12 hash'i
+    private static final String DUMMY_BCRYPT_HASH = "$2a$12$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 
     private final AppUserRepository userRepository;
     private final OtpCodeRepository otpCodeRepository;
@@ -66,8 +72,8 @@ public class AuthService {
 
     /**
      * login: E-posta ve şifre ile güvenli oturum açma işlemini yürütür (T-009 / K1).
-     * ENG-11 §1.2: Kullanıcı sayımı (User Enumeration) engellenmiştir; kullanıcı bulunamasa da,
-     * şifre yanlış olsa da aynı genel 401 "E-posta veya şifre hatalı." mesajı döner.
+     * ENG-11 §1.2 & T-009B / K1 (B-19): Kullanıcı bulunamasa veya şifresi null olsa dahi
+     * sahte hash üzerinden passwordEncoder.matches çalıştırılarak süre farkı (Timing Attack) sıfırlanır.
      *
      * @param request E-posta, şifre ve beni hatırla verilerini içeren LoginRequest
      * @return Oturum token'ları ve UserDto verilerini içeren harita
@@ -76,17 +82,20 @@ public class AuthService {
     public Map<String, Object> login(LoginRequest request) {
         Optional<AppUser> userOpt = userRepository.findByEmail(request.email());
 
-        // Kullanıcı yoksa veya henüz şifresi tanımlanmamışsa veya şifre uyuşmuyorsa
-        if (userOpt.isEmpty() || userOpt.get().getPassword() == null ||
-                !passwordEncoder.matches(request.password(), userOpt.get().getPassword())) {
+        // K1 & ENG-11 §1.2: Zamanlama saldırısını (Timing Attack) önlemek için kullanıcı olmasa da
+        // veya şifresi null olsa da BCrypt hash karşılaştırması sahte bir hash üzerinden mutlak çalıştırılır.
+        boolean userExistsWithPassword = userOpt.isPresent() && userOpt.get().getPassword() != null;
+        String hashToCompare = userExistsWithPassword ? userOpt.get().getPassword() : DUMMY_BCRYPT_HASH;
+        boolean matches = passwordEncoder.matches(request.password(), hashToCompare);
+
+        if (!userExistsWithPassword || !matches) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "E-posta veya şifre hatalı.");
         }
 
         AppUser user = userOpt.get();
 
-        if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Hesabınız aktif değil.");
-        }
+        // K2, K3: Ortak hesap durumu denetimi
+        validateUserActiveStatus(user);
 
         String accessToken = jwtService.generateToken(user.getEmail());
         String refreshToken = refreshTokenService.createRefreshToken(user, request.rememberMe());
@@ -203,6 +212,9 @@ public class AuthService {
      * verifyOtp: Girilen 6 haneli kodu doğrular ve kodu tüketir (T-005 / K3).
      * Numara sistemde kayıtlıysa oturum token'ları üretir (registered: true);
      * değilse kapalı sistem gereği çerezsiz durum döner (registered: false).
+     * 
+     * <p>T-009B / K2, K3 (B-20): Kullanıcı kayıtlı ise hesap durumunun ACTIVE olup olmadığı denetlenir;
+     * aktif olmayan kullanıcılar 403 Forbidden ile reddedilir (T-001 K5'in geri alınması).</p>
      *
      * @param phoneNumber Telefon numarası
      * @param code 6 haneli doğrulama kodu
@@ -219,6 +231,10 @@ public class AuthService {
 
         if (userOpt.isPresent()) {
             AppUser user = userOpt.get();
+
+            // K2, K3: Ortak hesap durumu denetimi (T-001 K5'in geri alınması, B-20)
+            validateUserActiveStatus(user);
+
             String accessToken = jwtService.generateToken(user.getEmail());
             String refreshToken = refreshTokenService.createRefreshToken(user, rememberMe);
             UserDto userDto = new UserDto(
@@ -243,6 +259,18 @@ public class AuthService {
             return Map.of(
                 "registered", false
             );
+        }
+    }
+
+    /**
+     * validateUserActiveStatus: Kullanıcının hesap durumunun ACTIVE olup olmadığını denetler (K2, K3 / ENG-12 §6).
+     * Hem e-posta + şifre hem de SMS OTP giriş kanalları bu ortak metodu kullanır.
+     *
+     * @param user Denetlenecek kullanıcı
+     */
+    private void validateUserActiveStatus(AppUser user) {
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Hesabınız aktif değil.");
         }
     }
 

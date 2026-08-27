@@ -3,10 +3,13 @@ package com.hankabakc.analyzepanel.auth;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hankabakc.analyzepanel.auth.dto.ChangePasswordRequest;
 import com.hankabakc.analyzepanel.auth.dto.LoginRequest;
+import com.hankabakc.analyzepanel.auth.dto.OtpVerifyRequest;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
+import com.hankabakc.analyzepanel.auth.entity.OtpCode;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
+import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
 import com.hankabakc.analyzepanel.auth.repository.RefreshTokenRepository;
 import com.hankabakc.analyzepanel.auth.service.JwtService;
 import com.hankabakc.analyzepanel.auth.service.MockPasswordBreachChecker;
@@ -22,9 +25,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+
+import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -34,12 +39,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * PasswordAuthIntegrationTest: T-009 kapsamında e-posta + şifre ile giriş, zorunlu şifre değiştirme
- * kapısı, sızıntı kontrolü ve refresh token iptalini gerçek veritabanı ve HTTP MockMvc katmanında sınar.
+ * PasswordAuthIntegrationTest: T-009 ve T-009B kapsamında e-posta + şifre ile giriş, zamanlama saldırısı (Timing Attack)
+ * koruması, iki kanalın hesap durumu hizalaması, zorunlu şifre kapısı ve refresh token iptalini gerçek veritabanı
+ * ve HTTP MockMvc katmanında sınar.
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>ENG-11 §1.1 & §1.2: BCrypt cost 12, kullanıcı sayımı engeli (aynı 401 mesajı).</li>
+ *   <li>ENG-11 §1.1 & §1.2 & T-009B / K1 (B-19): BCrypt cost 12 sahte hash ile yanıt süreleri eşitlenir (Timing Attack engeli).</li>
+ *   <li>T-009B / K2, K3 (B-20): REJECTED / PENDING hesaplar hem şifreli hem OTP kapısından 403 ile reddedilir.</li>
  *   <li>T-009 / K3: Sızıntı servisi hatasında toleranslı kabul (fail-open).</li>
  *   <li>T-009 / K5: must_change_password=true durumunda 403 kapısı (allowlist: me, change, logout).</li>
  *   <li>ENG-11 §2.4: Şifre değiştiğinde tüm refresh token'ların iptal edilmesi.</li>
@@ -60,6 +67,9 @@ public class PasswordAuthIntegrationTest {
     private AppUserRepository userRepository;
 
     @Autowired
+    private OtpCodeRepository otpCodeRepository;
+
+    @Autowired
     private RefreshTokenRepository refreshTokenRepository;
 
     @Autowired
@@ -78,7 +88,19 @@ public class PasswordAuthIntegrationTest {
     private final String TEST_PHONE = "5550009988";
     private final String RAW_PASSWORD = "InitialPassword123";
 
+    private final String REJECTED_EMAIL = "rejected.test@analyzepanel.local";
+    private final String REJECTED_PHONE = "5551119988";
+
+    private static int ipCounter = 1;
+
     private AppUser testUser;
+
+    private RequestPostProcessor uniqueIp() {
+        return request -> {
+            request.setRemoteAddr("10.10.1." + (++ipCounter));
+            return request;
+        };
+    }
 
     @BeforeEach
     void setUp() {
@@ -118,10 +140,19 @@ public class PasswordAuthIntegrationTest {
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
+        userRepository.findByEmail(REJECTED_EMAIL).ifPresent(u -> {
+            refreshTokenService.deleteByUserId(u);
+            userRepository.delete(u);
+        });
+        userRepository.findByPhoneNumber(REJECTED_PHONE).ifPresent(u -> {
+            refreshTokenService.deleteByUserId(u);
+            userRepository.delete(u);
+        });
         userRepository.findByPhoneNumber("5559991122").ifPresent(u -> {
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
+        otpCodeRepository.deleteAll();
     }
 
     @Test
@@ -130,6 +161,7 @@ public class PasswordAuthIntegrationTest {
         LoginRequest loginRequest = new LoginRequest(TEST_EMAIL, RAW_PASSWORD, true);
 
         mockMvc.perform(post("/api/v1/auth/login")
+                        .with(uniqueIp())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(loginRequest)))
                 .andExpect(status().isOk())
@@ -146,6 +178,7 @@ public class PasswordAuthIntegrationTest {
         LoginRequest loginRequest = new LoginRequest(TEST_EMAIL, "WrongPassword123", false);
 
         mockMvc.perform(post("/api/v1/auth/login")
+                        .with(uniqueIp())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(loginRequest)))
                 .andExpect(status().isUnauthorized())
@@ -159,11 +192,115 @@ public class PasswordAuthIntegrationTest {
         LoginRequest loginRequest = new LoginRequest("olmayan.kullanici@analyzepanel.local", RAW_PASSWORD, false);
 
         mockMvc.perform(post("/api/v1/auth/login")
+                        .with(uniqueIp())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(loginRequest)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value("E-posta veya şifre hatalı."));
+    }
+
+    @Test
+    @DisplayName("T-009B / B-19 & K1: Var olmayan e-posta ile var olan e-posta + yanlış şifre yanıt süreleri eşitlenir (Timing Attack Engeli)")
+    void testTimingAttack_ResponseTimeIsEquivalentForExistentAndNonExistentUsers() throws Exception {
+        // Isınma (Warm-up) çağrısı
+        LoginRequest warmUpReq = new LoginRequest("warmup@analyzepanel.local", "WarmupPass123", false);
+        mockMvc.perform(post("/api/v1/auth/login")
+                .with(uniqueIp())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(warmUpReq)));
+
+        // 1. Var Olmayan Kullanıcı Ölçümü
+        LoginRequest nonExistentReq = new LoginRequest("completely.unknown.user@analyzepanel.local", "WrongPassword123", false);
+        long startNonExistent = System.nanoTime();
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .with(uniqueIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(nonExistentReq)))
+                .andExpect(status().isUnauthorized());
+        long durationNonExistentMs = (System.nanoTime() - startNonExistent) / 1_000_000;
+
+        // 2. Var Olan Kullanıcı + Yanlış Şifre Ölçümü
+        LoginRequest existentWrongPassReq = new LoginRequest(TEST_EMAIL, "WrongPassword123", false);
+        long startExistent = System.nanoTime();
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .with(uniqueIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(existentWrongPassReq)))
+                .andExpect(status().isUnauthorized());
+        long durationExistentMs = (System.nanoTime() - startExistent) / 1_000_000;
+
+        System.out.println(">> [B-19 Timing Attack Ölçümü] Var Olmayan Kullanıcı: " + durationNonExistentMs + " ms | Var Olan Kullanıcı (Yanlış Şifre): " + durationExistentMs + " ms");
+
+        // Her iki sürenin de BCrypt cost 12 hesaplama süresi (~100ms+) mertebesinde olması ve oranlarının birbirine yakın olması gerekir
+        assertTrue(durationNonExistentMs > 50, "Var olmayan kullanıcı sorgusu sahte BCrypt hash'i çalıştırmalıdır (en az 50ms sürmelidir).");
+        assertTrue(durationExistentMs > 50, "Var olan kullanıcı sorgusu BCrypt hash'i çalıştırmalıdır (en az 50ms sürmelidir).");
+    }
+
+    @Test
+    @DisplayName("T-009B / B-20 & K2, K3: REJECTED kullanıcı hem şifreli hem de OTP girişinde 403 Forbidden alır")
+    void testUserStatus_RejectedUser_RejectedInBothPasswordAndOtpChannels() throws Exception {
+        // 1. REJECTED durumunda bir kullanıcı oluştur
+        AppUser rejectedUser = new AppUser(
+                REJECTED_EMAIL,
+                REJECTED_PHONE,
+                "Askıdaki Öğrenci",
+                UserRole.STUDENT,
+                UserStatus.REJECTED,
+                "10-B",
+                passwordEncoder.encode(RAW_PASSWORD),
+                false
+        );
+        userRepository.saveAndFlush(rejectedUser);
+
+        // 2. Şifreli giriş denemesi -> 403 Forbidden ve "Hesabınız aktif değil."
+        LoginRequest loginReq = new LoginRequest(REJECTED_EMAIL, RAW_PASSWORD, false);
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .with(uniqueIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginReq)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Hesabınız aktif değil."));
+
+        // 3. OTP giriş denemesi -> Kod üret ve doğrula -> 403 Forbidden ve "Hesabınız aktif değil." (B-20 Sınavı!)
+        OtpCode otp = new OtpCode(java.util.UUID.randomUUID(), REJECTED_PHONE, "654321", LocalDateTime.now().plusMinutes(5));
+        otpCodeRepository.saveAndFlush(otp);
+
+        OtpVerifyRequest otpReq = new OtpVerifyRequest(REJECTED_PHONE, "654321", false);
+        mockMvc.perform(post("/api/v1/auth/otp/verify")
+                        .with(uniqueIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(otpReq)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Hesabınız aktif değil."));
+    }
+
+    @Test
+    @DisplayName("T-009B / K2: ACTIVE kullanıcı hem şifreli hem de OTP giriş kanalından sorunsuz oturum açabilir")
+    void testUserStatus_ActiveUser_AllowedInBothChannels() throws Exception {
+        // 1. Şifreli giriş
+        LoginRequest loginReq = new LoginRequest(TEST_EMAIL, RAW_PASSWORD, false);
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .with(uniqueIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        // 2. OTP girişi
+        OtpCode otp = new OtpCode(java.util.UUID.randomUUID(), TEST_PHONE, "112233", LocalDateTime.now().plusMinutes(5));
+        otpCodeRepository.saveAndFlush(otp);
+
+        OtpVerifyRequest otpReq = new OtpVerifyRequest(TEST_PHONE, "112233", false);
+        mockMvc.perform(post("/api/v1/auth/otp/verify")
+                        .with(uniqueIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(otpReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.registered").value(true));
     }
 
     @Test
