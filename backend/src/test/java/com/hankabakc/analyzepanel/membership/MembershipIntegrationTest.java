@@ -184,4 +184,26 @@ public class MembershipIntegrationTest {
         assertEquals(400, ex.getStatusCode().value());
         assertTrue(ex.getReason().contains("sınıf/şube bilgisi zorunludur"));
     }
+
+    @Test
+    @DisplayName("B-11 İş Kuralı: Öğretmen için studentClass gönderilse bile yok sayılır ve null kaydedilir")
+    void testCreateTeacher_StudentClassExplicitlyIgnored() {
+        CreateUserRequest request = new CreateUserRequest(
+                "Mehmet Demir",
+                PHONE_T1,
+                UserRole.TEACHER,
+                "12-Fen" // İstemci veya saldırgan sınıf alanı gönderdi
+        );
+
+        UserDto created = membershipService.createUser(request);
+
+        assertNotNull(created);
+        assertEquals(UserRole.TEACHER, created.role());
+        assertNull(created.studentClass(), "Dönen UserDto içinde studentClass null olmalıdır");
+
+        // Doğrudan veritabanı kaydını doğrula
+        Optional<AppUser> userOpt = userRepository.findByPhoneNumber(PHONE_T1);
+        assertTrue(userOpt.isPresent());
+        assertNull(userOpt.get().getStudentClass(), "Veritabanındaki AppUser kaydında studentClass null olmalıdır");
+    }
 }
