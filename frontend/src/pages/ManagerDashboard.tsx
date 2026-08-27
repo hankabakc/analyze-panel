@@ -1,19 +1,24 @@
 import { useState, useEffect } from "react";
 import { membershipApi } from "@/lib/api";
 import type { User } from "@/lib/types";
+import { cleanPhone, formatPhone } from "@/lib/phone";
 import { toast } from "sonner";
 import { 
   XCircle, ShieldAlert, Clock, LayoutDashboard, Link2, 
-  ChevronRight, Search, UserCheck
+  ChevronRight, Search, UserCheck, UserPlus, GraduationCap, 
+  Briefcase, ArrowRight, Loader2, Smartphone
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 /**
  * ManagerDashboard: SaaS tarzı, sol navigasyonlu yönetim paneli.
+ * T-004 ile "Kullanıcı Ekle" sekmesi ve öğrenci sınıf bilgisi entegre edilmiştir.
  */
 export default function ManagerDashboard() {
   // activeTab: Sol menüdeki aktif sekmeyi takip eder.
-  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PENDING" | "PAIRING">("OVERVIEW");
+  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PENDING" | "PAIRING" | "CREATE_USER">("OVERVIEW");
   
   // State Yönetimi
   const [pendingUsers, setPendingUsers] = useState<User[]>([]);
@@ -24,6 +29,13 @@ export default function ManagerDashboard() {
   // Eşleştirme Seçimleri
   const [selectedTeacher, setSelectedTeacher] = useState<string | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<string | null>(null);
+
+  // Yeni Kullanıcı Ekleme Form State'i (T-004)
+  const [createFullName, setCreateFullName] = useState("");
+  const [createPhone, setCreatePhone] = useState("");
+  const [createRole, setCreateRole] = useState<"STUDENT" | "TEACHER">("STUDENT");
+  const [createStudentClass, setCreateStudentClass] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   /**
    * loadData: Tüm gerekli yönetim verilerini backend'den çeker.
@@ -40,7 +52,7 @@ export default function ManagerDashboard() {
       setPendingUsers(pendingRes.data.data);
       setActiveTeachers(teachersRes.data.data);
       setActiveStudents(studentsRes.data.data);
-    } catch (error) {
+    } catch {
       toast.error("Veriler yüklenirken bir hata oluştu.");
     } finally {
       setIsLoading(false);
@@ -59,11 +71,25 @@ export default function ManagerDashboard() {
       const response = await membershipApi.approveUser(userId);
       if (response.data.success) {
         toast.success(response.data.message);
-        // Onay sonrası listeleri tekrar backend'den tazeleyerek "Gerçek Veri" akışını koru
         loadData();
       }
-    } catch (error) {
+    } catch {
       toast.error("Onaylama başarısız.");
+    }
+  };
+
+  /**
+   * handleReject: Kullanıcı başvurusunu reddeder.
+   */
+  const handleReject = async (userId: string) => {
+    try {
+      const response = await membershipApi.rejectUser(userId);
+      if (response.data.success) {
+        toast.info(response.data.message);
+        setPendingUsers(prev => prev.filter(u => u.id !== userId));
+      }
+    } catch {
+      toast.error("İşlem başarısız.");
     }
   };
 
@@ -79,18 +105,67 @@ export default function ManagerDashboard() {
       const response = await membershipApi.pairStudentTeacher(selectedStudent, selectedTeacher);
       if (response.data.success) {
         toast.success("Eşleştirme başarıyla tamamlandı.");
-        // Başarılı işlem sonrası seçimleri sıfırla
         setSelectedStudent(null);
       }
-    } catch (error) {
+    } catch {
       toast.error("Eşleştirme sırasında bir hata oluştu.");
+    }
+  };
+
+  /**
+   * handleCreateUser: Yöneticinin yeni bir öğrenci veya öğretmen hesabı açmasını sağlar (T-004).
+   */
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const rawPhone = cleanPhone(createPhone);
+    if (!createFullName.trim()) {
+      toast.error("Lütfen ad ve soyad giriniz.");
+      return;
+    }
+    if (rawPhone.length !== 10) {
+      toast.error("Telefon numarası tam 10 haneli olmalıdır.");
+      return;
+    }
+    if (createRole === "STUDENT" && !createStudentClass.trim()) {
+      toast.error("Öğrenci için sınıf/şube bilgisi zorunludur.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const response = await membershipApi.createUser({
+        fullName: createFullName.trim(),
+        phoneNumber: rawPhone,
+        role: createRole,
+        studentClass: createRole === "STUDENT" ? createStudentClass.trim() : undefined,
+      });
+
+      if (response.data.success) {
+        toast.success(response.data.message || "Kullanıcı başarıyla oluşturuldu.");
+        setCreateFullName("");
+        setCreatePhone("");
+        setCreateStudentClass("");
+        setCreateRole("STUDENT");
+        loadData();
+      }
+    } catch (err: unknown) {
+      const errorObj = err as { response?: { data?: { message?: string } } };
+      toast.error(errorObj.response?.data?.message || "Kullanıcı oluşturulurken bir hata oluştu.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   /**
    * Sidebar Item Bileşeni: Sol menüdeki her bir butonu temsil eder.
    */
-  const SidebarItem = ({ id, label, icon: Icon }: any) => (
+  interface SidebarItemProps {
+    id: "OVERVIEW" | "PENDING" | "PAIRING" | "CREATE_USER";
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }
+
+  const SidebarItem = ({ id, label, icon: Icon }: SidebarItemProps) => (
     <button
       onClick={() => setActiveTab(id)}
       className={`w-full flex items-center gap-4 px-6 py-4 rounded-2xl transition-all duration-300 group ${
@@ -126,6 +201,7 @@ export default function ManagerDashboard() {
           </div>
           <div className="space-y-2">
             <SidebarItem id="OVERVIEW" label="Genel Bakış" icon={LayoutDashboard} />
+            <SidebarItem id="CREATE_USER" label="Kullanıcı Ekle" icon={UserPlus} />
             <SidebarItem id="PENDING" label="Onay Bekleyenler" icon={Clock} />
             <SidebarItem id="PAIRING" label="Eşleştirme Merkezi" icon={Link2} />
           </div>
@@ -135,9 +211,9 @@ export default function ManagerDashboard() {
         <div className="bg-slate-900 rounded-[3rem] p-10 text-white relative overflow-hidden group">
            <div className="absolute top-0 right-0 w-32 h-32 bg-cyan-500/10 rounded-full blur-3xl group-hover:bg-cyan-500/20 transition-all"></div>
            <ShieldAlert className="h-10 w-10 text-cyan-400 mb-6" />
-           <p className="text-[10px] font-black uppercase tracking-[0.3em] text-cyan-400/80 mb-2">Güvenlik Notu</p>
+           <p className="text-[10px] font-black uppercase tracking-[0.3em] text-cyan-400/80 mb-2">Hesap Yönetimi</p>
            <p className="text-xs font-bold leading-relaxed text-slate-300">
-             Tüm yeni kayıtlar merkezi denetim birimi onayından geçmelidir.
+             Yeni öğretmen ve öğrenci hesapları SMS OTP ile anında aktifleşir.
            </p>
         </div>
       </aside>
@@ -153,12 +229,201 @@ export default function ManagerDashboard() {
                    <p className="text-5xl font-black text-slate-900 tracking-tighter">
                      {activeTeachers.length + activeStudents.length}
                    </p>
+                   <div className="mt-4 flex gap-4 text-xs font-bold text-slate-500">
+                     <span>Öğretmen: <b className="text-slate-900">{activeTeachers.length}</b></span>
+                     <span>•</span>
+                     <span>Öğrenci: <b className="text-slate-900">{activeStudents.length}</b></span>
+                   </div>
                 </Card>
                 <Card className="rounded-[3rem] border-0 shadow-xl p-10 bg-slate-900 text-white">
                    <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest mb-4">Bekleyen Onaylar</p>
                    <p className="text-5xl font-black tracking-tighter">{pendingUsers.length}</p>
                 </Card>
              </div>
+
+             {/* Aktif Kullanıcı Listeleri */}
+             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
+                {/* Öğretmenler */}
+                <div className="bg-white rounded-[3rem] p-8 shadow-xl border border-slate-50 space-y-4">
+                  <h3 className="text-lg font-black text-slate-900 tracking-tight flex items-center justify-between">
+                    <span>Aktif Eğitmenler</span>
+                    <span className="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full">{activeTeachers.length}</span>
+                  </h3>
+                  <div className="space-y-3 max-h-[350px] overflow-y-auto">
+                    {activeTeachers.length === 0 ? (
+                      <p className="text-slate-400 text-xs py-8 text-center font-bold">Kayıtlı öğretmen bulunmuyor.</p>
+                    ) : (
+                      activeTeachers.map(t => (
+                        <div key={t.id} className="p-4 rounded-2xl bg-slate-50 flex items-center justify-between">
+                          <div>
+                            <p className="font-black text-sm text-slate-900">{t.fullName}</p>
+                            <p className="text-[10px] font-bold text-slate-400">{t.email}</p>
+                          </div>
+                          <span className="text-[9px] font-black uppercase tracking-widest text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">
+                            Eğitmen
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                {/* Öğrenciler */}
+                <div className="bg-white rounded-[3rem] p-8 shadow-xl border border-slate-50 space-y-4">
+                  <h3 className="text-lg font-black text-slate-900 tracking-tight flex items-center justify-between">
+                    <span>Aktif Öğrenciler</span>
+                    <span className="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full">{activeStudents.length}</span>
+                  </h3>
+                  <div className="space-y-3 max-h-[350px] overflow-y-auto">
+                    {activeStudents.length === 0 ? (
+                      <p className="text-slate-400 text-xs py-8 text-center font-bold">Kayıtlı öğrenci bulunmuyor.</p>
+                    ) : (
+                      activeStudents.map(s => (
+                        <div key={s.id} className="p-4 rounded-2xl bg-slate-50 flex items-center justify-between">
+                          <div>
+                            <p className="font-black text-sm text-slate-900">{s.fullName}</p>
+                            <p className="text-[10px] font-bold text-slate-400">{s.email}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {s.studentClass && (
+                              <span className="text-[9px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-lg">
+                                {s.studentClass}
+                              </span>
+                            )}
+                            <span className="text-[9px] font-black uppercase tracking-widest text-cyan-600 bg-cyan-50 px-2.5 py-1 rounded-lg">
+                              Öğrenci
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+             </div>
+          </div>
+        )}
+
+        {/* KULLANICI EKLEME FORMU (T-004) */}
+        {activeTab === "CREATE_USER" && (
+          <div className="space-y-8 animate-in slide-in-from-right-10 duration-500 max-w-2xl">
+             <div className="flex flex-col gap-2">
+                <h2 className="text-4xl font-black text-slate-900 tracking-tighter">Yeni <span className="text-cyan-500 italic">Kullanıcı Ekle</span></h2>
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">
+                  Öğretmen ve öğrenci hesaplarını oluşturun. Girişler telefon + SMS OTP ile sağlanacaktır.
+                </p>
+             </div>
+
+             <Card className="rounded-[3rem] border-0 shadow-2xl bg-white overflow-hidden p-8 sm:p-12">
+               <form onSubmit={handleCreateUser} className="space-y-6">
+                 {/* Ad Soyad */}
+                 <div className="space-y-2">
+                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">
+                     Ad Soyad *
+                   </label>
+                   <Input 
+                     placeholder="Örn: Ayşe Öztürk" 
+                     value={createFullName} 
+                     onChange={(e) => setCreateFullName(e.target.value)} 
+                     disabled={isSubmitting}
+                     className="h-16 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-slate-900 font-bold px-6 text-sm"
+                   />
+                 </div>
+
+                 {/* Telefon Numarası */}
+                 <div className="space-y-2">
+                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">
+                     Telefon Numarası *
+                   </label>
+                   <div className="relative">
+                     <Smartphone className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
+                     <Input 
+                       type="tel"
+                       inputMode="tel"
+                       autoComplete="tel"
+                       maxLength={13}
+                       placeholder="5xx xxx xx xx" 
+                       value={formatPhone(createPhone)} 
+                       onChange={(e) => setCreatePhone(cleanPhone(e.target.value))} 
+                       disabled={isSubmitting}
+                       className="h-16 pl-14 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-slate-900 font-bold transition-all text-base tracking-wider"
+                     />
+                   </div>
+                 </div>
+
+                 {/* Hesap Türü (Rol Seçimi) */}
+                 <div className="space-y-2 pt-2">
+                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">
+                     Hesap Türü *
+                   </label>
+                   <div className="grid grid-cols-2 gap-4">
+                     <button 
+                       type="button"
+                       onClick={() => setCreateRole("STUDENT")}
+                       disabled={isSubmitting}
+                       className={`p-5 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 cursor-pointer ${
+                         createRole === "STUDENT" 
+                           ? "border-emerald-500 bg-emerald-50/40 shadow-lg text-emerald-900" 
+                           : "border-slate-50 bg-slate-50/50 hover:border-slate-200 text-slate-600"
+                       }`}
+                     >
+                       <GraduationCap className={`h-8 w-8 ${createRole === "STUDENT" ? "text-emerald-600" : "text-slate-300"}`} />
+                       <span className="text-[10px] font-black uppercase tracking-widest">Öğrenci</span>
+                     </button>
+
+                     <button 
+                       type="button"
+                       onClick={() => setCreateRole("TEACHER")}
+                       disabled={isSubmitting}
+                       className={`p-5 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 cursor-pointer ${
+                         createRole === "TEACHER" 
+                           ? "border-blue-500 bg-blue-50/40 shadow-lg text-blue-900" 
+                           : "border-slate-50 bg-slate-50/50 hover:border-slate-200 text-slate-600"
+                       }`}
+                     >
+                       <Briefcase className={`h-8 w-8 ${createRole === "TEACHER" ? "text-blue-600" : "text-slate-300"}`} />
+                       <span className="text-[10px] font-black uppercase tracking-widest">Eğitmen</span>
+                     </button>
+                   </div>
+                 </div>
+
+                 {/* Sınıf / Şube (Yalnızca Öğrenci için görünür - K3) */}
+                 {createRole === "STUDENT" && (
+                   <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">
+                       Sınıf / Şube *
+                     </label>
+                     <Input 
+                       placeholder="Örn: 12-Fen, 11-A, LGS-1" 
+                       maxLength={20}
+                       value={createStudentClass} 
+                       onChange={(e) => setCreateStudentClass(e.target.value)} 
+                       disabled={isSubmitting}
+                       className="h-16 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-emerald-500 font-bold px-6 text-sm"
+                     />
+                   </div>
+                 )}
+
+                 {/* Kaydet Butonu */}
+                 <Button 
+                   type="submit" 
+                   disabled={
+                     isSubmitting || 
+                     !createFullName.trim() || 
+                     cleanPhone(createPhone).length !== 10 || 
+                     (createRole === "STUDENT" && !createStudentClass.trim())
+                   }
+                   className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-xl active:scale-98 mt-4"
+                 >
+                   {isSubmitting ? (
+                     <Loader2 className="h-5 w-5 animate-spin" />
+                   ) : (
+                     <>
+                       Hesabı Oluştur <ArrowRight className="ml-2 h-5 w-5" />
+                     </>
+                   )}
+                 </Button>
+               </form>
+             </Card>
           </div>
         )}
 
@@ -173,34 +438,34 @@ export default function ManagerDashboard() {
              </div>
 
              {pendingUsers.length === 0 ? (
-               <div className="bg-white rounded-[4rem] p-32 text-center border-2 border-dashed border-slate-100">
-                  <UserCheck className="h-16 w-16 text-slate-200 mx-auto mb-6" />
-                  <p className="text-slate-400 font-black text-[10px] uppercase tracking-[0.4em]">Tüm başvurular sonuçlandırıldı.</p>
-               </div>
+                <div className="bg-white rounded-[4rem] p-32 text-center border-2 border-dashed border-slate-100">
+                   <UserCheck className="h-16 w-16 text-slate-200 mx-auto mb-6" />
+                   <p className="text-slate-400 font-black text-[10px] uppercase tracking-[0.4em]">Tüm başvurular sonuçlandırıldı.</p>
+                </div>
              ) : (
-               <div className="grid grid-cols-1 gap-4">
-                 {pendingUsers.map(user => (
-                   <Card key={user.id} className="rounded-[2.5rem] border-0 shadow-lg hover:shadow-xl transition-all bg-white overflow-hidden group">
-                     <CardContent className="p-8 flex items-center justify-between">
-                        <div className="flex items-center gap-6">
-                           <div className="w-14 h-14 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-900 font-black text-xl border border-slate-100 shadow-inner">
-                              {user.fullName.charAt(0)}
-                           </div>
-                           <div>
-                              <h4 className="text-lg font-black text-slate-900 tracking-tight">{user.fullName}</h4>
-                              <span className="text-[9px] font-black uppercase tracking-widest text-cyan-600 bg-cyan-50 px-3 py-1 rounded-lg">
-                                 {user.role}
-                              </span>
-                           </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                           <button onClick={() => handleReject(user.id)} className="p-3 text-red-400 hover:bg-red-50 rounded-xl transition-colors"><XCircle /></button>
-                           <button onClick={() => handleApprove(user.id)} className="px-8 py-3 bg-slate-900 text-white rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-cyan-500 transition-all">Onayla</button>
-                        </div>
-                     </CardContent>
-                   </Card>
-                 ))}
-               </div>
+                <div className="grid grid-cols-1 gap-4">
+                  {pendingUsers.map(user => (
+                    <Card key={user.id} className="rounded-[2.5rem] border-0 shadow-lg hover:shadow-xl transition-all bg-white overflow-hidden group">
+                      <CardContent className="p-8 flex items-center justify-between">
+                         <div className="flex items-center gap-6">
+                            <div className="w-14 h-14 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-900 font-black text-xl border border-slate-100 shadow-inner">
+                               {user.fullName.charAt(0)}
+                            </div>
+                            <div>
+                               <h4 className="text-lg font-black text-slate-900 tracking-tight">{user.fullName}</h4>
+                               <span className="text-[9px] font-black uppercase tracking-widest text-cyan-600 bg-cyan-50 px-3 py-1 rounded-lg">
+                                  {user.role}
+                               </span>
+                            </div>
+                         </div>
+                         <div className="flex items-center gap-2">
+                            <button onClick={() => handleReject(user.id)} className="p-3 text-red-400 hover:bg-red-50 rounded-xl transition-colors"><XCircle /></button>
+                            <button onClick={() => handleApprove(user.id)} className="px-8 py-3 bg-slate-900 text-white rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-cyan-500 transition-all">Onayla</button>
+                         </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
              )}
           </div>
         )}
@@ -247,7 +512,14 @@ export default function ManagerDashboard() {
                             onClick={() => setSelectedStudent(student.id)}
                             className={`p-6 rounded-[2rem] border-2 cursor-pointer transition-all ${selectedStudent === student.id ? 'border-cyan-500 bg-cyan-50/50 shadow-lg' : 'border-slate-50 bg-slate-50 hover:border-slate-200'}`}
                           >
-                             <h5 className="font-black text-sm tracking-tight text-slate-900">{student.fullName}</h5>
+                             <div className="flex items-center justify-between">
+                               <h5 className="font-black text-sm tracking-tight text-slate-900">{student.fullName}</h5>
+                               {student.studentClass && (
+                                 <span className="text-[8px] font-black uppercase text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
+                                   {student.studentClass}
+                                 </span>
+                               )}
+                             </div>
                              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">{student.email}</p>
                           </div>
                         ))
@@ -273,17 +545,4 @@ export default function ManagerDashboard() {
       </main>
     </div>
   );
-
-  // Helper function (Reddetme işlemi dashboard içinde tanımlanmalıydı, eksik kalmış)
-  async function handleReject(userId: string) {
-    try {
-      const response = await membershipApi.rejectUser(userId);
-      if (response.data.success) {
-        toast.info(response.data.message);
-        setPendingUsers(prev => prev.filter(u => u.id !== userId));
-      }
-    } catch (error) {
-      toast.error("İşlem başarısız.");
-    }
-  }
 }

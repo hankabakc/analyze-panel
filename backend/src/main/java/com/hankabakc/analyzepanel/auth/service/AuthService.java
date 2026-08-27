@@ -92,7 +92,7 @@ public class AuthService {
             AppUser user = userOpt.get();
             String accessToken = jwtService.generateToken(user.getEmail());
             String refreshToken = refreshTokenService.createRefreshToken(user);
-            UserDto userDto = new UserDto(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), user.getStatus());
+            UserDto userDto = new UserDto(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), user.getStatus(), user.getStudentClass());
 
             return Map.of(
                 "registered", true,
@@ -148,7 +148,7 @@ public class AuthService {
 
         String accessToken = jwtService.generateToken(user.getEmail());
         String refreshToken = refreshTokenService.createRefreshToken(user);
-        UserDto userDto = new UserDto(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), user.getStatus());
+        UserDto userDto = new UserDto(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), user.getStatus(), user.getStudentClass());
 
         return Map.of(
             "registered", true,

@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
-import type { ApiResponse, OtpVerifyResponse, RegisterPayload, User } from './types';
+import type { ApiResponse, CreateUserPayload, OtpVerifyResponse, RegisterPayload, User } from './types';
 
 /**
  * api: Uygulama genelinde backend ile iletişim kurmak için kullanılan Axios instance'ı.
@@ -136,6 +136,10 @@ export const authApi = {
  * işlemlerini yöneten API nesnesidir. Sadece MANAGER rolü için yetkilendirilmiştir.
  */
 export const membershipApi = {
+  // Yeni kullanıcı (öğretmen veya öğrenci) oluşturur (T-004)
+  createUser: (payload: CreateUserPayload) =>
+    api.post<ApiResponse<User>>('/membership/users', payload),
+
   // Onay bekleyen kullanıcıların listesini getirir
   getPendingUsers: () => 
     api.get<ApiResponse<User[]>>('/membership/pending'),

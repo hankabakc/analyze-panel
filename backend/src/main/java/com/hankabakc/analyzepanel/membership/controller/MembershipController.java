@@ -1,11 +1,13 @@
 package com.hankabakc.analyzepanel.membership.controller;
 
-import com.hankabakc.analyzepanel.membership.dto.PairingRequest;
 import com.hankabakc.analyzepanel.auth.dto.UserDto;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.core.audit.annotation.AuditAction;
 import com.hankabakc.analyzepanel.core.model.ApiResponse;
+import com.hankabakc.analyzepanel.membership.dto.CreateUserRequest;
+import com.hankabakc.analyzepanel.membership.dto.PairingRequest;
 import com.hankabakc.analyzepanel.membership.service.MembershipService;
+import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,6 +26,17 @@ public class MembershipController {
 
     public MembershipController(MembershipService membershipService) {
         this.membershipService = membershipService;
+    }
+
+    /**
+     * createUser: Yöneticinin yeni bir öğretmen veya öğrenci oluşturmasını sağlar (T-004).
+     */
+    @PostMapping("/users")
+    @PreAuthorize("hasRole('MANAGER')")
+    @AuditAction("CREATE_USER")
+    public ApiResponse<UserDto> createUser(@Valid @RequestBody CreateUserRequest request) {
+        UserDto createdUser = membershipService.createUser(request);
+        return ApiResponse.success(createdUser, "Kullanıcı başarıyla oluşturuldu.");
     }
 
     /**

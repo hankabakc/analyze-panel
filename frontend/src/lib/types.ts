@@ -33,10 +33,11 @@ export interface ApiResponse<T> {
 export interface User {
   id: string; // UUID formatında
   email: string;
-  phoneNumber: string;
+  phoneNumber?: string;
   fullName: string;
   role: UserRole;
   status: UserStatus;
+  studentClass?: string | null;
 }
 
 /**
@@ -56,6 +57,16 @@ export interface RegisterPayload {
   fullName: string;
   code: string;
   role: 'STUDENT' | 'TEACHER';
+}
+
+/**
+ * CreateUserPayload: Yöneticinin yeni kullanıcı oluşturma istek yükü (T-004).
+ */
+export interface CreateUserPayload {
+  fullName: string;
+  phoneNumber: string;
+  role: 'STUDENT' | 'TEACHER';
+  studentClass?: string;
 }
 
 // Backend'deki AnalysisResponse DTO'su ile eşleşen tipler

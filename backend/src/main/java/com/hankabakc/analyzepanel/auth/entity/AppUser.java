@@ -11,6 +11,7 @@ import java.util.UUID;
 /**
  * AppUser: Sistemdeki ana kullanıcı tablosunu temsil eder.
  * T-001 gereği şifre alanı kaldırılmış olup kimlik doğrulama telefon + SMS OTP ile sağlanır.
+ * T-004 gereği öğrenci sınıf/şube bilgisi (studentClass) alanı eklenmiştir.
  * OWASP 2026: Hassas veriler (Email, Telefon, Ad) veritabanında şifreli (AES-256) saklanır.
  */
 @Entity
@@ -40,6 +41,9 @@ public class AppUser {
     @Column(nullable = false, length = 20)
     private UserStatus status;
 
+    @Column(name = "student_class", length = 20)
+    private String studentClass;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -56,12 +60,17 @@ public class AppUser {
     }
 
     public AppUser(UUID id, String email, String phoneNumber, String fullName, UserRole role, UserStatus status) {
+        this(id, email, phoneNumber, fullName, role, status, null);
+    }
+
+    public AppUser(UUID id, String email, String phoneNumber, String fullName, UserRole role, UserStatus status, String studentClass) {
         this.id = id;
         this.email = email;
         this.phoneNumber = phoneNumber;
         this.fullName = fullName;
         this.role = role;
         this.status = status;
+        this.studentClass = studentClass;
         this.failedLoginAttempts = 0;
         this.createdAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
@@ -84,6 +93,9 @@ public class AppUser {
 
     public UserStatus getStatus() { return status; }
     public void setStatus(UserStatus status) { this.status = status; }
+
+    public String getStudentClass() { return studentClass; }
+    public void setStudentClass(String studentClass) { this.studentClass = studentClass; }
 
     public int getFailedLoginAttempts() { return failedLoginAttempts; }
     public void setFailedLoginAttempts(int failedLoginAttempts) { this.failedLoginAttempts = failedLoginAttempts; }
@@ -115,6 +127,7 @@ public class AppUser {
                 ", fullName='" + fullName + '\'' +
                 ", role=" + role +
                 ", status=" + status +
+                ", studentClass='" + studentClass + '\'' +
                 '}';
     }
 
