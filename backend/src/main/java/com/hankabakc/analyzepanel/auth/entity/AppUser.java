@@ -9,24 +9,30 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * AppUser: Sistemdeki ana kullanıcı tablosunu temsil eder.
- * T-001 gereği şifre alanı kaldırılmış olup kimlik doğrulama telefon + SMS OTP ile sağlanır.
- * T-004 gereği öğrenci sınıf/şube bilgisi (studentClass) alanı eklenmiştir.
- * OWASP 2026: Hassas veriler (Email, Telefon, Ad) veritabanında şifreli (AES-256) saklanır.
+ * AppUser: Sistemdeki tüm kullanıcıların (Öğrenci, Öğretmen, Yönetici) temel varlık nesnesidir.
+ * 
+ * <p>Mühendislik Standartları:</p>
+ * <ul>
+ *   <li>ENG-13 §1 / APP-01 §2.1: Parola (password) sütunu tamamen kaldırılmıştır (V18). Kimlik doğrulama
+ *       tek akışlı Telefon + SMS OTP ile yapılır.</li>
+ *   <li>T-008 / K4: 15 dakikalık hesap kilidi kaldırıldığı için lockTime ve failedLoginAttempts sütunları
+ *       kaldırılmıştır (V22). Kaba kuvvet koruması telefon bazlı kademeli gecikme ile yürütülür.</li>
+ *   <li>ENG-13 §1: Kişisel veriler (PII - fullName) AES-256 (PiiConverter) ile veritabanında şifrelenir.</li>
+ *   <li>T-004: Öğrenciler için studentClass zorunludur, öğretmenlerde null tutulur.</li>
+ * </ul>
  */
 @Entity
 @Table(name = "app_users")
 public class AppUser {
 
     @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Convert(converter = PiiConverter.class)
-    @Column(unique = true, nullable = false, length = 500)
+    @Column(nullable = false, unique = true, length = 150)
     private String email;
 
-    @Convert(converter = PiiConverter.class)
-    @Column(name = "phone_number", nullable = false, length = 500)
+    @Column(name = "phone_number", unique = true, length = 20)
     private String phoneNumber;
 
     @Convert(converter = PiiConverter.class)
@@ -50,13 +56,15 @@ public class AppUser {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    @Column(name = "failed_login_attempts", nullable = false)
-    private int failedLoginAttempts = 0;
-
-    @Column(name = "lock_time")
-    private LocalDateTime lockTime;
-
     public AppUser() {
+    }
+
+    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status) {
+        this(null, email, phoneNumber, fullName, role, status, null);
+    }
+
+    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, String studentClass) {
+        this(null, email, phoneNumber, fullName, role, status, studentClass);
     }
 
     public AppUser(UUID id, String email, String phoneNumber, String fullName, UserRole role, UserStatus status) {
@@ -71,7 +79,6 @@ public class AppUser {
         this.role = role;
         this.status = status;
         this.studentClass = studentClass;
-        this.failedLoginAttempts = 0;
         this.createdAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
@@ -96,12 +103,6 @@ public class AppUser {
 
     public String getStudentClass() { return studentClass; }
     public void setStudentClass(String studentClass) { this.studentClass = studentClass; }
-
-    public int getFailedLoginAttempts() { return failedLoginAttempts; }
-    public void setFailedLoginAttempts(int failedLoginAttempts) { this.failedLoginAttempts = failedLoginAttempts; }
-
-    public LocalDateTime getLockTime() { return lockTime; }
-    public void setLockTime(LocalDateTime lockTime) { this.lockTime = lockTime; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

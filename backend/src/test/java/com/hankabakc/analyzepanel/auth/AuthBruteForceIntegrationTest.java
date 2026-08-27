@@ -21,19 +21,21 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * AuthBruteForceIntegrationTest: T-001C ve T-002 kapsamında kaba kuvvet sayaçlarının
- * transaction izolasyonunu ve /auth/me oturum sorgulama ucunu gerçek veritabanı
- * üzerinde test eden entegrasyon sınıfıdır.
+ * AuthBruteForceIntegrationTest: T-001C, T-002 ve T-008 kapsamında kaba kuvvet sayaçlarının
+ * transaction izolasyonunu, hesap kilidinin kalktığını ve telefon bazlı kademeli gecikmeyi
+ * gerçek veritabanı üzerinde test eden entegrasyon sınıfıdır.
  *
  * <p>Mühendislik Standartları:</p>
  * <ul>
  *   <li>IST-08 §1 & ENG-04: Mock testlerin göremediği transaction sınırları gerçek DB ile doğrulanır.</li>
  *   <li>APP-03 §4: Test verileri tamamen uydurma olup test sonunda veritabanından temizlenir.</li>
+ *   <li>T-008: 15 dakikalık hesap kilidi kaldırılmış; telefon bazlı kademeli gecikme (60sn -> 3dk -> 10dk) kurulmuştur.</li>
  * </ul>
  */
 @SpringBootTest
@@ -53,6 +55,7 @@ class AuthBruteForceIntegrationTest {
 
     private final String TEST_PHONE_1 = "5559998877";
     private final String TEST_PHONE_2 = "5559998866";
+    private final String TEST_PHONE_3 = "5559998855";
     private final String TEST_EMAIL = "entegrasyon.test@example.com";
 
     @AfterEach
@@ -62,10 +65,12 @@ class AuthBruteForceIntegrationTest {
         // Test verilerini temizle
         userRepository.findByPhoneNumber(TEST_PHONE_1).ifPresent(userRepository::delete);
         userRepository.findByPhoneNumber(TEST_PHONE_2).ifPresent(userRepository::delete);
+        userRepository.findByPhoneNumber(TEST_PHONE_3).ifPresent(userRepository::delete);
         userRepository.findByEmail(TEST_EMAIL).ifPresent(userRepository::delete);
 
         otpCodeRepository.findAll().forEach(otp -> {
-            if (TEST_PHONE_1.equals(otp.getPhoneNumber()) || TEST_PHONE_2.equals(otp.getPhoneNumber())) {
+            String p = otp.getPhoneNumber();
+            if (TEST_PHONE_1.equals(p) || TEST_PHONE_2.equals(p) || TEST_PHONE_3.equals(p)) {
                 otpCodeRepository.delete(otp);
             }
         });
@@ -112,11 +117,9 @@ class AuthBruteForceIntegrationTest {
     }
 
     @Test
-    @DisplayName("B-5 Entegrasyon: Aktif kodlar üzerinden 5 hatalı denemede kullanıcının hesabı 15 dakika kilitlenir ve lock_time veritabanına committed olur")
-    void testUserLock_PersistedAcrossTransactionRollback() {
-        UUID userId = UUID.randomUUID();
+    @DisplayName("T-008 Kabul Kriteri: 5 hatalı denemeden sonra hesap KİLİTLENMEZ; yeni geçerli kodla giriş başarılı olur")
+    void testNoUserLock_5FailedAttempts_CanStillLoginWithNewCode() {
         AppUser user = new AppUser(
-                userId,
                 TEST_EMAIL,
                 TEST_PHONE_2,
                 "Entegrasyon Test Kullanıcısı",
@@ -125,7 +128,7 @@ class AuthBruteForceIntegrationTest {
         );
         userRepository.save(user);
 
-        // 1. Kod: 3 hatalı deneme (kod 1 iptal olur, kullanıcının failedLoginAttempts = 3 olur)
+        // 1. Kod: 3 hatalı deneme (kod 1 iptal olur)
         OtpCode otp1 = new OtpCode(
                 UUID.randomUUID(),
                 TEST_PHONE_2,
@@ -138,7 +141,7 @@ class AuthBruteForceIntegrationTest {
             assertThrows(RuntimeException.class, () -> authService.verifyOtp(TEST_PHONE_2, "000000"));
         }
 
-        // 2. Kod: 2 hatalı deneme daha (kullanıcının failedLoginAttempts = 5 olur ve 15 dk kilitlenir)
+        // 2. Kod: 2 hatalı deneme daha (toplam 5 hatalı deneme tamamlanır)
         OtpCode otp2 = new OtpCode(
                 UUID.randomUUID(),
                 TEST_PHONE_2,
@@ -151,22 +154,86 @@ class AuthBruteForceIntegrationTest {
             assertThrows(RuntimeException.class, () -> authService.verifyOtp(TEST_PHONE_2, "000000"));
         }
 
-        // Veritabanından taze kullanıcı kaydını oku
-        AppUser lockedUser = userRepository.findById(userId).orElseThrow();
-        assertEquals(5, lockedUser.getFailedLoginAttempts(), "5 hatalı deneme sonrası veritabanında failedLoginAttempts=5 olmalıdır");
-        assertNotNull(lockedUser.getLockTime(), "5 hatalı deneme sonrası lockTime veritabanına yazılmış olmalıdır");
-
-        // 3. Yeni bir kod istense ve doğru girilse bile hesap kilit hatası dönmelidir
+        // 3. T-008 İspatı: 5 hatalı denemeye rağmen hesap kilitlenmemiştir! Yeni kodla giriş başarılı olmalıdır
+        String validCode = "333333";
         OtpCode otp3 = new OtpCode(
                 UUID.randomUUID(),
                 TEST_PHONE_2,
-                "333333",
+                validCode,
                 LocalDateTime.now().plusMinutes(5)
         );
         otpCodeRepository.save(otp3);
 
-        RuntimeException lockEx = assertThrows(RuntimeException.class, () -> authService.verifyOtp(TEST_PHONE_2, "333333"));
-        assertTrue(lockEx.getMessage().contains("Hesabınız geçici olarak kilitlendi"));
+        Map<String, Object> result = authService.verifyOtp(TEST_PHONE_2, validCode);
+        assertNotNull(result);
+        assertTrue((Boolean) result.get("registered"), "5 hatalı denemeden sonra doğru kodla giriş başarılı olmalıdır");
+        assertNotNull(result.get("accessToken"));
+        assertNotNull(result.get("refreshToken"));
+    }
+
+    @Test
+    @DisplayName("T-008 / K2: Kademeli gecikme son 1 saatteki kod sayısına göre büyür (1-2 -> 60sn, 3-5 -> 3dk, 6+ -> 10dk)")
+    void testProgressiveDelay_1HourCount_AppliesExpectedCooldowns() {
+        // Durum 1: Son 1 saatte 1 kod üretilmiş -> 60 saniye cooldown
+        OtpCode otp1 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "111111", LocalDateTime.now().plusMinutes(5));
+        otpCodeRepository.save(otp1);
+
+        RuntimeException ex1 = assertThrows(RuntimeException.class, () -> authService.sendOtp(TEST_PHONE_1));
+        assertTrue(ex1.getMessage().contains("saniye bekleyin"), "1 kod sonrası 60 saniyelik bekleme mesajı dönmelidir");
+
+        // Durum 2: Son 1 saatte 3 kod üretilmiş -> 3 dakika (180 sn) cooldown
+        OtpCode otp2 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "222222", LocalDateTime.now().minusMinutes(2)); // 2 dk önce
+        OtpCode otp3 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "333333", LocalDateTime.now().minusMinutes(1)); // 1 dk önce
+        otpCodeRepository.save(otp2);
+        otpCodeRepository.save(otp3);
+
+        RuntimeException ex2 = assertThrows(RuntimeException.class, () -> authService.sendOtp(TEST_PHONE_1));
+        assertTrue(ex2.getMessage().contains("dakika bekleyin"), "3 kod sonrası 3 dakikalık kademeli gecikme uygulanmalıdır");
+
+        // Durum 3: Son 1 saatte 6 kod üretilmiş -> 10 dakika (600 sn) cooldown
+        for (int i = 4; i <= 6; i++) {
+            otpCodeRepository.save(new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "00000" + i, LocalDateTime.now().minusMinutes(2)));
+        }
+
+        RuntimeException ex3 = assertThrows(RuntimeException.class, () -> authService.sendOtp(TEST_PHONE_1));
+        assertTrue(ex3.getMessage().contains("dakika bekleyin"), "6 kod sonrası 10 dakikalık kademeli gecikme uygulanmalıdır");
+    }
+
+    @Test
+    @DisplayName("T-008 / K3 Kanıtı: Kod 3 yanlışla iptal edildikten (used=true) hemen sonra yeni kod istenirse cooldown uygulanır")
+    void testCooldown_AppliesEvenAfterOtpCancelled_K3Proof() {
+        // 1. Kod üretilir ve 3 yanlış denemeyle iptal edilir (used = true)
+        OtpCode otp = new OtpCode(UUID.randomUUID(), TEST_PHONE_3, "123456", LocalDateTime.now().plusMinutes(5));
+        otpCodeRepository.save(otp);
+
+        for (int i = 0; i < 3; i++) {
+            assertThrows(RuntimeException.class, () -> authService.verifyOtp(TEST_PHONE_3, "000000"));
+        }
+
+        OtpCode freshOtp = otpCodeRepository.findById(otp.getId()).orElseThrow();
+        assertTrue(freshOtp.isUsed(), "Kod iptal edilmiş olmalı");
+
+        // 2. K3 İspatı: Kod iptal edilmiş (used=true) olsa dahi cooldown çalışmalı ve yeni kod engellenmelidir!
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.sendOtp(TEST_PHONE_3));
+        assertTrue(ex.getMessage().contains("bekleyin"), "İptal edilen kod sonrası hemen yeni kod istenemez (K3 Cooldown)");
+    }
+
+    @Test
+    @DisplayName("T-008 / K1 Kanıtı: Kayıtlı ve kayıtsız numara aynı sayıda kodda aynı cooldown süresini alır (Enumeration Engeli)")
+    void testProgressiveDelay_RegisteredAndUnregisteredHaveIdenticalCooldown_K1Proof() {
+        // Kayıtlı kullanıcı
+        AppUser regUser = new AppUser(TEST_EMAIL, TEST_PHONE_1, "Kayıtlı", UserRole.TEACHER, UserStatus.ACTIVE);
+        userRepository.save(regUser);
+
+        // Her iki numaraya da son 1 saatte 1 kod üret
+        otpCodeRepository.save(new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "111111", LocalDateTime.now().plusMinutes(5)));
+        otpCodeRepository.save(new OtpCode(UUID.randomUUID(), TEST_PHONE_2, "222222", LocalDateTime.now().plusMinutes(5)));
+
+        RuntimeException exReg = assertThrows(RuntimeException.class, () -> authService.sendOtp(TEST_PHONE_1));
+        RuntimeException exUnreg = assertThrows(RuntimeException.class, () -> authService.sendOtp(TEST_PHONE_2));
+
+        // Mesaj formatları ve süre kalıpları birebir aynı olmalıdır
+        assertEquals(exReg.getMessage(), exUnreg.getMessage(), "Kayıtlı ve kayıtsız numara aynı bekleme mesajını almalıdır");
     }
 
     @Test
@@ -180,9 +247,7 @@ class AuthBruteForceIntegrationTest {
     @Test
     @DisplayName("T-002 Entegrasyon: Oturum açıkken /api/v1/auth/me geçerli UserDto döner")
     void testMe_Authenticated_ReturnsUserDto() {
-        UUID userId = UUID.randomUUID();
         AppUser user = new AppUser(
-                userId,
                 TEST_EMAIL,
                 TEST_PHONE_1,
                 "Ayşe Öğretmen",

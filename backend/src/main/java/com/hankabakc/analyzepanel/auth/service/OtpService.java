@@ -1,7 +1,6 @@
 package com.hankabakc.analyzepanel.auth.service;
 
 import com.hankabakc.analyzepanel.auth.entity.OtpCode;
-import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -18,23 +17,22 @@ import java.util.UUID;
  * <p>Mühendislik Standartları:</p>
  * <ul>
  *   <li>OWASP 2026: Kriptografik rastgelelik için SecureRandom zorunludur.</li>
- *   <li>ENG-11 §1.3 & ENG-08 §4: Başarısız deneme sayaçları ana işlem rollback olsa bile
+ *   <li>ENG-11 §1.3 & ENG-08 §4: Başarısız deneme sayacı ana işlem rollback olsa bile
  *       bağımsız bir transaction (REQUIRES_NEW) ile veritabanına committed edilir (B-5 Çözümü).</li>
+ *   <li>T-008: Hesap kilidi kalktığı için kullanıcı sayacı yönetilmez; yalnızca kod bazlı
+ *       3 deneme sınırı denetlenir.</li>
  * </ul>
  */
 @Service
 public class OtpService {
 
     private final OtpCodeRepository otpCodeRepository;
-    private final AppUserRepository userRepository;
     private final SmsService smsService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public OtpService(OtpCodeRepository otpCodeRepository,
-                      AppUserRepository userRepository,
                       SmsService smsService) {
         this.otpCodeRepository = otpCodeRepository;
-        this.userRepository = userRepository;
         this.smsService = smsService;
     }
 
@@ -62,17 +60,16 @@ public class OtpService {
     }
 
     /**
-     * recordFailedAttempt: Hatalı kod girişlerinde kodun ve kullanıcının kaba kuvvet sayaçlarını
+     * recordFailedAttempt: Hatalı kod girişlerinde kodun kaba kuvvet sayacını
      * ana işlemden bağımsız, yeni bir transaction içinde günceller (ENG-11 §1.3 / B-5).
      * 
      * <p>Bu metodun çağrıldığı üst metot RuntimeException fırlatarak rollback olsa dahi,
-     * REQUIRES_NEW sayesinde buradaki sayaç artışları veritabanında kalıcı (committed) kalır.</p>
+     * REQUIRES_NEW sayesinde buradaki sayaç artışı veritabanında kalıcı (committed) kalır.</p>
      *
      * @param otpId Hatalı girilen OTP kodunun ID'si (varsa)
-     * @param userId Doğrulamayı deneyen kayıtlı kullanıcının ID'si (varsa)
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void recordFailedAttempt(UUID otpId, UUID userId) {
+    public void recordFailedAttempt(UUID otpId) {
         if (otpId != null) {
             otpCodeRepository.findById(otpId).ifPresent(otp -> {
                 int currentAttempts = otp.getAttempts() + 1;
@@ -83,16 +80,13 @@ public class OtpService {
                 otpCodeRepository.save(otp);
             });
         }
+    }
 
-        if (userId != null) {
-            userRepository.findById(userId).ifPresent(user -> {
-                int attempts = user.getFailedLoginAttempts() + 1;
-                user.setFailedLoginAttempts(attempts);
-                if (attempts >= 5) {
-                    user.setLockTime(LocalDateTime.now()); // 5 hatalı denemede 15 dk kilitlenir
-                }
-                userRepository.save(user);
-            });
-        }
+    /**
+     * Geriye dönük uyumluluk aşaması için eski imzayı destekleyen overload.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordFailedAttempt(UUID otpId, UUID userId) {
+        recordFailedAttempt(otpId);
     }
 }

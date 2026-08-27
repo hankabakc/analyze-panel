@@ -82,7 +82,6 @@ public class MembershipService {
 
         // K4: Doğrudan ACTIVE olarak kaydetme
         AppUser user = new AppUser(
-            UUID.randomUUID(),
             generatedEmail,
             request.phoneNumber(),
             request.fullName().trim(),
@@ -91,7 +90,7 @@ public class MembershipService {
             studentClass
         );
 
-        userRepository.save(user);
+        user = userRepository.save(user);
 
         return new UserDto(
             user.getId(),

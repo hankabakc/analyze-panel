@@ -10,20 +10,22 @@ import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * AuthService: Kimlik doğrulama, telefon + SMS OTP tek akışını ve oturum yönetimini sağlar.
- * T-005 gereğince açık kayıt kaldırılmış olup tüm girişler kayıtlı kullanıcılar için OTP ile sağlanır.
+ * AuthService: Kimlik doğrulama, SMS OTP yaşam döngüsü, oturum açma ve güvenli çıkış
+ * süreçlerini yöneten temel iş mantığı servisidir.
  * 
- * <p>Güvenlik İlkeleri:</p>
+ * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>1. Şifresiz Mimari: Sistemde hiçbir şifre tutulmaz ve işlenmez (T-001).</li>
- *   <li>2. Kullanıcı Sayımı Koruması (ENG-11 §1.2): Kod isteme adımında numaranın kayıtlı olup olmadığı sızdırılmaz.</li>
- *   <li>3. Kaba Kuvvet Koruması (ENG-11 §1.3): Kod başına 3, kullanıcı başına 5 hatalı denemede kilit.</li>
- *   <li>4. Anti-Forensics: Çıkışta token'lar karalisteye alınır.</li>
+ *   <li>ENG-11 §1.2: Kullanıcı sayımı (User Enumeration) tamamen engellenmiştir.</li>
+ *   <li>T-008: Hesap kilidi (lock_time) kaldırılmış; yerine telefon numarası bazlı kademeli gecikme
+ *       (Exponential Backoff: 60sn -> 3dk -> 10dk) ve iptal edilen kodları da kapsayan K3 cooldown
+ *       denetimi kurulmuştur.</li>
+ *   <li>T-005 & T-007: Açık kayıt kapatılmış, "beni hatırla" ile 30 günlük oturum desteği sağlanmıştır.</li>
  * </ul>
  */
 @Service
@@ -53,14 +55,36 @@ public class AuthService {
     /**
      * sendOtp: Belirtilen telefon numarasına tek kullanımlık SMS doğrulama kodu üretir ve gönderir.
      * ENG-11 §1.2: Numaranın sistemde kayıtlı olup olmamasından bağımsız olarak aynı işlem yürütülür.
+     * T-008 / K1, K2, K3, K5: Telefon numarası bazlı kademeli gecikme ve kalan süre bilgilendirmesi.
      * 
      * @param phoneNumber Doğrulama kodunun gönderileceği telefon numarası
      */
     public void sendOtp(String phoneNumber) {
-        // Son 60 saniye içinde gönderilmiş aktif bir kod var mı kontrolü (Hız Sınırı / Cooldown)
-        otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(phoneNumber).ifPresent(lastOtp -> {
-            if (lastOtp.getCreatedAt().plusSeconds(60).isAfter(LocalDateTime.now())) {
-                throw new RuntimeException("Yeni bir kod istemek için lütfen 60 saniye bekleyin.");
+        // 1. Son 1 saatte bu numaraya üretilmiş kod sayısını sorgula (K2 - Kademeli Gecikme)
+        long countLastHour = otpCodeRepository.countByPhoneNumberAndCreatedAtAfter(
+                phoneNumber, 
+                LocalDateTime.now().minusHours(1)
+        );
+
+        // 2. Kademeli gecikme eşiğini belirle (1-2 kod: 60sn, 3-5 kod: 3dk, 6+ kod: 10dk)
+        int requiredSeconds;
+        if (countLastHour <= 2) {
+            requiredSeconds = 60;
+        } else if (countLastHour <= 5) {
+            requiredSeconds = 180; // 3 dakika
+        } else {
+            requiredSeconds = 600; // 10 dakika
+        }
+
+        // 3. Bu numaraya ait en son üretilen kodu bul (K3: used durumuna bakılmaksızın!)
+        otpCodeRepository.findTopByPhoneNumberOrderByCreatedAtDesc(phoneNumber).ifPresent(lastOtp -> {
+            long secondsPassed = Duration.between(lastOtp.getCreatedAt(), LocalDateTime.now()).getSeconds();
+            if (secondsPassed < requiredSeconds) {
+                long remainingSeconds = requiredSeconds - secondsPassed;
+                String timeMessage = remainingSeconds <= 60 
+                        ? remainingSeconds + " saniye" 
+                        : ((remainingSeconds + 59) / 60) + " dakika";
+                throw new RuntimeException("Yeni bir kod istemek için lütfen " + timeMessage + " bekleyin.");
             }
         });
 
@@ -127,56 +151,28 @@ public class AuthService {
      * @return Doğrulanmış ve tüketilmiş OtpCode nesnesi
      */
     private OtpCode validateOtpInternal(String phoneNumber, String code) {
-        Optional<AppUser> userOpt = userRepository.findByPhoneNumber(phoneNumber);
-
-        // 1. Hesap Kilidi Kontrolü (ENG-11 §1.3)
-        if (userOpt.isPresent()) {
-            AppUser user = userOpt.get();
-            if (user.getLockTime() != null) {
-                if (user.getLockTime().plusMinutes(15).isAfter(LocalDateTime.now())) {
-                    throw new RuntimeException("Çok fazla hatalı deneme. Hesabınız geçici olarak kilitlendi. Lütfen 15 dakika sonra tekrar deneyin.");
-                } else {
-                    // Kilit süresi dolmuş, temizle
-                    user.setLockTime(null);
-                    user.setFailedLoginAttempts(0);
-                    userRepository.save(user);
-                }
-            }
-        }
-
-        // 2. Aktif ve kullanılmamış en son kodu bul
+        // 1. Aktif ve kullanılmamış en son kodu bul
         Optional<OtpCode> otpOpt = otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(phoneNumber);
 
         if (otpOpt.isEmpty()) {
-            // Kod hiç istenmemişken başarısız deneme sayacı artırılmaz (Saldırganın kod istemeden hesap kilitlemesini önler - B-2)
             throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
         }
 
         OtpCode otp = otpOpt.get();
 
-        // 3. Kod Süresi Kontrolü (5 dakika)
+        // 2. Kod Süresi Kontrolü (5 dakika)
         if (otp.getExpiryDate().isBefore(LocalDateTime.now())) {
-            // Süresi dolmuş kodda da kullanıcı sayacı artırılmaz
             throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
         }
 
-        // 4. Kod Eşleşme Kontrolü
+        // 3. Kod Eşleşme Kontrolü
         if (!otp.getCode().equals(code)) {
-            // B-5: Başarısız deneme sayacı artışı bağımsız transaction (REQUIRES_NEW) ile işlenir
-            otpService.recordFailedAttempt(otp.getId(), userOpt.map(AppUser::getId).orElse(null));
+            // B-5: Başarısız deneme sayacı artışı bağımsız transaction (REQUIRES_NEW) ile işlenir (3 denemede iptal)
+            otpService.recordFailedAttempt(otp.getId());
             throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
         }
 
-        // 5. Başarılı Doğrulama: Hatalı giriş sayaçlarını sıfırla ve kodu tüket (K3)
-        if (userOpt.isPresent()) {
-            AppUser user = userOpt.get();
-            if (user.getFailedLoginAttempts() > 0 || user.getLockTime() != null) {
-                user.setFailedLoginAttempts(0);
-                user.setLockTime(null);
-                userRepository.save(user);
-            }
-        }
-
+        // 4. Başarılı Doğrulama: Kodu tüket (K3)
         otp.setUsed(true);
         otpCodeRepository.save(otp);
 
@@ -195,13 +191,10 @@ public class AuthService {
             });
         }
 
-        if (accessToken != null) {
-            try {
-                LocalDateTime expiry = jwtService.extractExpirationDateTime(accessToken);
-                blacklistedTokenRepository.save(new BlacklistedToken(accessToken, expiry));
-            } catch (Exception e) {
-                // Token parse edilemiyorsa veya süresi zaten dolmuşsa yok sayılır
-            }
+        if (accessToken != null && !accessToken.isBlank()) {
+            LocalDateTime expiry = jwtService.extractExpirationDateTime(accessToken);
+            BlacklistedToken blacklistedToken = new BlacklistedToken(accessToken, expiry);
+            blacklistedTokenRepository.save(blacklistedToken);
         }
     }
 }

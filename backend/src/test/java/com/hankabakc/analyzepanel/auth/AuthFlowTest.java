@@ -5,13 +5,13 @@ import com.hankabakc.analyzepanel.auth.entity.OtpCode;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
+import com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository;
 import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
 import com.hankabakc.analyzepanel.auth.service.AuthService;
 import com.hankabakc.analyzepanel.auth.service.JwtService;
 import com.hankabakc.analyzepanel.auth.service.OtpService;
 import com.hankabakc.analyzepanel.auth.service.RefreshTokenService;
 import com.hankabakc.analyzepanel.core.security.RateLimitingFilter;
-import com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,16 +32,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /**
- * AuthFlowTest: T-001, T-001B, T-001C ve T-005 gereğince telefon + SMS OTP tabanlı kimlik doğrulama,
- * kaba kuvvet koruması, kullanıcı sayımı (enumeration) önleme, kod tüketimi (K3) ve hız sınırı
- * mekanizmalarını doğrulayan birim test sınıfıdır.
- *
+ * AuthFlowTest: Giriş, OTP doğrulama, hız sınırı ve kaba kuvvet koruma
+ * akışlarını test eden birim test sınıfıdır.
+ * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>APP-03 §4: Test verileri tamamen uydurma (fictitious) olup gerçek öğrenci/öğretmen
- *       verisi içermez.</li>
+ *   <li>APP-03 §4: Test verileri tamamen uydurma (fictitious) olup gerçek öğrenci/öğretmen verisi içermez.</li>
  *   <li>ENG-11 §1.2: Kullanıcı sayımı engellenmiştir; hata mesajları ayrıştırıcı değildir.</li>
- *   <li>ENG-11 §1.3: Kaba kuvvet koruması (3 kod / 5 kullanıcı denemesi).</li>
+ *   <li>T-008: Hesap kilidi kaldırılmış, telefon bazlı kademeli gecikme ve 3 kod denemesi sınırı kurulmuştur.</li>
  * </ul>
  */
 class AuthFlowTest {
@@ -88,37 +86,26 @@ class AuthFlowTest {
     @Test
     @DisplayName("OTP İsteği: Numara kayıtlı olsun veya olmasın kod üretilir ve gönderilir (K3 - Enumeration Önleme)")
     void testOtpRequest_Success_NoUserEnumeration() {
-        when(otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(DUMMY_PHONE))
+        when(otpCodeRepository.findTopByPhoneNumberOrderByCreatedAtDesc(DUMMY_PHONE))
                 .thenReturn(Optional.empty());
+        when(otpCodeRepository.countByPhoneNumberAndCreatedAtAfter(eq(DUMMY_PHONE), any()))
+                .thenReturn(0L);
 
-        // Kayıtsız numara testi
-        when(userRepository.findByPhoneNumber(DUMMY_PHONE)).thenReturn(Optional.empty());
         assertDoesNotThrow(() -> authService.sendOtp(DUMMY_PHONE));
-        verify(otpService, times(1)).createAndSendOtp(DUMMY_PHONE);
-
-        // Kayıtlı numara testi (Aynı başarı çıktısı dönmelidir)
-        AppUser registeredUser = new AppUser(
-                UUID.randomUUID(),
-                DUMMY_EMAIL,
-                DUMMY_PHONE,
-                "Ahmet Öğretmen",
-                UserRole.TEACHER,
-                UserStatus.ACTIVE
-        );
-        when(userRepository.findByPhoneNumber(DUMMY_PHONE)).thenReturn(Optional.of(registeredUser));
-        assertDoesNotThrow(() -> authService.sendOtp(DUMMY_PHONE));
-        verify(otpService, times(2)).createAndSendOtp(DUMMY_PHONE);
+        verify(otpService).createAndSendOtp(DUMMY_PHONE);
     }
 
     @Test
-    @DisplayName("OTP İsteği: 60 saniyelik cooldown süresi içinde tekrar istek atılamaz")
+    @DisplayName("OTP İsteği: Son koddan sonra bekleme süresi dolmadan yeni kod istenemez (Cooldown)")
     void testOtpRequest_CooldownEnforced() {
-        OtpCode recentOtp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now().plusMinutes(5));
-        when(otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(DUMMY_PHONE))
+        OtpCode recentOtp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now());
+        when(otpCodeRepository.countByPhoneNumberAndCreatedAtAfter(eq(DUMMY_PHONE), any()))
+                .thenReturn(1L);
+        when(otpCodeRepository.findTopByPhoneNumberOrderByCreatedAtDesc(DUMMY_PHONE))
                 .thenReturn(Optional.of(recentOtp));
 
         RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.sendOtp(DUMMY_PHONE));
-        assertTrue(ex.getMessage().contains("60 saniye bekleyin"));
+        assertTrue(ex.getMessage().contains("bekleyin"));
         verify(otpService, never()).createAndSendOtp(anyString());
     }
 
@@ -133,7 +120,6 @@ class AuthFlowTest {
                 UserRole.TEACHER,
                 UserStatus.ACTIVE
         );
-        registeredUser.setFailedLoginAttempts(2);
 
         OtpCode validOtp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now().plusMinutes(5));
 
@@ -151,11 +137,6 @@ class AuthFlowTest {
         // Kod tüketilmiş olmalı
         assertTrue(validOtp.isUsed());
         verify(otpCodeRepository).save(validOtp);
-
-        // Kullanıcının hatalı denemeleri sıfırlanmış olmalı
-        assertEquals(0, registeredUser.getFailedLoginAttempts());
-        assertNull(registeredUser.getLockTime());
-        verify(userRepository).save(registeredUser);
     }
 
     @Test
@@ -179,8 +160,8 @@ class AuthFlowTest {
     }
 
     @Test
-    @DisplayName("B-2 Güvenlik: Ortada hiç OTP kaydı yokken verifyOtp çağrıldığında hesap kilitlenmez ve recordFailedAttempt çağrılmaz")
-    void testOtp_NoOtpRequested_DoesNotIncrementAttemptsOrLockUser() {
+    @DisplayName("B-2 Güvenlik: Ortada hiç OTP kaydı yokken verifyOtp çağrıldığında hata döner ve recordFailedAttempt çağrılmaz")
+    void testOtp_NoOtpRequested_ThrowsInvalidCodeAndDoesNotRecordAttempt() {
         AppUser registeredUser = new AppUser(
                 UUID.randomUUID(),
                 DUMMY_EMAIL,
@@ -199,11 +180,7 @@ class AuthFlowTest {
             assertEquals("Geçersiz veya süresi dolmuş kod.", ex.getMessage());
         }
 
-        // Kullanıcının deneme sayısı artmamalı, kaydedilmemeli ve recordFailedAttempt çağrılmamalı (B-2)
-        assertEquals(0, registeredUser.getFailedLoginAttempts());
-        assertNull(registeredUser.getLockTime());
-        verify(userRepository, never()).save(registeredUser);
-        verify(otpService, never()).recordFailedAttempt(any(), any());
+        verify(otpService, never()).recordFailedAttempt(any());
     }
 
     @Test
@@ -219,28 +196,7 @@ class AuthFlowTest {
         assertEquals("Geçersiz veya süresi dolmuş kod.", ex.getMessage());
 
         // B-5: Hatalı deneme bağımsız transaction sahibi olan OtpService'e delege edilmelidir
-        verify(otpService).recordFailedAttempt(eq(otp.getId()), isNull());
-    }
-
-    @Test
-    @DisplayName("Kaba Kuvvet: Kilitli kullanıcı süresi bitene kadar giriş yapamaz")
-    void testOtp_LockedUser_CannotLoginUntilLockExpires() {
-        AppUser lockedUser = new AppUser(
-                UUID.randomUUID(),
-                DUMMY_EMAIL,
-                DUMMY_PHONE,
-                "Kilitli Öğretmen",
-                UserRole.TEACHER,
-                UserStatus.ACTIVE
-        );
-        lockedUser.setFailedLoginAttempts(5);
-        lockedUser.setLockTime(LocalDateTime.now().minusMinutes(5)); // 5 dk önce kilitlenmiş, 10 dk daha var
-
-        when(userRepository.findByPhoneNumber(DUMMY_PHONE)).thenReturn(Optional.of(lockedUser));
-
-        RuntimeException lockEx = assertThrows(RuntimeException.class, () -> authService.verifyOtp(DUMMY_PHONE, DUMMY_CODE));
-        assertTrue(lockEx.getMessage().contains("Hesabınız geçici olarak kilitlendi"));
-        verify(otpCodeRepository, never()).findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(anyString());
+        verify(otpService).recordFailedAttempt(eq(otp.getId()));
     }
 
     @Test

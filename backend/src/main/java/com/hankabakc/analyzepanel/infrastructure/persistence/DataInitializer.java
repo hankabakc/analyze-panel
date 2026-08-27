@@ -9,8 +9,6 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.UUID;
-
 /**
  * DataInitializer: Uygulama ilk ayağa kalktığında sistem yöneticisi hesabını hazır hale getirir.
  * T-001 Mimarisi: Yönetici hesabı şifresiz olarak oluşturulur ve telefon + SMS OTP ile giriş yapar.
@@ -32,20 +30,16 @@ public class DataInitializer implements CommandLineRunner {
 
     /**
      * run: Sistem yöneticisi hesabı yoksa oluşturur, varsa dokunmaz.
-     *
-     * <p>Kayıt arama repository üzerinden yapılır; e-posta alanı PiiConverter ile
-     * şifreli saklandığı için sorgu parametresi de aynı dönüşümden geçer.</p>
      */
     @Override
     @Transactional
     public void run(String... args) {
-        if (userRepository.findByEmail(adminEmail).isPresent()) {
+        if (userRepository.findByEmail(adminEmail).isPresent() || userRepository.findByPhoneNumber(adminPhone).isPresent()) {
             System.out.println(">> Sistem Yöneticisi zaten mevcut: " + adminEmail);
             return;
         }
 
         AppUser admin = new AppUser(
-            UUID.randomUUID(),
             adminEmail,
             adminPhone,
             "Sistem Yöneticisi",

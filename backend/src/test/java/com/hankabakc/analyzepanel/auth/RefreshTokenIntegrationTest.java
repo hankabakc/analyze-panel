@@ -54,14 +54,13 @@ public class RefreshTokenIntegrationTest {
     void setUp() {
         cleanup();
         testUser = new AppUser(
-                UUID.randomUUID(),
                 TEST_EMAIL,
                 TEST_PHONE,
                 "Rotasyon Test Kullanıcısı",
                 UserRole.TEACHER,
                 UserStatus.ACTIVE
         );
-        userRepository.saveAndFlush(testUser);
+        testUser = userRepository.saveAndFlush(testUser);
     }
 
     @AfterEach
