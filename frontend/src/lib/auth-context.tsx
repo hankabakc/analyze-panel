@@ -14,7 +14,7 @@ interface AuthContextType {
   isAuthenticated: boolean;  // Oturumun açık olup olmadığı
   isLoading: boolean;        // İlk yükleme aşamasında mı?
   requestOtp: (phone: string) => Promise<void>;
-  verifyOtp: (phone: string, code: string) => Promise<OtpVerifyResponse>;
+  verifyOtp: (phone: string, code: string, rememberMe?: boolean) => Promise<OtpVerifyResponse>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
 }
@@ -78,9 +78,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * verifyOtp: Girilen OTP kodunu doğrular.
    * Kayıtlı ise oturum açar ve kullanıcıyı günceller.
    */
-  const verifyOtp = async (phone: string, code: string): Promise<OtpVerifyResponse> => {
+  const verifyOtp = async (phone: string, code: string, rememberMe?: boolean): Promise<OtpVerifyResponse> => {
     try {
-      const response = await authApi.verifyOtp(phone, code);
+      const response = await authApi.verifyOtp(phone, code, rememberMe);
       const verifyData = response.data.data;
 
       if (verifyData.registered && verifyData.user) {

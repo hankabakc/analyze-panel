@@ -30,6 +30,7 @@ export function AuthController() {
   // Form durumları (phoneNumber her zaman 10 haneli saf rakam tutar)
   const [phoneNumber, setPhoneNumber] = useState("");
   const [code, setCode] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   
   // UI Durumları
   const [isLoading, setIsLoading] = useState(false);
@@ -93,7 +94,7 @@ export function AuthController() {
 
     setIsLoading(true);
     try {
-      const response = await verifyOtp(rawPhone, code);
+      const response = await verifyOtp(rawPhone, code, rememberMe);
       if (!response.registered) {
         // T-005 / K2: Kayıtsız kullanıcı profil formu görmez, kuruma yönlendirme kartını görür
         setStep("unregistered");
@@ -196,6 +197,24 @@ export function AuthController() {
               />
             </div>
 
+            {/* T-007 / K6: Beni Hatırla (30 gün) Onay Kutusu (Varsayılan işaretsiz) */}
+            <div className="flex items-start space-x-3 text-left p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80">
+              <input
+                id="rememberMe"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                disabled={isLoading}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+              />
+              <label htmlFor="rememberMe" className="text-xs text-slate-600 cursor-pointer select-none">
+                <span className="font-bold text-slate-800">Beni hatırla (30 gün)</span>
+                <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">
+                  Ortak kullanılan veya halka açık cihazlarda işaretlemeyiniz.
+                </p>
+              </label>
+            </div>
+
             <Button 
               type="submit" 
               disabled={isLoading || code.length < 6}
@@ -213,7 +232,7 @@ export function AuthController() {
             <div className="flex items-center justify-between pt-2">
               <button 
                 type="button" 
-                onClick={() => { setStep("phone"); setCode(""); }}
+                onClick={() => { setStep("phone"); setCode(""); setRememberMe(false); }}
                 disabled={isLoading}
                 className="flex items-center text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-slate-800 transition-colors py-2"
               >

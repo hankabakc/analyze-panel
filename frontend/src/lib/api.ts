@@ -115,8 +115,8 @@ export const authApi = {
     api.post<ApiResponse<void>>('/auth/otp/request', { phoneNumber }),
     
   // 2. Adım: OTP kodunu doğrular (registered: true -> user; false -> kapalı sistem bildirimi)
-  verifyOtp: (phoneNumber: string, code: string) => 
-    api.post<ApiResponse<OtpVerifyResponse>>('/auth/otp/verify', { phoneNumber, code }),
+  verifyOtp: (phoneNumber: string, code: string, rememberMe?: boolean) => 
+    api.post<ApiResponse<OtpVerifyResponse>>('/auth/otp/verify', { phoneNumber, code, rememberMe }),
 
   // Oturumdaki kullanıcının profil bilgilerini sorgular
   me: () => 

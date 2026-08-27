@@ -154,4 +154,52 @@ public class RefreshTokenIntegrationTest {
         assertEquals(1, activeSessions.size(), "Ardışık rotasyonlar aktif oturum sınırını düşürmemelidir");
         assertEquals(currentToken, activeSessions.get(0).getToken());
     }
+
+    @Test
+    @DisplayName("T-007 / K2: rememberMe = true -> 30 günlük oturum ve remembered = true atanır")
+    void testRememberMe_True_Creates30DayTokenAndSetsRemembered() {
+        String tokenStr = refreshTokenService.createRefreshToken(testUser, true);
+        RefreshToken token = refreshTokenRepository.findByToken(tokenStr).orElseThrow();
+
+        assertTrue(token.isRemembered(), "remembered alanı true olmalıdır");
+        
+        long daysUntilExpiry = java.time.Duration.between(Instant.now(), token.getExpiryDate()).toDays();
+        assertTrue(daysUntilExpiry >= 29 && daysUntilExpiry <= 31, 
+                "Token süresi yaklaşık 30 gün olmalıdır (bulunan gün: " + daysUntilExpiry + ")");
+    }
+
+    @Test
+    @DisplayName("T-007 / K2: rememberMe = false -> 1 günlük oturum ve remembered = false atanır")
+    void testRememberMe_False_Creates1DayTokenAndRememberedFalse() {
+        String tokenStr = refreshTokenService.createRefreshToken(testUser, false);
+        RefreshToken token = refreshTokenRepository.findByToken(tokenStr).orElseThrow();
+
+        assertFalse(token.isRemembered(), "remembered alanı false olmalıdır");
+        
+        long hoursUntilExpiry = java.time.Duration.between(Instant.now(), token.getExpiryDate()).toHours();
+        assertTrue(hoursUntilExpiry >= 23 && hoursUntilExpiry <= 25, 
+                "Token süresi yaklaşık 24 saat (1 gün) olmalıdır (bulunan saat: " + hoursUntilExpiry + ")");
+    }
+
+    @Test
+    @DisplayName("T-007 / K3 & K4: Rotasyon sırasında expiry_date uzatılmaz (sabit tavan) ve remembered devredilir")
+    void testRotation_InheritsExpiryDateAndRemembered_WithoutExtending() {
+        // 1. 30 günlük oturum açılır
+        String token1Str = refreshTokenService.createRefreshToken(testUser, true);
+        RefreshToken token1 = refreshTokenRepository.findByToken(token1Str).orElseThrow();
+        Instant originalExpiry = token1.getExpiryDate();
+        assertTrue(token1.isRemembered());
+
+        // 2. İlk rotasyon yapılır
+        RefreshToken token2 = refreshTokenService.rotate(token1Str);
+        assertEquals(originalExpiry, token2.getExpiryDate(), 
+                "K3: Rotasyon sonrasında yeni token'ın expiryDate'i eski token ile birebir aynı olmalı, uzatılmamalıdır");
+        assertTrue(token2.isRemembered(), "K4: remembered alanı rotasyonda korunmalıdır");
+
+        // 3. İkinci rotasyon yapılır
+        RefreshToken token3 = refreshTokenService.rotate(token2.getToken());
+        assertEquals(originalExpiry, token3.getExpiryDate(), 
+                "K3: İkinci rotasyonda da orijinal tavan süre korunmalıdır");
+        assertTrue(token3.isRemembered(), "K4: remembered alanı ikinci rotasyonda da korunmalıdır");
+    }
 }

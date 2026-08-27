@@ -14,15 +14,17 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * RefreshTokenService: Uzun ömürlü oturum token'larının yaşam döngüsünü, rotasyonunu
- * ve yeniden kullanım tespitini yönetir (T-006 / ENG-11 §2.3, §2.4).
+ * RefreshTokenService: Uzun ömürlü oturum token'larının yaşam döngüsünü, rotasyonunu,
+ * yeniden kullanım tespitini ve "beni hatırla" sürelerini yönetir (T-006 / T-007 / ENG-11 §2.3, §2.4).
  * 
  * <p>Güvenlik İlkeleri:</p>
  * <ul>
  *   <li>1. Rotasyon (K1): Her yenilemede eski token silinmez, replacedAt damgası alır ve yeni token üretilir.</li>
  *   <li>2. Yeniden Kullanım Tespiti (K2): Damgalı bir token tekrar sunulursa kullanıcının tüm oturum ailesi silinir.</li>
- *   <li>3. Bilgi Sızdırmama (K5): Yeniden kullanımda istemciye genel 401 Unauthorized döner.</li>
- *   <li>4. Eşzamanlı Oturum: Yalnızca replacedAt == null olan aktif oturumlar 3 sınırına dahil edilir.</li>
+ *   <li>3. Sabit Tavan (K3): Rotasyon sırasında expiryDate uzatılmaz, eski satırdan aynen devralınır.</li>
+ *   <li>4. Hatırlama Durumu (K4): remembered seçimi rotasyonda yeni satıra aktarılır.</li>
+ *   <li>5. Bilgi Sızdırmama (K5): Yeniden kullanımda istemciye genel 401 Unauthorized döner.</li>
+ *   <li>6. Eşzamanlı Oturum: Yalnızca replacedAt == null olan aktif oturumlar 3 sınırına dahil edilir.</li>
  * </ul>
  */
 @Service
@@ -41,10 +43,11 @@ public class RefreshTokenService {
      * Kullanıcının süresi dolmuş eski satırlarını temizler ve aktif oturum sınırını (3) denetler.
      *
      * @param user Oturum açan kullanıcı
+     * @param rememberMe Beni hatırla seçimi (true: 30 gün, false: 1 gün oturum çerezi)
      * @return Üretilen refresh token dizesi
      */
     @Transactional
-    public String createRefreshToken(AppUser user) {
+    public String createRefreshToken(AppUser user, boolean rememberMe) {
         // 1. Süresi geçmiş eski satırları temizle (Zamanlayıcı yerine girişte tek sorgu)
         refreshTokenRepository.findAllByUser(user).stream()
                 .filter(t -> t.getExpiryDate().isBefore(Instant.now()))
@@ -61,11 +64,17 @@ public class RefreshTokenService {
             }
         }
 
+        long duration = rememberMe 
+                ? jwtService.getRememberedRefreshExpiration() 
+                : jwtService.getShortRefreshExpiration();
+
         String token = UUID.randomUUID().toString();
         RefreshToken refreshToken = new RefreshToken(
                 token,
                 user,
-                Instant.now().plusMillis(jwtService.getRefreshExpiration()) // 7 Gün
+                Instant.now().plusMillis(duration),
+                null,
+                rememberMe
         );
 
         refreshTokenRepository.save(refreshToken);
@@ -73,12 +82,20 @@ public class RefreshTokenService {
     }
 
     /**
+     * Geriye dönük uyumluluk için varsayılan rememberMe = false ile oturum açar.
+     */
+    @Transactional
+    public String createRefreshToken(AppUser user) {
+        return createRefreshToken(user, false);
+    }
+
+    /**
      * rotate: Sunulan refresh token'ı doğrular, eskisini damgalar (replacedAt) ve yeni token üretir (K1).
      * <p>Eğer sunulan token daha önce rotasyona uğramışsa (replacedAt != null), bu bir hırsızlık/replay atağı
      * olarak kabul edilir ve kullanıcının tüm oturum ailesi derhal iptal edilir (K2 - Token Family Revocation).</p>
      * 
-     * <p>noRollbackFor: ResponseStatusException fırlatıldığında aile silme ve süre aşımı temizliği
-     * işlemlerinin veritabanında rollback olmadan kalıcı committed edilmesi sağlanır.</p>
+     * <p>K3 & K4 (Sabit Tavan & Devir): Yeni satır, eski satırın expiryDate ve remembered değerini
+     * aynen devralır. Böylece oturum süresi uzamaz ve ilk girişten itibaren belirlenen tavan süre korunur.</p>
      *
      * @param oldTokenStr İstemcinin sunduğu mevcut refresh token
      * @return Üretilen yeni RefreshToken nesnesi
@@ -109,12 +126,14 @@ public class RefreshTokenService {
         oldToken.setReplacedAt(Instant.now());
         refreshTokenRepository.save(oldToken);
 
-        // 5. Yeni Refresh Token Üret ve Kaydet
+        // 5. Yeni Refresh Token Üret ve Kaydet (K3 & K4: expiryDate ve remembered devredilir)
         String newToken = UUID.randomUUID().toString();
         RefreshToken newRefreshToken = new RefreshToken(
                 newToken,
                 oldToken.getUser(),
-                Instant.now().plusMillis(jwtService.getRefreshExpiration())
+                oldToken.getExpiryDate(), // K3: Süre uzatılmaz, eski satırdan devralınır
+                null,
+                oldToken.isRemembered()    // K4: Hatırlama bayrağı devralınır
         );
 
         return refreshTokenRepository.save(newRefreshToken);

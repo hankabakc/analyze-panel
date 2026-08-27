@@ -74,10 +74,11 @@ public class AuthService {
      *
      * @param phoneNumber Telefon numarası
      * @param code 6 haneli doğrulama kodu
+     * @param rememberMe Beni hatırla (30 gün) seçimi
      * @return Doğrulama ve oturum verilerini içeren harita
      */
     @Transactional
-    public Map<String, Object> verifyOtp(String phoneNumber, String code) {
+    public Map<String, Object> verifyOtp(String phoneNumber, String code, boolean rememberMe) {
         // 1. Kodu doğrula ve tüket (K3: başarılı doğrulama kodu her zaman tüketir)
         validateOtpInternal(phoneNumber, code);
 
@@ -87,13 +88,14 @@ public class AuthService {
         if (userOpt.isPresent()) {
             AppUser user = userOpt.get();
             String accessToken = jwtService.generateToken(user.getEmail());
-            String refreshToken = refreshTokenService.createRefreshToken(user);
+            String refreshToken = refreshTokenService.createRefreshToken(user, rememberMe);
             UserDto userDto = new UserDto(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), user.getStatus(), user.getStudentClass());
 
             return Map.of(
                 "registered", true,
                 "accessToken", accessToken,
                 "refreshToken", refreshToken,
+                "rememberMe", rememberMe,
                 "user", userDto
             );
         } else {
@@ -102,6 +104,14 @@ public class AuthService {
                 "registered", false
             );
         }
+    }
+
+    /**
+     * Geriye dönük uyumluluk için varsayılan rememberMe = false ile doğrulama yapar.
+     */
+    @Transactional
+    public Map<String, Object> verifyOtp(String phoneNumber, String code) {
+        return verifyOtp(phoneNumber, code, false);
     }
 
     /**

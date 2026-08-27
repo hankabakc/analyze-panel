@@ -36,8 +36,14 @@ public class JwtService {
     @Value("${application.security.jwt.expiration:900000}") // 15 Dakika (Access Token)
     private long jwtExpiration;
 
-    @Value("${application.security.jwt.refresh-token.expiration:604800000}") // 7 Gün (Refresh Token)
+    @Value("${application.security.jwt.refresh-token.expiration:604800000}") // 7 Gün (Eski fallback)
     private long refreshExpiration;
+
+    @Value("${application.security.jwt.refresh-token.remembered-expiration:2592000000}") // 30 Gün (Remember Me Refresh Token)
+    private long rememberedRefreshExpiration;
+
+    @Value("${application.security.jwt.refresh-token.short-expiration:86400000}") // 1 Gün (Kısa / Oturum Refresh Token)
+    private long shortRefreshExpiration;
 
     public long getJwtExpiration() {
         return jwtExpiration;
@@ -53,6 +59,22 @@ public class JwtService {
 
     public int getRefreshExpirationInSeconds() {
         return (int) (refreshExpiration / 1000);
+    }
+
+    public long getRememberedRefreshExpiration() {
+        return rememberedRefreshExpiration;
+    }
+
+    public int getRememberedRefreshExpirationInSeconds() {
+        return (int) (rememberedRefreshExpiration / 1000);
+    }
+
+    public long getShortRefreshExpiration() {
+        return shortRefreshExpiration;
+    }
+
+    public int getShortRefreshExpirationInSeconds() {
+        return (int) (shortRefreshExpiration / 1000);
     }
 
     /**

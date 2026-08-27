@@ -65,17 +65,21 @@ public class AuthController {
     @AuditAction("LOGIN")
     public ApiResponse<OtpVerifyResponse> verifyOtp(@Valid @RequestBody OtpVerifyRequest request,
                                                     HttpServletResponse response) {
-        Map<String, Object> authData = authService.verifyOtp(request.phoneNumber(), request.code());
+        Map<String, Object> authData = authService.verifyOtp(request.phoneNumber(), request.code(), request.isRememberMe());
         boolean registered = (Boolean) authData.get("registered");
 
         if (registered) {
             String accessToken = (String) authData.get("accessToken");
             String refreshToken = (String) authData.get("refreshToken");
+            boolean rememberMe = (Boolean) authData.getOrDefault("rememberMe", false);
             UserDto user = (UserDto) authData.get("user");
 
-            // Oturum çerezlerini ekle (access: 15 dk, refresh: 7 gün - dinamik ayar)
+            // T-007 / K2: rememberMe=true ise 30 gün kalıcı çerez, false ise -1 (oturum çerezi)
+            int refreshMaxAge = rememberMe ? jwtService.getRememberedRefreshExpirationInSeconds() : -1;
+
+            // Oturum çerezlerini ekle (access: 15 dk, refresh: rememberMe'ye göre 30 gün veya oturum çerezi)
             addCookie(response, "access_token", accessToken, jwtService.getJwtExpirationInSeconds());
-            addCookie(response, "refresh_token", refreshToken, jwtService.getRefreshExpirationInSeconds());
+            addCookie(response, "refresh_token", refreshToken, refreshMaxAge);
 
             return ApiResponse.success(new OtpVerifyResponse(true, user), "Giriş başarılı.");
         } else {
@@ -102,7 +106,7 @@ public class AuthController {
     /**
      * POST /api/v1/auth/refresh: Süresi dolan access token'ı geçerli refresh token ile yeniler.
      * T-006: Her yenilemede refresh token rotasyona uğrar ve yeni refresh token çereze yazılır.
-     * Yeniden kullanım (hırsızlık) tespitinde tüm token ailesi iptal edilerek 401 döner (K1, K2).
+     * T-007 / K3, K4, K5: expiryDate uzamaz (sabit tavan); çerez süresi kalan süre veya oturum çerezi (-1) olarak yazılır.
      */
     @PostMapping("/refresh")
     public ApiResponse<Void> refresh(HttpServletRequest request, HttpServletResponse response) {
@@ -112,15 +116,24 @@ public class AuthController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı.");
         }
 
-        // 1. Refresh Token Rotasyonu ve Yeniden Kullanım Tespiti (K1, K2)
+        // 1. Refresh Token Rotasyonu ve Yeniden Kullanım Tespiti (K1, K2, K3, K4)
         RefreshToken newRefreshToken = refreshTokenService.rotate(refreshTokenStr);
 
         // 2. Yeni Access Token üret
         String newAccessToken = jwtService.generateToken(newRefreshToken.getUser().getEmail());
 
-        // 3. Yeni Access Token ve yeni Refresh Token çerezlerini yaz (K4)
+        // 3. T-007 / K5: Çerez süresini hesapla (remembered ise kalan saniye, değilse -1 oturum çerezi)
+        int refreshMaxAge;
+        if (newRefreshToken.isRemembered()) {
+            long remainingSeconds = (newRefreshToken.getExpiryDate().toEpochMilli() - System.currentTimeMillis()) / 1000;
+            refreshMaxAge = (int) Math.max(1, remainingSeconds);
+        } else {
+            refreshMaxAge = -1; // Oturum çerezi (K5)
+        }
+
+        // 4. Yeni Access Token ve yeni Refresh Token çerezlerini yaz
         addCookie(response, "access_token", newAccessToken, jwtService.getJwtExpirationInSeconds());
-        addCookie(response, "refresh_token", newRefreshToken.getToken(), jwtService.getRefreshExpirationInSeconds());
+        addCookie(response, "refresh_token", newRefreshToken.getToken(), refreshMaxAge);
 
         return ApiResponse.success(null, "Token yenilendi.");
     }
