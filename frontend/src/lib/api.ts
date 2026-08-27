@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
-import type { ApiResponse, CreateUserPayload, OtpVerifyResponse, RegisterPayload, User } from './types';
+import type { ApiResponse, CreateUserPayload, OtpVerifyResponse, User } from './types';
 
 /**
  * api: Uygulama genelinde backend ile iletişim kurmak için kullanılan Axios instance'ı.
@@ -114,13 +114,9 @@ export const authApi = {
   requestOtp: (phoneNumber: string) => 
     api.post<ApiResponse<void>>('/auth/otp/request', { phoneNumber }),
     
-  // 2. Adım: OTP kodunu doğrular (registered: true -> user; false -> profil formu gerekir)
+  // 2. Adım: OTP kodunu doğrular (registered: true -> user; false -> kapalı sistem bildirimi)
   verifyOtp: (phoneNumber: string, code: string) => 
     api.post<ApiResponse<OtpVerifyResponse>>('/auth/otp/verify', { phoneNumber, code }),
-    
-  // 3. Adım: Yeni kullanıcı kaydı (OTP kanıtı ile)
-  register: (payload: RegisterPayload) => 
-    api.post<ApiResponse<OtpVerifyResponse>>('/auth/register', payload),
 
   // Oturumdaki kullanıcının profil bilgilerini sorgular
   me: () => 

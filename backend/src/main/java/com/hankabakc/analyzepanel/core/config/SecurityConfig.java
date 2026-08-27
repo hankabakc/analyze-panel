@@ -58,8 +58,7 @@ public class SecurityConfig {
                 .csrfTokenRequestHandler(requestHandler)
                 .ignoringRequestMatchers(
                     "/api/v1/auth/otp/request",
-                    "/api/v1/auth/otp/verify",
-                    "/api/v1/auth/register"
+                    "/api/v1/auth/otp/verify"
                 )
             )
             .headers(headers -> {

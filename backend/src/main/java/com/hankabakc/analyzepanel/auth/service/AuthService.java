@@ -1,11 +1,9 @@
 package com.hankabakc.analyzepanel.auth.service;
 
-import com.hankabakc.analyzepanel.auth.dto.RegisterRequest;
 import com.hankabakc.analyzepanel.auth.dto.UserDto;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.entity.BlacklistedToken;
 import com.hankabakc.analyzepanel.auth.entity.OtpCode;
-import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository;
 import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
@@ -15,19 +13,17 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
- * AuthService: Kimlik doğrulama, tek akışlı telefon + SMS OTP ile giriş ve kayıt
- * süreçlerini yöneten merkezi servis sınıfıdır.
+ * AuthService: Kimlik doğrulama, telefon + SMS OTP tek akışını ve oturum yönetimini sağlar.
+ * T-005 gereğince açık kayıt kaldırılmış olup tüm girişler kayıtlı kullanıcılar için OTP ile sağlanır.
  * 
- * <p>Mühendislik Kuralları Standartları:</p>
+ * <p>Güvenlik İlkeleri:</p>
  * <ul>
- *   <li>ENG-11 §1.2: Kullanıcı sayımı (User Enumeration) engellenir; kod isteme, doğrulama ve kayıt
- *       hatalarında kullanıcı varlığı ele verilmez.</li>
- *   <li>ENG-11 §1.3 & ENG-08 §4: Kaba kuvvet koruması; başarısız deneme kayıtları OtpService
- *       üzerinden bağımsız bir transaction (REQUIRES_NEW) ile işlenir ve rollback'ten etkilenmez (B-5).</li>
- *   <li>ENG-11 §2.5 & ENG-03 §3.3: Üretilen OTP kodları loglara veya hata mesajlarına sızdırılmaz.</li>
+ *   <li>1. Şifresiz Mimari: Sistemde hiçbir şifre tutulmaz ve işlenmez (T-001).</li>
+ *   <li>2. Kullanıcı Sayımı Koruması (ENG-11 §1.2): Kod isteme adımında numaranın kayıtlı olup olmadığı sızdırılmaz.</li>
+ *   <li>3. Kaba Kuvvet Koruması (ENG-11 §1.3): Kod başına 3, kullanıcı başına 5 hatalı denemede kilit.</li>
+ *   <li>4. Anti-Forensics: Çıkışta token'lar karalisteye alınır.</li>
  * </ul>
  */
 @Service
@@ -55,14 +51,13 @@ public class AuthService {
     }
 
     /**
-     * sendOtp: Telefon numarasına tek kullanımlık SMS OTP kodu gönderir.
-     * Numaranın sistemde kayıtlı olup olmadığı kontrol edilmez (Kullanıcı Sayımı Önleme - ENG-11 §1.2).
-     * DoS ve spam saldırılarına karşı 60 saniyelik cooldown uygulanır.
-     *
+     * sendOtp: Belirtilen telefon numarasına tek kullanımlık SMS doğrulama kodu üretir ve gönderir.
+     * ENG-11 §1.2: Numaranın sistemde kayıtlı olup olmamasından bağımsız olarak aynı işlem yürütülür.
+     * 
      * @param phoneNumber Doğrulama kodunun gönderileceği telefon numarası
      */
     public void sendOtp(String phoneNumber) {
-        // Son 60 saniyede gönderilmiş aktif bir kod var mı kontrol et (Cooldown)
+        // Son 60 saniye içinde gönderilmiş aktif bir kod var mı kontrolü (Hız Sınırı / Cooldown)
         otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(phoneNumber).ifPresent(lastOtp -> {
             if (lastOtp.getCreatedAt().plusSeconds(60).isAfter(LocalDateTime.now())) {
                 throw new RuntimeException("Yeni bir kod istemek için lütfen 60 saniye bekleyin.");
@@ -73,9 +68,9 @@ public class AuthService {
     }
 
     /**
-     * verifyOtp: Tek akışın 2. adımıdır. Girilen OTP kodunu doğrular.
-     * Kullanıcı kayıtlı ise giriş yapar, token'ları üretir ve kodu tüketir.
-     * Kullanıcı kayıtlı değilse kodu tüketmez ve { registered: false } döner; istemci kodu kayıt adımında kullanır.
+     * verifyOtp: Girilen 6 haneli kodu doğrular ve kodu tüketir (T-005 / K3).
+     * Numara sistemde kayıtlıysa oturum token'ları üretir (registered: true);
+     * değilse kapalı sistem gereği çerezsiz durum döner (registered: false).
      *
      * @param phoneNumber Telefon numarası
      * @param code 6 haneli doğrulama kodu
@@ -83,12 +78,13 @@ public class AuthService {
      */
     @Transactional
     public Map<String, Object> verifyOtp(String phoneNumber, String code) {
+        // 1. Kodu doğrula ve tüket (K3: başarılı doğrulama kodu her zaman tüketir)
+        validateOtpInternal(phoneNumber, code);
+
+        // 2. Kullanıcı kayıtlılık kontrolü
         Optional<AppUser> userOpt = userRepository.findByPhoneNumber(phoneNumber);
 
         if (userOpt.isPresent()) {
-            // Kayıtlı kullanıcı: Kodu doğrula ve tüket (markUsed = true)
-            validateOtpInternal(phoneNumber, code, true);
-
             AppUser user = userOpt.get();
             String accessToken = jwtService.generateToken(user.getEmail());
             String refreshToken = refreshTokenService.createRefreshToken(user);
@@ -101,61 +97,11 @@ public class AuthService {
                 "user", userDto
             );
         } else {
-            // Kayıtsız kullanıcı: Kodu doğrula fakat henüz tüketme (markUsed = false)
-            validateOtpInternal(phoneNumber, code, false);
-
+            // Kayıtsız numara: kod tüketildi, çerez yazılmaz, kapalı sistem (K2)
             return Map.of(
                 "registered", false
             );
         }
-    }
-
-    /**
-     * register: Kayıtsız kullanıcının OTP kodu ve profil bilgileriyle hesabını oluşturur.
-     * OTP kodunu yeniden doğrular ve bu aşamada tüketir (K2 - Kanıt Temelli Kayıt).
-     * 
-     * <p>B-1 Güvenlik Düzeltmesi: Kod doğrulaması ilk satırda yapılır; böylece geçersiz kodla
-     * gelen isteklerde e-posta veya telefonun kayıtlı olup olmadığı bilgisi ele verilmez (ENG-11 §1.2).</p>
-     *
-     * @param request Kayıt istek parametreleri (email, phoneNumber, fullName, code, role)
-     * @return Oluşturulan kullanıcı ve oturum token bilgileri
-     */
-    @Transactional
-    public Map<String, Object> register(RegisterRequest request) {
-        // 1. Kodu önce doğrula ve tüket (Kanıt olmadan hesap varlığı sorgulanamaz - ENG-11 §1.2 / K2)
-        validateOtpInternal(request.phoneNumber(), request.code(), true);
-
-        // 2. Kod doğrulandıktan sonra benzersizlik kontrolleri
-        if (userRepository.findByEmail(request.email()).isPresent()) {
-            throw new RuntimeException("Bu e-posta adresi zaten kullanılıyor.");
-        }
-
-        if (userRepository.findByPhoneNumber(request.phoneNumber()).isPresent()) {
-            throw new RuntimeException("Bu telefon numarası zaten sisteme kayıtlı.");
-        }
-
-        AppUser user = new AppUser(
-            UUID.randomUUID(),
-            request.email(),
-            request.phoneNumber(),
-            request.fullName(),
-            request.role(),
-            UserStatus.PENDING
-        );
-
-        // saveAndFlush: RefreshToken kaydının foreign key tutarlılığı için hemen yazılır
-        userRepository.saveAndFlush(user);
-
-        String accessToken = jwtService.generateToken(user.getEmail());
-        String refreshToken = refreshTokenService.createRefreshToken(user);
-        UserDto userDto = new UserDto(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), user.getStatus(), user.getStudentClass());
-
-        return Map.of(
-            "registered", true,
-            "accessToken", accessToken,
-            "refreshToken", refreshToken,
-            "user", userDto
-        );
     }
 
     /**
@@ -168,10 +114,9 @@ public class AuthService {
      *
      * @param phoneNumber Telefon numarası
      * @param code 6 haneli OTP kodu
-     * @param markUsed Doğrulama başarılı olduğunda kodun tüketilmiş olarak işaretlenip işaretlenmeyeceği
-     * @return Doğrulanmış OtpCode nesnesi
+     * @return Doğrulanmış ve tüketilmiş OtpCode nesnesi
      */
-    private OtpCode validateOtpInternal(String phoneNumber, String code, boolean markUsed) {
+    private OtpCode validateOtpInternal(String phoneNumber, String code) {
         Optional<AppUser> userOpt = userRepository.findByPhoneNumber(phoneNumber);
 
         // 1. Hesap Kilidi Kontrolü (ENG-11 §1.3)
@@ -209,17 +154,10 @@ public class AuthService {
         if (!otp.getCode().equals(code)) {
             // B-5: Başarısız deneme sayacı artışı bağımsız transaction (REQUIRES_NEW) ile işlenir
             otpService.recordFailedAttempt(otp.getId(), userOpt.map(AppUser::getId).orElse(null));
-
             throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
         }
 
-        // 5. Başarılı Kod Doğrulaması
-        if (markUsed) {
-            otp.setUsed(true);
-            otpCodeRepository.save(otp);
-        }
-
-        // Kayıtlı kullanıcının başarısız deneme sayaçlarını sıfırla
+        // 5. Başarılı Doğrulama: Hatalı giriş sayaçlarını sıfırla ve kodu tüket (K3)
         if (userOpt.isPresent()) {
             AppUser user = userOpt.get();
             if (user.getFailedLoginAttempts() > 0 || user.getLockTime() != null) {
@@ -228,6 +166,9 @@ public class AuthService {
                 userRepository.save(user);
             }
         }
+
+        otp.setUsed(true);
+        otpCodeRepository.save(otp);
 
         return otp;
     }

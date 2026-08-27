@@ -53,6 +53,12 @@ public class MembershipIntegrationTest {
         userRepository.findByPhoneNumber(PHONE_T2).ifPresent(userRepository::delete);
         userRepository.findByPhoneNumber(PHONE_S1).ifPresent(userRepository::delete);
         userRepository.findByPhoneNumber(PHONE_S2).ifPresent(userRepository::delete);
+
+        userRepository.findAll().stream()
+                .filter(u -> u.getEmail().startsWith("mehmet.demir") 
+                          || u.getEmail().startsWith("ayse.ozturk") 
+                          || u.getEmail().startsWith("sukru.cigdem"))
+                .forEach(userRepository::delete);
     }
 
     @Test

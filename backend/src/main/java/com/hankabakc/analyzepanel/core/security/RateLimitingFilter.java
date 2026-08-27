@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>ENG-07 §3.1: Açık kimlik doğrulama uç noktaları (/api/v1/auth/otp/**, /api/v1/auth/register)
+ *   <li>ENG-07 §3.1: Açık kimlik doğrulama uç noktaları (/api/v1/auth/otp/**)
  *       için IP başına dakikada maksimum 5 istek sınırı uygulanır.</li>
  *   <li>Diğer API uç noktaları için genel sınır dakikada 60 istektir.</li>
  *   <li>429 Too Many Requests yanıtında standart Retry-After başlığı döner.</li>
@@ -38,7 +38,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String uri = request.getRequestURI();
-        boolean isAuthEndpoint = uri.startsWith("/api/v1/auth/otp/") || uri.equals("/api/v1/auth/register");
+        boolean isAuthEndpoint = uri.startsWith("/api/v1/auth/otp/");
 
         String ip = request.getRemoteAddr();
         String identifier;

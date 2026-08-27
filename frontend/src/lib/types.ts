@@ -48,16 +48,6 @@ export interface OtpVerifyResponse {
   user?: User | null;
 }
 
-/**
- * RegisterPayload: Kayıt isteği yükü (şifresiz, OTP kod kanıtlı).
- */
-export interface RegisterPayload {
-  email: string;
-  phoneNumber: string;
-  fullName: string;
-  code: string;
-  role: 'STUDENT' | 'TEACHER';
-}
 
 /**
  * CreateUserPayload: Yöneticinin yeni kullanıcı oluşturma istek yükü (T-004).

@@ -3,7 +3,6 @@ package com.hankabakc.analyzepanel.auth.controller;
 import com.hankabakc.analyzepanel.auth.dto.OtpRequestRequest;
 import com.hankabakc.analyzepanel.auth.dto.OtpVerifyRequest;
 import com.hankabakc.analyzepanel.auth.dto.OtpVerifyResponse;
-import com.hankabakc.analyzepanel.auth.dto.RegisterRequest;
 import com.hankabakc.analyzepanel.auth.dto.UserDto;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.entity.RefreshToken;
@@ -24,8 +23,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
 
 /**
- * AuthController: Kimlik doğrulama, OTP tabanlı tek akışlı giriş/kayıt ve
+ * AuthController: Kimlik doğrulama, OTP tabanlı tek akışlı giriş ve
  * oturum yönetimi uç noktalarını sunar.
+ * T-005 gereği açık kayıt (register) uç noktası kaldırılmıştır.
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -59,7 +59,7 @@ public class AuthController {
     /**
      * POST /api/v1/auth/otp/verify: Girilen OTP kodunu doğrular.
      * Kullanıcı kayıtlı ise oturum çerezlerini yazar ve { registered: true, user } döner.
-     * Kayıtlı değilse çerez yazmaz ve { registered: false } döner.
+     * Kayıtlı değilse çerez yazmaz ve { registered: false } döner (T-005: kapalı sistem).
      */
     @PostMapping("/otp/verify")
     @AuditAction("LOGIN")
@@ -79,29 +79,9 @@ public class AuthController {
 
             return ApiResponse.success(new OtpVerifyResponse(true, user), "Giriş başarılı.");
         } else {
-            // Kayıtsız kullanıcı: çerez basılmaz
-            return ApiResponse.success(new OtpVerifyResponse(false, null), "Telefon numarası doğrulandı. Lütfen kaydınızı tamamlayın.");
+            // Kayıtsız kullanıcı: çerez basılmaz, kapalı sistem bildirimi döner
+            return ApiResponse.success(new OtpVerifyResponse(false, null), "Bu numaraya kayıtlı bir hesap bulunmuyor.");
         }
-    }
-
-    /**
-     * POST /api/v1/auth/register: Yeni kullanıcıyı OTP kanıtı ve profil bilgileriyle kaydeder.
-     */
-    @PostMapping("/register")
-    @AuditAction("REGISTER")
-    public ApiResponse<OtpVerifyResponse> register(@Valid @RequestBody RegisterRequest request,
-                                                   HttpServletResponse response) {
-        Map<String, Object> authData = authService.register(request);
-
-        String accessToken = (String) authData.get("accessToken");
-        String refreshToken = (String) authData.get("refreshToken");
-        UserDto user = (UserDto) authData.get("user");
-
-        // Kayıt sonrası otomatik oturum açılır ve çerezler yazılır
-        addCookie(response, "access_token", accessToken, 900);
-        addCookie(response, "refresh_token", refreshToken, 604800);
-
-        return ApiResponse.success(new OtpVerifyResponse(true, user), "Kayıt başarılı. Onay bekliyor.");
     }
 
     /**

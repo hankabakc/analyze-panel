@@ -1,24 +1,22 @@
 package com.hankabakc.analyzepanel.auth;
 
-import com.hankabakc.analyzepanel.auth.dto.RegisterRequest;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.entity.OtpCode;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
-import com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository;
 import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
 import com.hankabakc.analyzepanel.auth.service.AuthService;
 import com.hankabakc.analyzepanel.auth.service.JwtService;
 import com.hankabakc.analyzepanel.auth.service.OtpService;
 import com.hankabakc.analyzepanel.auth.service.RefreshTokenService;
 import com.hankabakc.analyzepanel.core.security.RateLimitingFilter;
+import com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -34,8 +32,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /**
- * AuthFlowTest: T-001, T-001B ve T-001C gereğince telefon + SMS OTP tabanlı kimlik doğrulama,
- * kaba kuvvet koruması, kullanıcı sayımı (enumeration) önleme ve hız sınırı
+ * AuthFlowTest: T-001, T-001B, T-001C ve T-005 gereğince telefon + SMS OTP tabanlı kimlik doğrulama,
+ * kaba kuvvet koruması, kullanıcı sayımı (enumeration) önleme, kod tüketimi (K3) ve hız sınırı
  * mekanizmalarını doğrulayan birim test sınıfıdır.
  *
  * <p>Mühendislik Standartları:</p>
@@ -160,8 +158,8 @@ class AuthFlowTest {
     }
 
     @Test
-    @DisplayName("OTP Doğrulama (Kayıtsız Kullanıcı): registered: false döner ve kod tüketilmez (K2)")
-    void testOtpVerify_UnregisteredUser_Success_DoesNotConsumeCode() {
+    @DisplayName("T-005: OTP Doğrulama (Kayıtsız Kullanıcı): registered: false döner ve kod veritabanında tüketilir (K3)")
+    void testOtpVerify_UnregisteredUser_Success_ConsumesCodeAndReturnsFalse() {
         OtpCode validOtp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now().plusMinutes(5));
 
         when(userRepository.findByPhoneNumber(DUMMY_PHONE)).thenReturn(Optional.empty());
@@ -174,107 +172,9 @@ class AuthFlowTest {
         assertNull(result.get("accessToken"));
         assertNull(result.get("user"));
 
-        // Kod henüz tüketilmemeli (register adımında kullanılacak)
-        assertFalse(validOtp.isUsed());
-        verify(otpCodeRepository, never()).save(validOtp);
-    }
-
-    @Test
-    @DisplayName("Kayıt Akışı: Doğru kod ile kullanıcı PENDING olarak kaydedilir ve kod tüketilir (K2)")
-    void testRegister_Success_WithOtpProof() {
-        RegisterRequest request = new RegisterRequest(
-                "yeni.ogretmen@example.com",
-                DUMMY_PHONE,
-                "Mehmet Öğretmen",
-                DUMMY_CODE,
-                UserRole.TEACHER
-        );
-
-        OtpCode validOtp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now().plusMinutes(5));
-
-        when(userRepository.findByEmail(request.email())).thenReturn(Optional.empty());
-        when(userRepository.findByPhoneNumber(request.phoneNumber())).thenReturn(Optional.empty());
-        when(otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(DUMMY_PHONE))
-                .thenReturn(Optional.of(validOtp));
-
-        Map<String, Object> result = authService.register(request);
-
-        assertTrue((Boolean) result.get("registered"));
-        assertNotNull(result.get("accessToken"));
-        assertNotNull(result.get("refreshToken"));
-
-        // Kod register işlemi ile birlikte tüketilmeli
+        // Kod doğrulanıp hemen tüketilmeli (T-005 / K3)
         assertTrue(validOtp.isUsed());
         verify(otpCodeRepository).save(validOtp);
-
-        // Kullanıcı kaydedilmiş olmalı
-        ArgumentCaptor<AppUser> userCaptor = ArgumentCaptor.forClass(AppUser.class);
-        verify(userRepository).saveAndFlush(userCaptor.capture());
-        AppUser savedUser = userCaptor.getValue();
-        assertEquals(request.email(), savedUser.getEmail());
-        assertEquals(request.phoneNumber(), savedUser.getPhoneNumber());
-        assertEquals(UserStatus.PENDING, savedUser.getStatus());
-    }
-
-    @Test
-    @DisplayName("Kayıt Akışı: Hatalı veya süresi dolmuş kod ile kayıt reddedilir, kullanıcı oluşturulmaz")
-    void testRegister_InvalidOtp_Fails() {
-        RegisterRequest request = new RegisterRequest(
-                "yeni.ogrenci@example.com",
-                DUMMY_PHONE,
-                "Can Öğrenci",
-                "999999", // Yanlış kod
-                UserRole.STUDENT
-        );
-
-        OtpCode validOtp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now().plusMinutes(5));
-
-        when(userRepository.findByEmail(request.email())).thenReturn(Optional.empty());
-        when(userRepository.findByPhoneNumber(request.phoneNumber())).thenReturn(Optional.empty());
-        when(otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(DUMMY_PHONE))
-                .thenReturn(Optional.of(validOtp));
-
-        RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.register(request));
-        assertEquals("Geçersiz veya süresi dolmuş kod.", ex.getMessage());
-
-        verify(userRepository, never()).save(any());
-        verify(userRepository, never()).saveAndFlush(any());
-        verify(otpService).recordFailedAttempt(eq(validOtp.getId()), isNull());
-    }
-
-    @Test
-    @DisplayName("B-1 Güvenlik: Kayıtlı telefon/e-posta ile yanlış kodla register çağrıldığında hesap varlığı sızdırılmaz")
-    void testRegister_ExistingEmailOrPhone_WrongOtp_DoesNotLeakUserExistence() {
-        RegisterRequest request = new RegisterRequest(
-                DUMMY_EMAIL,
-                DUMMY_PHONE,
-                "Kayıtlı Kişi",
-                "999999", // Yanlış kod
-                UserRole.TEACHER
-        );
-
-        // E-posta ve telefon veritabanında zaten kayıtlı olsun
-        AppUser existingUser = new AppUser(
-                UUID.randomUUID(),
-                DUMMY_EMAIL,
-                DUMMY_PHONE,
-                "Kayıtlı Kişi",
-                UserRole.TEACHER,
-                UserStatus.ACTIVE
-        );
-        when(userRepository.findByEmail(DUMMY_EMAIL)).thenReturn(Optional.of(existingUser));
-        when(userRepository.findByPhoneNumber(DUMMY_PHONE)).thenReturn(Optional.of(existingUser));
-
-        OtpCode validOtp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now().plusMinutes(5));
-        when(otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(DUMMY_PHONE))
-                .thenReturn(Optional.of(validOtp));
-
-        // Yanlış kod girildiği için "zaten kullanılıyor" veya "zaten kayıtlı" HATASI ALINMAMALI;
-        // doğrudan genel kod hatası dönmelidir (ENG-11 §1.2 - User Enumeration Koruması).
-        RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.register(request));
-        assertEquals("Geçersiz veya süresi dolmuş kod.", ex.getMessage());
-        assertFalse(ex.getMessage().contains("zaten"));
-        verify(otpService).recordFailedAttempt(eq(validOtp.getId()), eq(existingUser.getId()));
     }
 
     @Test

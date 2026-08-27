@@ -118,7 +118,7 @@ public class GlobalExceptionHandler {
      * gönderilmezler; aksi halde her bot taraması bir hata kaydı üretirdi.</p>
      */
     private ResponseEntity<ApiResponse<Void>> asClientError(Exception e) {
-        if (e instanceof org.springframework.web.server.ResponseStatusException rse && rse.getReason() != null && !rse.getReason().isBlank()) {
+        if (e instanceof org.springframework.web.server.ResponseStatusException rse && rse.getStatusCode().is4xxClientError() && rse.getReason() != null && !rse.getReason().isBlank()) {
             return ResponseEntity.status(rse.getStatusCode()).body(ApiResponse.error(rse.getReason()));
         }
         if (!(e instanceof org.springframework.web.ErrorResponse er) || !er.getStatusCode().is4xxClientError()) {

@@ -1,12 +1,13 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import type { ReactNode } from "react";
 import axios from "axios";
-import type { OtpVerifyResponse, RegisterPayload, User } from "./types";
+import type { OtpVerifyResponse, User } from "./types";
 import { authApi } from "./api";
 import { toast } from "sonner";
 
 /**
  * AuthContextType: Kimlik doğrulama bağlamında sunulan tüm fonksiyon ve verilerin tipi.
+ * T-005: Açık kayıt kalktığı için register metodu çıkarılmıştır.
  */
 interface AuthContextType {
   user: User | null;         // Giriş yapmış kullanıcının bilgileri
@@ -14,7 +15,6 @@ interface AuthContextType {
   isLoading: boolean;        // İlk yükleme aşamasında mı?
   requestOtp: (phone: string) => Promise<void>;
   verifyOtp: (phone: string, code: string) => Promise<OtpVerifyResponse>;
-  register: (payload: RegisterPayload) => Promise<OtpVerifyResponse>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
 }
@@ -100,30 +100,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   /**
-   * register: Yeni kullanıcı kaydını OTP kanıtı ve profil bilgileriyle tamamlar.
-   */
-  const register = async (payload: RegisterPayload): Promise<OtpVerifyResponse> => {
-    try {
-      const response = await authApi.register(payload);
-      const verifyData = response.data.data;
-
-      if (verifyData.registered && verifyData.user) {
-        setUser(verifyData.user);
-        toast.success(response.data.message || "Kayıt başarılı.");
-      }
-
-      return verifyData;
-    } catch (error: unknown) {
-      let message = "Kayıt başarısız.";
-      if (axios.isAxiosError(error)) {
-        message = error.response?.data?.message || message;
-      }
-      toast.error(message);
-      throw error;
-    }
-  };
-
-  /**
    * logout: Backend çerezlerini temizler ve yerel state'i sıfırlar.
    */
   const logout = async (): Promise<void> => {
@@ -144,7 +120,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoading, 
       requestOtp, 
       verifyOtp, 
-      register, 
       logout,
       setUser 
     }}>

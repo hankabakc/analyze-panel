@@ -5,35 +5,31 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { 
-  Smartphone, ShieldCheck, UserPlus, ArrowRight, 
-  GraduationCap, Briefcase, ArrowLeft, RotateCcw, Loader2 
+  Smartphone, ShieldCheck, ArrowRight, 
+  ArrowLeft, RotateCcw, Loader2, Building2 
 } from "lucide-react";
 
 /**
- * AuthController: T-002 ve T-003 gereğince tek akışlı (Telefon -> OTP -> Varsa Giriş / Yoksa Profil)
- * kimlik doğrulama arayüz bileşenidir.
+ * AuthController: T-002, T-003 ve T-005 gereğince tek akışlı kapalı sistem
+ * (Telefon -> OTP -> Varsa Giriş / Yoksa Kuruma Yönlendirme) kimlik doğrulama arayüz bileşenidir.
  * 
  * <p>Tasarım İlkeleri:</p>
  * <ul>
- *   <li>K1: Sekme ayrımı yoktur; adımlı tek akış ('phone' | 'code' | 'profile') çalışır.</li>
- *   <li>K2: OTP kodu 3. adım (kayıt) gönderilene kadar state'te korunur.</li>
- *   <li>K3: Arayüzde hiçbir şifre alanı yer almaz.</li>
- *   <li>K4: Numara kayıtlılık bilgisi ilk adımda tahmin edilmez/sızdırılmaz (ENG-11 §1.2).</li>
+ *   <li>T-005 / K1: Numara kayıtlılık bilgisi ilk adımda sızdırılmaz (ENG-11 §1.2).</li>
+ *   <li>T-005 / K2: Kayıtsız numara profil formu görmez; kuruma başvuru mesajı görür.</li>
+ *   <li>T-005: Açık kayıt (register) akışı ve profil tamamlama adımı tamamen kaldırılmıştır.</li>
  *   <li>T-003: Telefon numarası 10 haneye sınırlıdır, ekranda 3-3-2-2 (5XX XXX XX XX) biçiminde görünür.</li>
  * </ul>
  */
 export function AuthController() {
-  const { requestOtp, verifyOtp, register } = useAuth();
+  const { requestOtp, verifyOtp } = useAuth();
   
-  // Adım yönetimi: 'phone' (1. Adım) -> 'code' (2. Adım) -> 'profile' (3. Adım - Sadece kayıtsızlar için)
-  const [step, setStep] = useState<"phone" | "code" | "profile">("phone");
+  // Adım yönetimi: 'phone' (1. Adım) -> 'code' (2. Adım) -> 'unregistered' (Kayıtsız kapalı kapı bildirimi)
+  const [step, setStep] = useState<"phone" | "code" | "unregistered">("phone");
   
   // Form durumları (phoneNumber her zaman 10 haneli saf rakam tutar)
   const [phoneNumber, setPhoneNumber] = useState("");
   const [code, setCode] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"STUDENT" | "TEACHER">("STUDENT");
   
   // UI Durumları
   const [isLoading, setIsLoading] = useState(false);
@@ -99,37 +95,12 @@ export function AuthController() {
     try {
       const response = await verifyOtp(rawPhone, code);
       if (!response.registered) {
-        // Kayıtsız kullanıcı: Kodu saklayarak profil doldurma adımına geç
-        setStep("profile");
+        // T-005 / K2: Kayıtsız kullanıcı profil formu görmez, kuruma yönlendirme kartını görür
+        setStep("unregistered");
       }
       // registered: true ise context oturumu otomatik açar ve dashboard yüklenir
     } catch {
       // Hatalı kod durumunda ekran açık kalır, kullanıcı tekrar deneyebilir
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  /**
-   * 3. Adım: Profil Bilgileriyle Kaydı Tamamlama (Kayıtsız Kullanıcılar)
-   */
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const rawPhone = cleanPhone(phoneNumber);
-    if (!fullName.trim() || !email.trim()) return;
-
-    setIsLoading(true);
-    try {
-      await register({
-        phoneNumber: rawPhone,
-        code, // 2. adımda girilmiş olan kanıt kodu
-        fullName: fullName.trim(),
-        email: email.trim(),
-        role
-      });
-      // Başarılı kayıt sonrası context oturumu açar
-    } catch {
-      // Hata toast ile gösterilir
     } finally {
       setIsLoading(false);
     }
@@ -147,9 +118,9 @@ export function AuthController() {
             <div className="w-20 h-20 bg-slate-50 rounded-[2rem] flex items-center justify-center mb-5 border border-slate-100/50 shadow-inner">
               <Smartphone className="h-9 w-9 text-slate-800" />
             </div>
-            <h2 className="text-3xl font-black text-slate-900 tracking-tighter">Giriş Yap & Kayıt Ol</h2>
+            <h2 className="text-3xl font-black text-slate-900 tracking-tighter">Giriş Yap</h2>
             <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mt-2">
-              Devam etmek için telefon numaranızı girin
+              Kurum hesabınıza erişmek için telefon numaranızı girin
             </p>
           </div>
 
@@ -268,114 +239,33 @@ export function AuthController() {
   );
 
   /**
-   * ADIM 3: Profil Detayları Formu (Yalnızca kayıtsız numaralar için)
+   * ADIM 3: Kayıtsız Kullanıcı İçin Kapalı Kapı Bildirimi (T-005 / K2)
    */
-  const renderProfileStep = () => (
-    <div className="w-full max-w-[560px] animate-in fade-in slide-in-from-right-10 duration-700 select-none">
-      <Card className="rounded-[4rem] border-0 shadow-2xl bg-white overflow-hidden cursor-default">
-        <div className="h-2 bg-emerald-500"></div>
-        <CardContent className="p-10 sm:p-14">
-          <div className="text-center mb-8 select-none">
-            <div className="w-20 h-20 bg-emerald-50 rounded-[2rem] flex items-center justify-center mx-auto mb-5 border border-emerald-100">
-              <UserPlus className="h-9 w-9 text-emerald-600" />
-            </div>
-            <h2 className="text-3xl font-black text-slate-900 tracking-tighter">Profilinizi Tamamlayın</h2>
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mt-2">
-              İlk kez giriş yapıyorsunuz. Lütfen bilgilerinizi doldurun.
+  const renderUnregisteredStep = () => (
+    <div className="w-full max-w-[460px] animate-in fade-in slide-in-from-bottom-6 duration-500 select-none">
+      <Card className="rounded-[3rem] border-0 shadow-2xl bg-white overflow-hidden cursor-default">
+        <div className="h-2 bg-amber-500"></div>
+        <CardContent className="p-10 sm:p-12 text-center">
+          <div className="w-20 h-20 bg-amber-50 rounded-[2rem] flex items-center justify-center mx-auto mb-5 border border-amber-100">
+            <Building2 className="h-9 w-9 text-amber-600" />
+          </div>
+          <h2 className="text-2xl font-black text-slate-900 tracking-tighter">Hesap Bulunamadı</h2>
+          <div className="bg-amber-50/60 border border-amber-200/60 rounded-2xl p-4 my-6 text-left">
+            <p className="text-xs text-amber-900 leading-relaxed font-semibold">
+              <span className="font-black text-slate-800">{formatPhone(phoneNumber)}</span> numarasına kayıtlı bir hesap bulunmuyor.
+            </p>
+            <p className="text-[11px] text-amber-700/90 leading-relaxed mt-2">
+              Kullanıcı hesapları yalnızca kurum yöneticiniz tarafından oluşturulmaktadır. Lütfen hesabınızın açılması için kurumunuzla iletişime geçin.
             </p>
           </div>
 
-          <form onSubmit={handleRegister} className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">
-                  Ad Soyad
-                </label>
-                <Input 
-                  placeholder="Ad Soyad" 
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)} 
-                  disabled={isLoading}
-                  className="h-16 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-emerald-500 font-bold px-6 text-sm"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">
-                  E-Posta Adresi
-                </label>
-                <Input 
-                  type="email"
-                  placeholder="ornek@alanadi.com" 
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)} 
-                  disabled={isLoading}
-                  className="h-16 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-emerald-500 font-bold px-6 text-sm"
-                />
-              </div>
-            </div>
-
-            {/* Rol Seçimi (Öğrenci veya Eğitmen - Şifre alanı kesinlikle yok) */}
-            <div className="space-y-2 pt-2">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">
-                Hesap Türü
-              </label>
-              <div className="grid grid-cols-2 gap-4">
-                <button 
-                  type="button"
-                  onClick={() => setRole("STUDENT")}
-                  disabled={isLoading}
-                  className={`p-5 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 cursor-pointer ${
-                    role === "STUDENT" 
-                      ? "border-emerald-500 bg-emerald-50/40 shadow-lg text-emerald-900" 
-                      : "border-slate-50 bg-slate-50/50 hover:border-slate-200 text-slate-600"
-                  }`}
-                >
-                  <GraduationCap className={`h-8 w-8 ${role === "STUDENT" ? "text-emerald-600" : "text-slate-300"}`} />
-                  <span className="text-[10px] font-black uppercase tracking-widest">Öğrenci</span>
-                </button>
-
-                <button 
-                  type="button"
-                  onClick={() => setRole("TEACHER")}
-                  disabled={isLoading}
-                  className={`p-5 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 cursor-pointer ${
-                    role === "TEACHER" 
-                      ? "border-emerald-500 bg-emerald-50/40 shadow-lg text-emerald-900" 
-                      : "border-slate-50 bg-slate-50/50 hover:border-slate-200 text-slate-600"
-                  }`}
-                >
-                  <Briefcase className={`h-8 w-8 ${role === "TEACHER" ? "text-emerald-600" : "text-slate-300"}`} />
-                  <span className="text-[10px] font-black uppercase tracking-widest">Eğitmen</span>
-                </button>
-              </div>
-            </div>
-
-            <Button 
-              type="submit" 
-              disabled={isLoading || !fullName.trim() || !email.trim()}
-              className="w-full h-20 rounded-[2.5rem] font-black text-base uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white mt-4 shadow-xl shadow-slate-200 active:scale-98 transition-all"
-            >
-              {isLoading ? (
-                <Loader2 className="h-6 w-6 animate-spin" />
-              ) : (
-                <>
-                  Kaydı Tamamla <ArrowRight className="ml-2 h-5 w-5" />
-                </>
-              )}
-            </Button>
-
-            <div className="flex justify-center pt-2">
-              <button 
-                type="button" 
-                onClick={() => setStep("code")}
-                disabled={isLoading}
-                className="flex items-center text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-slate-800 transition-colors py-2"
-              >
-                <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Kod Adımına Geri Dön
-              </button>
-            </div>
-          </form>
+          <Button 
+            type="button" 
+            onClick={() => { setStep("phone"); setPhoneNumber(""); setCode(""); }}
+            className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-lg active:scale-98"
+          >
+            <ArrowLeft className="mr-2 h-5 w-5" /> Farklı Numara ile Giriş Yap
+          </Button>
         </CardContent>
       </Card>
     </div>
@@ -385,7 +275,7 @@ export function AuthController() {
     <div className="w-full flex justify-center">
       {step === "phone" && renderPhoneStep()}
       {step === "code" && renderCodeStep()}
-      {step === "profile" && renderProfileStep()}
+      {step === "unregistered" && renderUnregisteredStep()}
     </div>
   );
 }
