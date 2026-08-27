@@ -15,9 +15,12 @@ import java.util.UUID;
  * <ul>
  *   <li>ENG-13 §1 / APP-01 §2.1: Parola (password) sütunu tamamen kaldırılmıştır (V18). Kimlik doğrulama
  *       tek akışlı Telefon + SMS OTP ile yapılır.</li>
- *   <li>T-008 / K4: 15 dakikalık hesap kilidi kaldırıldığı için lockTime ve failedLoginAttempts sütunları
+ *   <li>ENG-13 §1: Kişisel veriler (PII: email, phoneNumber, fullName) veritabanında AES-256 (PiiConverter)
+ *       ile şifrelenmiş olarak saklanır (T-008B / K1). Base64 çıktısını taşımak için sütun uzunlukları 500 karakterdir.</li>
+ *   <li>T-008B / K2: Otomatik ID üretimi (@GeneratedValue) tek standart olarak benimsenmiş, elle ID alan kurucular
+ *       kaldırılarak Hibernate detached entity çakışmaları kökten engellenmiştir.</li>
+ *   <li>T-008: 15 dakikalık hesap kilidi kaldırıldığı için lockTime ve failedLoginAttempts sütunları
  *       kaldırılmıştır (V22). Kaba kuvvet koruması telefon bazlı kademeli gecikme ile yürütülür.</li>
- *   <li>ENG-13 §1: Kişisel veriler (PII - fullName) AES-256 (PiiConverter) ile veritabanında şifrelenir.</li>
  *   <li>T-004: Öğrenciler için studentClass zorunludur, öğretmenlerde null tutulur.</li>
  * </ul>
  */
@@ -29,10 +32,12 @@ public class AppUser {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false, unique = true, length = 150)
+    @Convert(converter = PiiConverter.class)
+    @Column(nullable = false, unique = true, length = 500)
     private String email;
 
-    @Column(name = "phone_number", unique = true, length = 20)
+    @Convert(converter = PiiConverter.class)
+    @Column(name = "phone_number", nullable = false, unique = true, length = 500)
     private String phoneNumber;
 
     @Convert(converter = PiiConverter.class)
@@ -60,19 +65,10 @@ public class AppUser {
     }
 
     public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status) {
-        this(null, email, phoneNumber, fullName, role, status, null);
+        this(email, phoneNumber, fullName, role, status, null);
     }
 
     public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, String studentClass) {
-        this(null, email, phoneNumber, fullName, role, status, studentClass);
-    }
-
-    public AppUser(UUID id, String email, String phoneNumber, String fullName, UserRole role, UserStatus status) {
-        this(id, email, phoneNumber, fullName, role, status, null);
-    }
-
-    public AppUser(UUID id, String email, String phoneNumber, String fullName, UserRole role, UserStatus status, String studentClass) {
-        this.id = id;
         this.email = email;
         this.phoneNumber = phoneNumber;
         this.fullName = fullName;

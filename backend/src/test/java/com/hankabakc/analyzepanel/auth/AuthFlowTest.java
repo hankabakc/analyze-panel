@@ -113,13 +113,13 @@ class AuthFlowTest {
     @DisplayName("OTP Doğrulama (Kayıtlı Kullanıcı): Giriş başarılı, kod tüketilir ve oturum token'ları döner")
     void testOtpVerify_RegisteredUser_Success() {
         AppUser registeredUser = new AppUser(
-                UUID.randomUUID(),
                 DUMMY_EMAIL,
                 DUMMY_PHONE,
                 "Fatma Öğretmen",
                 UserRole.TEACHER,
                 UserStatus.ACTIVE
         );
+        registeredUser.setId(UUID.randomUUID());
 
         OtpCode validOtp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now().plusMinutes(5));
 
@@ -163,13 +163,13 @@ class AuthFlowTest {
     @DisplayName("B-2 Güvenlik: Ortada hiç OTP kaydı yokken verifyOtp çağrıldığında hata döner ve recordFailedAttempt çağrılmaz")
     void testOtp_NoOtpRequested_ThrowsInvalidCodeAndDoesNotRecordAttempt() {
         AppUser registeredUser = new AppUser(
-                UUID.randomUUID(),
                 DUMMY_EMAIL,
                 DUMMY_PHONE,
                 "Ayşe Öğretmen",
                 UserRole.TEACHER,
                 UserStatus.ACTIVE
         );
+        registeredUser.setId(UUID.randomUUID());
         when(userRepository.findByPhoneNumber(DUMMY_PHONE)).thenReturn(Optional.of(registeredUser));
         when(otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(DUMMY_PHONE))
                 .thenReturn(Optional.empty()); // Hiç OTP istenmemiş
