@@ -13,6 +13,8 @@ interface AuthContextType {
   user: User | null;         // Giriş yapmış kullanıcının bilgileri
   isAuthenticated: boolean;  // Oturumun açık olup olmadığı
   isLoading: boolean;        // İlk yükleme aşamasında mı?
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<User>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<User>;
   requestOtp: (phone: string) => Promise<void>;
   verifyOtp: (phone: string, code: string, rememberMe?: boolean) => Promise<OtpVerifyResponse>;
   logout: () => Promise<void>;
@@ -56,6 +58,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isMounted = false;
     };
   }, []);
+
+  /**
+   * login: E-posta ve şifre ile sisteme giriş yapar (T-009 / T-011).
+   */
+  const login = async (email: string, password: string, rememberMe?: boolean): Promise<User> => {
+    try {
+      const response = await authApi.login({ email, password, rememberMe });
+      const loggedInUser = response.data.data;
+      setUser(loggedInUser);
+      toast.success(response.data.message || "Giriş başarılı.");
+      return loggedInUser;
+    } catch (error: unknown) {
+      let message = "Giriş yapılamadı.";
+      if (axios.isAxiosError(error)) {
+        message = error.response?.data?.message || message;
+      }
+      toast.error(message);
+      throw error;
+    }
+  };
+
+  /**
+   * changePassword: Zorunlu ilk şifre veya şifre güncelleme işlemini gerçekleştirir (T-009 / T-011).
+   */
+  const changePassword = async (currentPassword: string, newPassword: string): Promise<User> => {
+    try {
+      const response = await authApi.changePassword({ currentPassword, newPassword });
+      const updatedUser = response.data.data;
+      setUser(updatedUser);
+      toast.success(response.data.message || "Şifreniz başarıyla değiştirildi.");
+      return updatedUser;
+    } catch (error: unknown) {
+      let message = "Şifre değiştirilemedi.";
+      if (axios.isAxiosError(error)) {
+        message = error.response?.data?.message || message;
+      }
+      toast.error(message);
+      throw error;
+    }
+  };
 
   /**
    * requestOtp: Telefon numarasına tek kullanımlık SMS OTP kodu gönderir.
@@ -118,6 +160,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user, 
       isAuthenticated: !!user, 
       isLoading, 
+      login,
+      changePassword,
       requestOtp, 
       verifyOtp, 
       logout,

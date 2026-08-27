@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+﻿import { useState, useEffect } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { cleanPhone, formatPhone } from "@/lib/phone";
 import { Button } from "@/components/ui/button";
@@ -6,31 +6,40 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { 
   Smartphone, ShieldCheck, ArrowRight, 
-  ArrowLeft, RotateCcw, Loader2, Building2 
+  ArrowLeft, RotateCcw, Loader2, Building2, 
+  Mail, KeyRound, Eye, EyeOff 
 } from "lucide-react";
 
 /**
- * AuthController: T-002, T-003 ve T-005 gereğince tek akışlı kapalı sistem
- * (Telefon -> OTP -> Varsa Giriş / Yoksa Kuruma Yönlendirme) kimlik doğrulama arayüz bileşenidir.
+ * AuthController: T-011 gereğince iki kanallı ("E-posta ile Giriş" ve "Telefon ile Giriş")
+ * kimlik doğrulama arayüz bileşenidir.
  * 
- * <p>Tasarım İlkeleri:</p>
+ * <p>Mühendislik Standartları ve Kararlar:</p>
  * <ul>
- *   <li>T-005 / K1: Numara kayıtlılık bilgisi ilk adımda sızdırılmaz (ENG-11 §1.2).</li>
- *   <li>T-005 / K2: Kayıtsız numara profil formu görmez; kuruma başvuru mesajı görür.</li>
- *   <li>T-005: Açık kayıt (register) akışı ve profil tamamlama adımı tamamen kaldırılmıştır.</li>
+ *   <li>T-011 / K1: E-posta+şifre ve telefon+SMS OTP olmak üzere iki sekme sunulur.</li>
+ *   <li>T-007 / K6: Her iki kanalda da "Beni Hatırla (30 gün)" seçeneği desteklenir.</li>
+ *   <li>T-005 / K1: Kayıtlılık bilgisi sızdırılmaz (ENG-11 §1.2).</li>
+ *   <li>T-005 / K2: Kayıtsız numara kapalı kapı kuruma yönlendirme kartını görür.</li>
  *   <li>T-003: Telefon numarası 10 haneye sınırlıdır, ekranda 3-3-2-2 (5XX XXX XX XX) biçiminde görünür.</li>
  * </ul>
  */
 export function AuthController() {
-  const { requestOtp, verifyOtp } = useAuth();
+  const { login, requestOtp, verifyOtp } = useAuth();
   
-  // Adım yönetimi: 'phone' (1. Adım) -> 'code' (2. Adım) -> 'unregistered' (Kayıtsız kapalı kapı bildirimi)
+  // Giriş Kanalı: 'EMAIL' (E-posta + Şifre) | 'PHONE' (Telefon + SMS OTP)
+  const [authChannel, setAuthChannel] = useState<"EMAIL" | "PHONE">("EMAIL");
+
+  // E-Posta ile Giriş Form State'leri (T-011 / K1)
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [emailRememberMe, setEmailRememberMe] = useState(false);
+
+  // Telefon ile Giriş Adım Yönetimi: 'phone' -> 'code' -> 'unregistered'
   const [step, setStep] = useState<"phone" | "code" | "unregistered">("phone");
-  
-  // Form durumları (phoneNumber her zaman 10 haneli saf rakam tutar)
   const [phoneNumber, setPhoneNumber] = useState("");
   const [code, setCode] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
+  const [phoneRememberMe, setPhoneRememberMe] = useState(false);
   
   // UI Durumları
   const [isLoading, setIsLoading] = useState(false);
@@ -44,6 +53,24 @@ export function AuthController() {
     }, 1000);
     return () => clearInterval(timer);
   }, [cooldown]);
+
+  /**
+   * E-posta + Şifre ile Oturum Açma (T-009 / T-011)
+   */
+  const handleEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !password) return;
+
+    setIsLoading(true);
+    try {
+      await login(email.trim(), password, emailRememberMe);
+      // Başarılı girişte auth-context state'i günceller ve App.tsx yönlendirir
+    } catch {
+      // Hata mesajı auth-context tarafından toast ile gösterilir
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   /**
    * 1. Adım: Telefon numarasına OTP kodu talep etme
@@ -94,12 +121,11 @@ export function AuthController() {
 
     setIsLoading(true);
     try {
-      const response = await verifyOtp(rawPhone, code, rememberMe);
+      const response = await verifyOtp(rawPhone, code, phoneRememberMe);
       if (!response.registered) {
         // T-005 / K2: Kayıtsız kullanıcı profil formu görmez, kuruma yönlendirme kartını görür
         setStep("unregistered");
       }
-      // registered: true ise context oturumu otomatik açar ve dashboard yüklenir
     } catch {
       // Hatalı kod durumunda ekran açık kalır, kullanıcı tekrar deneyebilir
     } finally {
@@ -108,65 +134,133 @@ export function AuthController() {
   };
 
   /**
-   * ADIM 1: Telefon Numarası Giriş Kartı
+   * KANAL 1: E-posta ve Şifre ile Giriş Kartı (T-011)
    */
-  const renderPhoneStep = () => (
-    <div className="w-full max-w-[440px] animate-in fade-in slide-in-from-bottom-6 duration-500 select-none">
-      <Card className="rounded-[3rem] border-0 shadow-[0_40px_80px_-15px_rgba(0,0,0,0.12)] overflow-hidden bg-white cursor-default">
-        <div className="h-2 bg-slate-900"></div>
-        <CardContent className="p-10 sm:p-12">
-          <div className="flex flex-col items-center text-center mb-8 select-none">
-            <div className="w-20 h-20 bg-slate-50 rounded-[2rem] flex items-center justify-center mb-5 border border-slate-100/50 shadow-inner">
-              <Smartphone className="h-9 w-9 text-slate-800" />
-            </div>
-            <h2 className="text-3xl font-black text-slate-900 tracking-tighter">Giriş Yap</h2>
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mt-2">
-              Kurum hesabınıza erişmek için telefon numaranızı girin
-            </p>
-          </div>
+  const renderEmailLoginTab = () => (
+    <form onSubmit={handleEmailLogin} className="space-y-5">
+      {/* E-posta Adresi */}
+      <div className="space-y-1.5 text-left">
+        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">
+          E-Posta Adresi
+        </label>
+        <div className="relative">
+          <Mail className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
+          <Input 
+            type="email"
+            autoComplete="username"
+            placeholder="ad.soyad@analyzepanel.local" 
+            value={email} 
+            onChange={(e) => setEmail(e.target.value)} 
+            disabled={isLoading}
+            className="h-16 pl-14 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-slate-900 font-bold transition-all text-sm"
+          />
+        </div>
+      </div>
 
-          <form onSubmit={handleRequestOtp} className="space-y-6">
-            <div className="space-y-2">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4 select-none">
-                Telefon Numarası
-              </label>
-              <div className="relative">
-                <Smartphone className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
-                <Input 
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  maxLength={13}
-                  placeholder="5xx xxx xx xx" 
-                  value={formatPhone(phoneNumber)} 
-                  onChange={(e) => setPhoneNumber(cleanPhone(e.target.value))} 
-                  disabled={isLoading}
-                  className="h-16 pl-14 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-slate-900 font-bold transition-all text-base tracking-wider"
-                />
-              </div>
-            </div>
+      {/* Şifre */}
+      <div className="space-y-1.5 text-left">
+        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">
+          Şifre
+        </label>
+        <div className="relative">
+          <KeyRound className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
+          <Input 
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            placeholder="••••••••••••" 
+            value={password} 
+            onChange={(e) => setPassword(e.target.value)} 
+            disabled={isLoading}
+            className="h-16 pl-14 pr-12 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-slate-900 font-bold transition-all text-base"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword(!showPassword)}
+            className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition-colors p-1"
+            tabIndex={-1}
+          >
+            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
 
-            <Button 
-              type="submit" 
-              disabled={isLoading || cleanPhone(phoneNumber).length !== 10}
-              className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-lg active:scale-98"
-            >
-              {isLoading ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : (
-                <>
-                  Doğrulama Kodu Gönder <ArrowRight className="ml-2 h-5 w-5" />
-                </>
-              )}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+      {/* Beni Hatırla (30 gün) */}
+      <div className="flex items-start space-x-3 text-left p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80">
+        <input
+          id="emailRememberMe"
+          type="checkbox"
+          checked={emailRememberMe}
+          onChange={(e) => setEmailRememberMe(e.target.checked)}
+          disabled={isLoading}
+          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900 cursor-pointer"
+        />
+        <label htmlFor="emailRememberMe" className="text-xs text-slate-600 cursor-pointer select-none">
+          <span className="font-bold text-slate-800">Beni hatırla (30 gün)</span>
+          <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">
+            Ortak kullanılan veya halka açık cihazlarda işaretlemeyiniz.
+          </p>
+        </label>
+      </div>
+
+      <Button 
+        type="submit" 
+        disabled={isLoading || !email.trim() || !password}
+        className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-lg active:scale-98"
+      >
+        {isLoading ? (
+          <Loader2 className="h-5 w-5 animate-spin" />
+        ) : (
+          <>
+            Giriş Yap <ArrowRight className="ml-2 h-5 w-5" />
+          </>
+        )}
+      </Button>
+    </form>
   );
 
   /**
-   * ADIM 2: 6 Haneli OTP Kod Doğrulama Kartı
+   * KANAL 2 - ADIM 1: Telefon Numarası Giriş Kartı
+   */
+  const renderPhoneStep = () => (
+    <form onSubmit={handleRequestOtp} className="space-y-6">
+      <div className="space-y-2 text-left">
+        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4 select-none">
+          Telefon Numarası
+        </label>
+        <div className="relative">
+          <Smartphone className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
+          <Input 
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            maxLength={13}
+            placeholder="5xx xxx xx xx" 
+            value={formatPhone(phoneNumber)} 
+            onChange={(e) => setPhoneNumber(cleanPhone(e.target.value))} 
+            disabled={isLoading}
+            className="h-16 pl-14 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-slate-900 font-bold transition-all text-base tracking-wider"
+          />
+        </div>
+      </div>
+
+      <Button 
+        type="submit" 
+        disabled={isLoading || cleanPhone(phoneNumber).length !== 10}
+        className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-lg active:scale-98"
+      >
+        {isLoading ? (
+          <Loader2 className="h-5 w-5 animate-spin" />
+        ) : (
+          <>
+            Doğrulama Kodu Gönder <ArrowRight className="ml-2 h-5 w-5" />
+          </>
+        )}
+      </Button>
+    </form>
+  );
+
+  /**
+   * KANAL 2 - ADIM 2: 6 Haneli OTP Kod Doğrulama Kartı
    */
   const renderCodeStep = () => (
     <div className="w-full max-w-[440px] animate-in zoom-in-95 duration-500 select-none">
@@ -197,17 +291,17 @@ export function AuthController() {
               />
             </div>
 
-            {/* T-007 / K6: Beni Hatırla (30 gün) Onay Kutusu (Varsayılan işaretsiz) */}
+            {/* T-007 / K6: Beni Hatırla (30 gün) Onay Kutusu */}
             <div className="flex items-start space-x-3 text-left p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80">
               <input
-                id="rememberMe"
+                id="phoneRememberMe"
                 type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
+                checked={phoneRememberMe}
+                onChange={(e) => setPhoneRememberMe(e.target.checked)}
                 disabled={isLoading}
                 className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
               />
-              <label htmlFor="rememberMe" className="text-xs text-slate-600 cursor-pointer select-none">
+              <label htmlFor="phoneRememberMe" className="text-xs text-slate-600 cursor-pointer select-none">
                 <span className="font-bold text-slate-800">Beni hatırla (30 gün)</span>
                 <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">
                   Ortak kullanılan veya halka açık cihazlarda işaretlemeyiniz.
@@ -232,7 +326,7 @@ export function AuthController() {
             <div className="flex items-center justify-between pt-2">
               <button 
                 type="button" 
-                onClick={() => { setStep("phone"); setCode(""); setRememberMe(false); }}
+                onClick={() => { setStep("phone"); setCode(""); setPhoneRememberMe(false); }}
                 disabled={isLoading}
                 className="flex items-center text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-slate-800 transition-colors py-2"
               >
@@ -258,7 +352,7 @@ export function AuthController() {
   );
 
   /**
-   * ADIM 3: Kayıtsız Kullanıcı İçin Kapalı Kapı Bildirimi (T-005 / K2)
+   * KANAL 2 - ADIM 3: Kayıtsız Kullanıcı İçin Kapalı Kapı Bildirimi (T-005 / K2)
    */
   const renderUnregisteredStep = () => (
     <div className="w-full max-w-[460px] animate-in fade-in slide-in-from-bottom-6 duration-500 select-none">
@@ -290,11 +384,69 @@ export function AuthController() {
     </div>
   );
 
+  // Telefon akışında kod veya kayıt dışı adımındaysak doğrudan o kartı göster
+  if (authChannel === "PHONE" && step === "code") {
+    return <div className="w-full flex justify-center">{renderCodeStep()}</div>;
+  }
+
+  if (authChannel === "PHONE" && step === "unregistered") {
+    return <div className="w-full flex justify-center">{renderUnregisteredStep()}</div>;
+  }
+
+  // Ana Giriş Kartı (E-posta veya Telefon sekmeli)
   return (
     <div className="w-full flex justify-center">
-      {step === "phone" && renderPhoneStep()}
-      {step === "code" && renderCodeStep()}
-      {step === "unregistered" && renderUnregisteredStep()}
+      <div className="w-full max-w-[440px] animate-in fade-in slide-in-from-bottom-6 duration-500 select-none">
+        <Card className="rounded-[3rem] border-0 shadow-[0_40px_80px_-15px_rgba(0,0,0,0.12)] overflow-hidden bg-white cursor-default">
+          <div className="h-2 bg-slate-900"></div>
+          <CardContent className="p-8 sm:p-12 text-center">
+            {/* Logo / İkon */}
+            <div className="w-20 h-20 bg-slate-50 rounded-[2rem] flex items-center justify-center mx-auto mb-5 border border-slate-100/50 shadow-inner">
+              {authChannel === "EMAIL" ? (
+                <KeyRound className="h-9 w-9 text-slate-800" />
+              ) : (
+                <Smartphone className="h-9 w-9 text-slate-800" />
+              )}
+            </div>
+
+            <h2 className="text-3xl font-black text-slate-900 tracking-tighter">Giriş Yap</h2>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mt-2 mb-6">
+              Kurum hesabınıza erişim yönteminizi seçin
+            </p>
+
+            {/* İki Kanallı Sekme Seçici (T-011 / K1) */}
+            <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100/80 mb-6">
+              <button
+                type="button"
+                onClick={() => setAuthChannel("EMAIL")}
+                disabled={isLoading}
+                className={`py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 ${
+                  authChannel === "EMAIL"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                <Mail className="h-3.5 w-3.5" /> E-Posta
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthChannel("PHONE")}
+                disabled={isLoading}
+                className={`py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 ${
+                  authChannel === "PHONE"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" /> SMS OTP
+              </button>
+            </div>
+
+            {/* Seçili Sekme Formu */}
+            {authChannel === "EMAIL" ? renderEmailLoginTab() : renderPhoneStep()}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

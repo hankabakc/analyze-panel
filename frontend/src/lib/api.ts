@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
-import type { ApiResponse, CreateUserPayload, CreatedUserResponse, OtpVerifyResponse, User } from './types';
+import type { ApiResponse, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, OtpVerifyResponse, User } from './types';
 
 /**
  * api: Uygulama genelinde backend ile iletişim kurmak için kullanılan Axios instance'ı.
@@ -110,6 +110,14 @@ api.interceptors.response.use(
  * T-001 ve T-002 tek akışlı telefon + SMS OTP mimarisiyle %100 uyumludur.
  */
 export const authApi = {
+  // E-posta ve şifre ile oturum açar (T-009 / T-011)
+  login: (payload: LoginPayload) =>
+    api.post<ApiResponse<User>>('/auth/login', payload),
+
+  // Zorunlu ilk şifre veya şifre güncelleme (T-009 / T-011)
+  changePassword: (payload: ChangePasswordPayload) =>
+    api.post<ApiResponse<User>>('/auth/password/change', payload),
+
   // 1. Adım: Telefon numarasına tek kullanımlık SMS OTP kodu gönderir
   requestOtp: (phoneNumber: string) => 
     api.post<ApiResponse<void>>('/auth/otp/request', { phoneNumber }),

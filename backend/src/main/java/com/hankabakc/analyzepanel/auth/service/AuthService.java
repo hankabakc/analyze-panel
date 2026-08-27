@@ -135,6 +135,11 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mevcut şifre hatalı.");
         }
 
+        // Yeni şifre eski şifre ile aynı olamaz
+        if (request.currentPassword() != null && request.currentPassword().equals(request.newPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Yeni şifreniz mevcut şifrenizle aynı olamaz.");
+        }
+
         // K3: Sızıntı kontrolü
         if (passwordBreachChecker.isBreached(request.newPassword())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu şifre daha önce sızdırılmış veri tabanlarında bulundu. Lütfen farklı ve güvenli bir şifre seçin.");

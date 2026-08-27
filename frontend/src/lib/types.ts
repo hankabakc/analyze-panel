@@ -38,6 +38,7 @@ export interface User {
   role: UserRole;
   status: UserStatus;
   studentClass?: string | null;
+  mustChangePassword?: boolean;
 }
 
 /**
@@ -48,6 +49,22 @@ export interface OtpVerifyResponse {
   user?: User | null;
 }
 
+/**
+ * LoginPayload: E-posta ve şifre ile oturum açma istek yükü (T-009 / T-011).
+ */
+export interface LoginPayload {
+  email: string;
+  password: string;
+  rememberMe?: boolean;
+}
+
+/**
+ * ChangePasswordPayload: Zorunlu ilk şifre veya şifre güncelleme istek yükü (T-009 / T-011).
+ */
+export interface ChangePasswordPayload {
+  currentPassword: string;
+  newPassword: string;
+}
 
 /**
  * CreateUserPayload: Yöneticinin yeni kullanıcı oluşturma istek yükü (T-004 / T-010).

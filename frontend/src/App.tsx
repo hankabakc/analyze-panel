@@ -1,5 +1,6 @@
 import { AuthProvider, useAuth } from './lib/auth-context';
 import { AuthController } from './features/auth/components/AuthForms';
+import { MustChangePasswordScreen } from './features/auth/components/MustChangePasswordScreen';
 import ManagerDashboard from './pages/ManagerDashboard';
 import TeacherDashboard from './pages/TeacherDashboard';
 import StudentDashboard from './pages/StudentDashboard';
@@ -53,6 +54,11 @@ function AppContent() {
         </div>
       </div>
     );
+  }
+
+  // T-009 / T-011: Kullanıcının ilk girişinde şifre değiştirmesi zorunludur (IST-01 §3.2)
+  if (user?.mustChangePassword) {
+    return <MustChangePasswordScreen />;
   }
 
   return (
