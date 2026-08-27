@@ -39,11 +39,10 @@ public class AuditAspect {
         
         // İşlem detaylarını argümanlardan alalım.
         //
-        // GÜVENLİK: Argümanlar olduğu gibi yazılamaz. AuthRequest/RegisterRequest birer
-        // record olduğu için toString() çıktıları kullanıcının şifresini de içeriyordu;
-        // bu da giriş şifrelerinin veritabanına düz metin düşmesi demekti. Bu yüzden
-        // yalnızca basit değerler (id, sayı, bayrak) kaydedilir; DTO'lar, servlet
-        // nesneleri ve dosyalar atlanır. Zaten anlamlı olan kısım da bunlar.
+        // GÜVENLİK: Argümanlar olduğu gibi yazılamaz. İstek DTO'ları hassas veri (telefon,
+        // OTP kodu vb.) taşıyabileceğinden toString() çıktıları veritabanına loglanamaz.
+        // Bu yüzden yalnızca basit güvenli değerler (id, sayı, bayrak) kaydedilir; DTO'lar,
+        // servlet nesneleri ve dosyalar atlanır. Zaten anlamlı olan kısım da bunlar.
         StringBuilder details = new StringBuilder();
         Object[] args = joinPoint.getArgs();
         if (args != null) {
