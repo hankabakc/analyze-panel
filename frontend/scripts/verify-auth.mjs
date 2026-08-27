@@ -1,29 +1,34 @@
 /**
  * ==============================================================================
- * 🧪 ANALYZEPANEL - E2E KİMLİK DOĞRULAMA VE TARAYICI DOĞRULAMA BETİĞİ
+ * ⚠️ ANALYZEPANEL - E2E KİMLİK DOĞRULAMA VE VERİTABANI SIFIRLAMA TESTİ
  * ==============================================================================
  * 
- * Bu betik, Puppeteer Core ve yerel Google Chrome tarayıcısı kullanarak
- * AnalyzePanel kimlik doğrulama (Authentication) ve yetki kapısı (Route Guard)
- * akışlarını gerçek DOM ve kullanıcı etkileşimleri düzeyinde test eder.
+ * ⚠️ DİKKAT (YIKICI İŞLEM / DESTRUCTIVE ACTION):
+ * Bu betik test ortamını izole ve tekrarlanabilir kılmak amacıyla aşağıdaki
+ * tabloları ve verileri SİLER / SIFIRLAR:
+ *   - `otp_codes` tablosundaki tüm kayıtlar SİLİNİR.
+ *   - `refresh_tokens` tablosundaki tüm kayıtlar SİLİNİR.
+ *   - `app_users` tablosundaki MANAGER harici tüm kullanıcılar SİLİNİR.
+ *   - MANAGER kullanıcısının şifresi `ADMIN_PASSWORD` ile verilen değere güncellenir.
  * 
  * 📋 ÖN KOŞULLAR:
  * 1. PostgreSQL veritabanı çalışıyor olmalıdır (Docker: `analyzepanel-db`).
  * 2. Backend servisi ayakta olmalıdır (Varsayılan: `http://localhost:8081`).
  * 3. Frontend Vite dev sunucusu ayakta olmalıdır (Varsayılan: `http://localhost:5174`).
  * 4. Sistemde Google Chrome tarayıcısı kurulu olmalıdır.
+ * 5. `ADMIN_PASSWORD` ortam değişkeni ZORUNLUDUR (ENG-10 §1).
  * 
  * 🚀 ÇALIŞTIRMA:
- *   npm run verify:auth
+ *   ADMIN_PASSWORD="<yonetici_sifresi>" npm run verify:auth:reset-db
  *   veya:
- *   node scripts/verify-auth.mjs [BACKEND_LOG_PATH]
+ *   ADMIN_PASSWORD="<yonetici_sifresi>" node scripts/verify-auth.mjs [BACKEND_LOG_PATH]
  * 
- * ⚙️ ORTAM DEĞİŞKENLERİ (İsteğe Bağlı):
- *   FRONTEND_URL    - Frontend adresi (Varsayılan: http://localhost:5174)
- *   BACKEND_URL     - Backend adresi  (Varsayılan: http://localhost:8081)
- *   ADMIN_EMAIL     - Yönetici e-postası (Varsayılan: admin@admin.com)
- *   ADMIN_PASSWORD  - Yönetici test şifresi (Varsayılan: BrandNewAdminPassword2026)
- *   CHROME_PATH     - Özel Chrome binary yolu
+ * ⚙️ ORTAM DEĞİŞKENLERİ:
+ *   ADMIN_PASSWORD  - [ZORUNLU] Yönetici test şifresi (Sabit değer yasaktır)
+ *   ADMIN_EMAIL     - [İsteğe Bağlı] Yönetici e-postası (Varsayılan: admin@admin.com)
+ *   FRONTEND_URL    - [İsteğe Bağlı] Frontend adresi (Varsayılan: http://localhost:5174)
+ *   BACKEND_URL     - [İsteğe Bağlı] Backend adresi  (Varsayılan: http://localhost:8081)
+ *   CHROME_PATH     - [İsteğe Bağlı] Özel Chrome binary yolu
  * ==============================================================================
  */
 
@@ -32,13 +37,22 @@ import { execSync } from 'child_process';
 import fs from 'fs';
 
 // -------------------------------------------------------------
-// KONFİGÜRASYON VE ORTAM DEĞİŞKENLERİ (APP-03 §4)
+// KONFİGÜRASYON VE ORTAM DEĞİŞKENLERİ (ENG-10 §1, APP-03 §4)
 // -------------------------------------------------------------
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5174';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8081';
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@admin.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'BrandNewAdminPassword2026';
-const PASSWORD_HASH = '$2a$12$QU/7EXqH39XSyOlp28aK8.JVI3ppSn6F/vmdu1pX0gTBfF9EmMDi.'; // ADMIN_PASSWORD hash'i
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+
+// K1: ADMIN_PASSWORD ortam değişkeni zorunludur, sabit varsayılan değer yasaktır
+if (!ADMIN_PASSWORD) {
+  console.error("\n==================================================================");
+  console.error("❌ HATA: ADMIN_PASSWORD ortam değişkeni tanımlı değil!");
+  console.error("Güvenlik protokolü (ENG-10 §1) gereği bu betik içinde sabit şifre barındırılamaz.");
+  console.error("Kullanım: ADMIN_PASSWORD='<sifre>' npm run verify:auth:reset-db");
+  console.error("==================================================================\n");
+  process.exit(1);
+}
 
 // Chrome çalıştırılabilir dosya yolu tespit mekanizması
 const CHROME_PATH = process.env.CHROME_PATH || [
@@ -253,11 +267,32 @@ async function run() {
   console.log(`-> Backend URL : ${BACKEND_URL}`);
   console.log(`-> Chrome Path : ${CHROME_PATH}`);
 
-  // 0. Temizlik ve Yönetici Şifre Ayarı
+  // K3: Hedef veritabanı denetimi
   try {
-    execSync(`docker exec analyzepanel-db psql -U postgres -d analyzepanel_db -c "DELETE FROM otp_codes; DELETE FROM refresh_tokens; DELETE FROM app_users WHERE role != 'MANAGER'; UPDATE app_users SET must_change_password = false, password = '${PASSWORD_HASH}' WHERE role = 'MANAGER';"`);
+    const currentDb = execSync('docker exec analyzepanel-db psql -U postgres -d analyzepanel_db -t -A -c "SELECT current_database();"').toString().trim();
+    if (currentDb !== 'analyzepanel_db') {
+      console.error(`❌ GÜVENLİK HATASI: Hedef veritabanı '${currentDb}' beklenen 'analyzepanel_db' değil!`);
+      process.exit(1);
+    }
   } catch (err) {
-    console.warn("⚠️ Veritabanı temizleme uyarısı (Docker çalışmıyor olabilir):", err.message);
+    console.error("❌ Veritabanı bağlantı hatası:", err.message);
+    process.exit(1);
+  }
+
+  console.log("\n⚠️ ==================================================================");
+  console.log("⚠️ DİKKAT: BU BETİK YIKICI (DESTRUCTIVE) BİR TEST BETİĞİDİR!");
+  console.log("⚠️ Sıfırlanan Tablolar: 'otp_codes', 'refresh_tokens', 'app_users' (role != 'MANAGER')");
+  console.log("⚠️ Hedef Veritabanı   : analyzepanel_db");
+  console.log("⚠️ ==================================================================\n");
+
+  // 0. Temizlik ve Yönetici Şifresini Dinamik Olarak Güncelleme (K2)
+  try {
+    const escapedPass = ADMIN_PASSWORD.replace(/'/g, "''");
+    execSync(`docker exec analyzepanel-db psql -U postgres -d analyzepanel_db -c "CREATE EXTENSION IF NOT EXISTS pgcrypto; DELETE FROM otp_codes; DELETE FROM refresh_tokens; DELETE FROM app_users WHERE role != 'MANAGER'; UPDATE app_users SET must_change_password = false, password = crypt('${escapedPass}', gen_salt('bf', 12)) WHERE role = 'MANAGER';"`);
+    console.log("-> Veritabanı başarıyla sıfırlandı ve yönetici şifresi güncellendi.");
+  } catch (err) {
+    console.error("❌ Veritabanı sıfırlama hatası:", err.message);
+    process.exit(1);
   }
 
   console.log("-> IP hız sınırı penceresi için 20 sn bekleniyor...");
@@ -505,7 +540,7 @@ async function run() {
     console.log("✅ Adım 8 Başarılı: Telefon + SMS OTP kanalı eksiksiz ve bağımsız olarak çalışıyor.");
 
     console.log("\n==================================================================");
-    console.log("🎉 T-011B/T-011C TÜM GERÇEK TARAYICI DOĞRULAMALARI %100 BAŞARILI!");
+    console.log("🎉 T-011B/T-011C/T-011D TÜM GERÇEK TARAYICI DOĞRULAMALARI %100 BAŞARILI!");
     console.log("==================================================================\n");
 
   } catch (err) {

@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "verify:auth": "node scripts/verify-auth.mjs"
+    "verify:auth:reset-db": "node scripts/verify-auth.mjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.11",
