@@ -9,19 +9,18 @@ import jakarta.validation.constraints.Size;
 /**
  * CreateUserRequest: Yöneticinin yeni öğretmen veya öğrenci hesabı açması için veri transfer nesnesi (DTO).
  * 
- * <p>Tasarım İlkeleri (T-004):</p>
+ * <p>Tasarım İlkeleri:</p>
  * <ul>
- *   <li>K1: Yönetici ad soyad, telefon, rol ve öğrenciler için sınıf/şube girer. Şifre alanı yoktur.</li>
- *   <li>K2 / ENG-12 §2.3: E-posta alanı DTO'da yer almaz; sunucu tarafından üretilir.</li>
- *   <li>K3: studentClass yalnızca role = STUDENT durumunda zorunludur (servis katmanında denetlenir).</li>
+ *   <li>T-010 / K1: Telefon numarası isteğe bağlıdır (boş veya 10 haneli olabilir).</li>
+ *   <li>T-004 / K2 / ENG-12 §2.3: E-posta alanı DTO'da yer almaz; sunucu tarafından ad-soyad ile üretilir.</li>
+ *   <li>T-004 / K3: studentClass yalnızca role = STUDENT durumunda zorunludur (servis katmanında denetlenir).</li>
  * </ul>
  */
 public record CreateUserRequest(
     @NotBlank(message = "Ad soyad boş bırakılamaz")
     String fullName,
 
-    @NotBlank(message = "Telefon numarası boş bırakılamaz")
-    @Pattern(regexp = "^[0-9]{10}$", message = "Telefon numarası 10 haneli olmalıdır")
+    @Pattern(regexp = "^\\s*$|^[0-9]{10}$", message = "Telefon numarası 10 haneli olmalıdır")
     String phoneNumber,
 
     @NotNull(message = "Rol seçimi zorunludur")

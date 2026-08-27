@@ -1,11 +1,14 @@
 package com.hankabakc.analyzepanel.membership;
 
+import com.hankabakc.analyzepanel.auth.dto.LoginRequest;
 import com.hankabakc.analyzepanel.auth.dto.UserDto;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
+import com.hankabakc.analyzepanel.auth.service.AuthService;
 import com.hankabakc.analyzepanel.membership.dto.CreateUserRequest;
+import com.hankabakc.analyzepanel.membership.dto.CreatedUserResponse;
 import com.hankabakc.analyzepanel.membership.service.MembershipService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +16,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
@@ -20,9 +25,9 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * MembershipIntegrationTest: T-004 kapsamında yöneticinin kullanıcı oluşturma
- * süreçlerini, e-posta üretimini, rol/sınıf kontrollerini ve yetki sınırlarını
- * gerçek veritabanı üzerinde test eder.
+ * MembershipIntegrationTest: T-004 ve T-010 kapsamında yöneticinin kullanıcı oluşturma
+ * süreçlerini, opsiyonel telefon mantığını, e-posta üretimini, otomatik şifre üretimini
+ * ve şifreli oturum açma entegrasyonunu test eder.
  */
 @SpringBootTest
 public class MembershipIntegrationTest {
@@ -32,6 +37,9 @@ public class MembershipIntegrationTest {
 
     @Autowired
     private AppUserRepository userRepository;
+
+    @Autowired
+    private AuthService authService;
 
     private final String PHONE_T1 = "5551112233";
     private final String PHONE_T2 = "5551112244";
@@ -57,12 +65,14 @@ public class MembershipIntegrationTest {
         userRepository.findAll().stream()
                 .filter(u -> u.getEmail().startsWith("mehmet.demir") 
                           || u.getEmail().startsWith("ayse.ozturk") 
-                          || u.getEmail().startsWith("sukru.cigdem"))
+                          || u.getEmail().startsWith("sukru.cigdem")
+                          || u.getEmail().startsWith("telefonsuz.ogrenci")
+                          || u.getEmail().startsWith("ali.can"))
                 .forEach(userRepository::delete);
     }
 
     @Test
-    @DisplayName("T-004: Öğretmen oluşturulur -> ACTIVE doğar, sınıfı null kalır, e-posta otomatik üretilir")
+    @DisplayName("T-004 / T-010: Öğretmen oluşturulur -> ACTIVE doğar, sınıfı null kalır, şifre üretilir, e-posta otomatik üretilir")
     void testCreateTeacher_Success() {
         CreateUserRequest request = new CreateUserRequest(
                 "Mehmet Demir",
@@ -71,9 +81,13 @@ public class MembershipIntegrationTest {
                 "12-A" // Öğretmene gönderilse bile yutulmalı (K3)
         );
 
-        UserDto created = membershipService.createUser(request);
+        CreatedUserResponse res = membershipService.createUser(request);
+        UserDto created = res.user();
 
         assertNotNull(created);
+        assertNotNull(res.generatedPassword());
+        assertTrue(res.generatedPassword().length() >= 12);
+        assertTrue(created.mustChangePassword());
         assertEquals(UserRole.TEACHER, created.role());
         assertEquals(UserStatus.ACTIVE, created.status());
         assertNull(created.studentClass(), "Öğretmen oluşturulurken sınıf bilgisi null olmalıdır");
@@ -84,6 +98,8 @@ public class MembershipIntegrationTest {
         assertTrue(userOpt.isPresent());
         assertEquals(UserStatus.ACTIVE, userOpt.get().getStatus());
         assertNull(userOpt.get().getStudentClass());
+        assertNotNull(userOpt.get().getPassword());
+        assertTrue(userOpt.get().isMustChangePassword());
     }
 
     @Test
@@ -95,8 +111,8 @@ public class MembershipIntegrationTest {
                 UserRole.STUDENT,
                 "12-Fen"
         );
-        UserDto u1 = membershipService.createUser(req1);
-        assertEquals("ayse.ozturk@analyzepanel.local", u1.email());
+        CreatedUserResponse res1 = membershipService.createUser(req1);
+        assertEquals("ayse.ozturk@analyzepanel.local", res1.user().email());
 
         CreateUserRequest req2 = new CreateUserRequest(
                 "Ayşe Öztürk",
@@ -104,9 +120,9 @@ public class MembershipIntegrationTest {
                 UserRole.STUDENT,
                 "11-A"
         );
-        UserDto u2 = membershipService.createUser(req2);
-        assertEquals("ayse.ozturk2@analyzepanel.local", u2.email());
-        assertEquals("11-A", u2.studentClass());
+        CreatedUserResponse res2 = membershipService.createUser(req2);
+        assertEquals("ayse.ozturk2@analyzepanel.local", res2.user().email());
+        assertEquals("11-A", res2.user().studentClass());
     }
 
     @Test
@@ -119,8 +135,8 @@ public class MembershipIntegrationTest {
                 null
         );
 
-        UserDto created = membershipService.createUser(request);
-        assertEquals("sukru.cigdem.ibrahim@analyzepanel.local", created.email());
+        CreatedUserResponse res = membershipService.createUser(request);
+        assertEquals("sukru.cigdem.ibrahim@analyzepanel.local", res.user().email());
     }
 
     @Test
@@ -195,7 +211,8 @@ public class MembershipIntegrationTest {
                 "12-Fen" // İstemci veya saldırgan sınıf alanı gönderdi
         );
 
-        UserDto created = membershipService.createUser(request);
+        CreatedUserResponse res = membershipService.createUser(request);
+        UserDto created = res.user();
 
         assertNotNull(created);
         assertEquals(UserRole.TEACHER, created.role());
@@ -205,5 +222,88 @@ public class MembershipIntegrationTest {
         Optional<AppUser> userOpt = userRepository.findByPhoneNumber(PHONE_T1);
         assertTrue(userOpt.isPresent());
         assertNull(userOpt.get().getStudentClass(), "Veritabanındaki AppUser kaydında studentClass null olmalıdır");
+    }
+
+    // ==========================================
+    // T-010 YENİ TESTLERİ
+    // ==========================================
+
+    @Test
+    @DisplayName("T-010 / K1: Telefon olmadan kullanıcı başarıyla oluşturulur -> phone_number null, must_change_password true")
+    void testCreateUser_WithoutPhone_Success() {
+        CreateUserRequest request = new CreateUserRequest(
+                "Telefonsuz Öğrenci",
+                null,
+                UserRole.STUDENT,
+                "10-A"
+        );
+
+        CreatedUserResponse res = membershipService.createUser(request);
+
+        assertNotNull(res);
+        assertNotNull(res.user().id());
+        assertNotNull(res.generatedPassword());
+        assertTrue(res.generatedPassword().length() >= 12);
+        assertEquals("telefonsuz.ogrenci@analyzepanel.local", res.user().email());
+        assertTrue(res.user().mustChangePassword());
+
+        // Veritabanı doğrulaması
+        AppUser user = userRepository.findById(res.user().id()).orElseThrow();
+        assertNull(user.getPhoneNumber(), "Telefonsuz kullanıcının phone_number alanı veritabanında NULL olmalıdır");
+        assertNotNull(user.getPassword(), "Şifre hash'lenmiş olmalıdır");
+        assertTrue(user.isMustChangePassword());
+    }
+
+    @Test
+    @DisplayName("T-010 / K2 (Asıl Sınav): İki telefonsuz kullanıcı arka arkaya eklenir -> NULL benzersizlik kısıtını bozmaz ve ikisi de başarıyla eklenir")
+    void testCreateMultipleUsers_WithoutPhone_Success() {
+        CreateUserRequest req1 = new CreateUserRequest(
+                "Ali Can",
+                null,
+                UserRole.STUDENT,
+                "11-A"
+        );
+        CreatedUserResponse res1 = membershipService.createUser(req1);
+        assertNotNull(res1.user().id());
+
+        CreateUserRequest req2 = new CreateUserRequest(
+                "Ali Can",
+                "   ", // Boşluklu dize de null'a çevrilmeli
+                UserRole.STUDENT,
+                "11-B"
+        );
+        CreatedUserResponse res2 = membershipService.createUser(req2);
+        assertNotNull(res2.user().id());
+
+        // İki kullanıcının da veritabanında phone_number = null olduğunu doğrula
+        AppUser u1 = userRepository.findById(res1.user().id()).orElseThrow();
+        AppUser u2 = userRepository.findById(res2.user().id()).orElseThrow();
+        assertNull(u1.getPhoneNumber());
+        assertNull(u2.getPhoneNumber());
+        assertNotEquals(u1.getId(), u2.getId());
+    }
+
+    @Test
+    @DisplayName("T-010 / K3 & K5: Üretilen şifre ile /auth/login çağrılır -> Giriş başarılı olur ve mustChangePassword true döner")
+    void testCreatedUser_LoginWithGeneratedPassword_Success() {
+        CreateUserRequest request = new CreateUserRequest(
+                "Telefonsuz Öğrenci",
+                null,
+                UserRole.STUDENT,
+                "12-MF"
+        );
+        CreatedUserResponse res = membershipService.createUser(request);
+        String plainPassword = res.generatedPassword();
+        String email = res.user().email();
+
+        // Üretilen şifre ile oturum açmayı dene
+        LoginRequest loginRequest = new LoginRequest(email, plainPassword, false);
+        java.util.Map<String, Object> loginResult = authService.login(loginRequest);
+
+        assertNotNull(loginResult);
+        UserDto loginDto = (UserDto) loginResult.get("user");
+        assertNotNull(loginDto);
+        assertEquals(email, loginDto.email());
+        assertTrue(loginDto.mustChangePassword(), "Yeni oluşturulan kullanıcı mustChangePassword = true ile giriş yapmalıdır");
     }
 }

@@ -6,15 +6,22 @@ import { toast } from "sonner";
 import { 
   XCircle, ShieldAlert, Clock, LayoutDashboard, Link2, 
   ChevronRight, Search, UserCheck, UserPlus, GraduationCap, 
-  Briefcase, ArrowRight, Loader2, Smartphone
+  Briefcase, ArrowRight, Loader2, Smartphone, KeyRound, Copy, Check, Info
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
+interface CreatedUserInfo {
+  fullName: string;
+  email: string;
+  password: string;
+  role: string;
+}
+
 /**
  * ManagerDashboard: SaaS tarzı, sol navigasyonlu yönetim paneli.
- * T-004 ile "Kullanıcı Ekle" sekmesi ve öğrenci sınıf bilgisi entegre edilmiştir.
+ * T-004 ile "Kullanıcı Ekle" sekmesi ve T-010 ile opsiyonel telefon ve tek seferlik şifre entegre edilmiştir.
  */
 export default function ManagerDashboard() {
   // activeTab: Sol menüdeki aktif sekmeyi takip eder.
@@ -30,12 +37,17 @@ export default function ManagerDashboard() {
   const [selectedTeacher, setSelectedTeacher] = useState<string | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<string | null>(null);
 
-  // Yeni Kullanıcı Ekleme Form State'i (T-004)
+  // Yeni Kullanıcı Ekleme Form State'i (T-004 / T-010)
   const [createFullName, setCreateFullName] = useState("");
   const [createPhone, setCreatePhone] = useState("");
   const [createRole, setCreateRole] = useState<"STUDENT" | "TEACHER">("STUDENT");
   const [createStudentClass, setCreateStudentClass] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Tek Seferlik Şifre Gösterim State'i (T-010 / K3)
+  const [createdUserInfo, setCreatedUserInfo] = useState<CreatedUserInfo | null>(null);
+  const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedPassword, setCopiedPassword] = useState(false);
 
   /**
    * loadData: Tüm gerekli yönetim verilerini backend'den çeker.
@@ -113,7 +125,26 @@ export default function ManagerDashboard() {
   };
 
   /**
-   * handleCreateUser: Yöneticinin yeni bir öğrenci veya öğretmen hesabı açmasını sağlar (T-004).
+   * copyToClipboard: Tek seferlik giriş bilgilerini panoya kopyalar (T-010 / K3).
+   */
+  const copyToClipboard = async (text: string, type: "email" | "password") => {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (type === "email") {
+        setCopiedEmail(true);
+        setTimeout(() => setCopiedEmail(false), 2000);
+      } else {
+        setCopiedPassword(true);
+        setTimeout(() => setCopiedPassword(false), 2000);
+      }
+      toast.success("Panoya kopyalandı.");
+    } catch {
+      toast.error("Panoya kopyalanamadı.");
+    }
+  };
+
+  /**
+   * handleCreateUser: Yöneticinin yeni bir öğrenci veya öğretmen hesabı açmasını sağlar (T-004 / T-010).
    */
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,8 +153,8 @@ export default function ManagerDashboard() {
       toast.error("Lütfen ad ve soyad giriniz.");
       return;
     }
-    if (rawPhone.length !== 10) {
-      toast.error("Telefon numarası tam 10 haneli olmalıdır.");
+    if (rawPhone.length > 0 && rawPhone.length !== 10) {
+      toast.error("Telefon numarası 10 haneli olmalıdır.");
       return;
     }
     if (createRole === "STUDENT" && !createStudentClass.trim()) {
@@ -135,13 +166,19 @@ export default function ManagerDashboard() {
     try {
       const response = await membershipApi.createUser({
         fullName: createFullName.trim(),
-        phoneNumber: rawPhone,
+        phoneNumber: rawPhone.length === 10 ? rawPhone : undefined,
         role: createRole,
         studentClass: createRole === "STUDENT" ? createStudentClass.trim() : undefined,
       });
 
       if (response.data.success) {
         toast.success(response.data.message || "Kullanıcı başarıyla oluşturuldu.");
+        setCreatedUserInfo({
+          fullName: response.data.data.user.fullName,
+          email: response.data.data.user.email,
+          password: response.data.data.generatedPassword,
+          role: response.data.data.user.role === "STUDENT" ? "Öğrenci" : "Eğitmen",
+        });
         setCreateFullName("");
         setCreatePhone("");
         setCreateStudentClass("");
@@ -303,15 +340,89 @@ export default function ManagerDashboard() {
           </div>
         )}
 
-        {/* KULLANICI EKLEME FORMU (T-004) */}
+        {/* KULLANICI EKLEME FORMU (T-004 / T-010) */}
         {activeTab === "CREATE_USER" && (
           <div className="space-y-8 animate-in slide-in-from-right-10 duration-500 max-w-2xl">
              <div className="flex flex-col gap-2">
                 <h2 className="text-4xl font-black text-slate-900 tracking-tighter">Yeni <span className="text-cyan-500 italic">Kullanıcı Ekle</span></h2>
                 <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">
-                  Öğretmen ve öğrenci hesaplarını oluşturun. Girişler telefon + SMS OTP ile sağlanacaktır.
+                  Öğretmen ve öğrenci hesaplarını oluşturun. Girişler e-posta + şifre veya SMS OTP ile sağlanır.
                 </p>
              </div>
+
+             {/* TEK SEFERLİK ŞİFRE GÖSTERİM KARTI (T-010 / K3, K4) */}
+             {createdUserInfo && (
+               <Card className="rounded-[3rem] border-2 border-emerald-500/30 bg-emerald-50/50 shadow-2xl p-8 sm:p-10 space-y-6 animate-in zoom-in-95 duration-300">
+                 <div className="flex items-center gap-4">
+                   <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-200">
+                     <KeyRound className="h-6 w-6" />
+                   </div>
+                   <div>
+                     <h3 className="text-lg font-black text-emerald-950 tracking-tight">Kullanıcı Başarıyla Oluşturuldu!</h3>
+                     <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-200/60 px-3 py-1 rounded-lg">
+                       {createdUserInfo.role}
+                     </span>
+                   </div>
+                 </div>
+
+                 <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 flex items-start gap-3">
+                   <Info className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                   <p className="text-xs font-bold text-amber-900 leading-relaxed">
+                     ⚠️ Bu şifre güvenlik protokolü gereği veritabanında saklanmaz ve <strong>bir daha gösterilmeyecektir</strong>. Lütfen bilgileri kaydedip kullanıcıya iletiniz.
+                   </p>
+                 </div>
+
+                 <div className="space-y-3">
+                   {/* Ad Soyad */}
+                   <div className="bg-white rounded-2xl p-4 border border-emerald-100 flex items-center justify-between">
+                     <div>
+                       <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Ad Soyad</p>
+                       <p className="text-sm font-black text-slate-900">{createdUserInfo.fullName}</p>
+                     </div>
+                   </div>
+
+                   {/* E-Posta */}
+                   <div className="bg-white rounded-2xl p-4 border border-emerald-100 flex items-center justify-between">
+                     <div>
+                       <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Giriş E-Postası</p>
+                       <p className="text-sm font-black text-slate-900 font-mono">{createdUserInfo.email}</p>
+                     </div>
+                     <button
+                       type="button"
+                       onClick={() => copyToClipboard(createdUserInfo.email, "email")}
+                       className="p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 transition-all active:scale-95"
+                       title="E-postayı Kopyala"
+                     >
+                       {copiedEmail ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                     </button>
+                   </div>
+
+                   {/* İlk Şifre */}
+                   <div className="bg-white rounded-2xl p-4 border border-emerald-100 flex items-center justify-between">
+                     <div>
+                       <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest">İlk Şifre (Tek Seferlik)</p>
+                       <p className="text-base font-black text-slate-900 font-mono tracking-wider">{createdUserInfo.password}</p>
+                     </div>
+                     <button
+                       type="button"
+                       onClick={() => copyToClipboard(createdUserInfo.password, "password")}
+                       className="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-all active:scale-95"
+                       title="Şifreyi Kopyala"
+                     >
+                       {copiedPassword ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                     </button>
+                   </div>
+                 </div>
+
+                 <Button
+                   type="button"
+                   onClick={() => setCreatedUserInfo(null)}
+                   className="w-full h-14 rounded-2xl font-black text-xs uppercase tracking-widest bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-200"
+                 >
+                   Tamamlandı / Yeni Kullanıcı Ekle
+                 </Button>
+               </Card>
+             )}
 
              <Card className="rounded-[3rem] border-0 shadow-2xl bg-white overflow-hidden p-8 sm:p-12">
                <form onSubmit={handleCreateUser} className="space-y-6">
@@ -331,9 +442,12 @@ export default function ManagerDashboard() {
 
                  {/* Telefon Numarası */}
                  <div className="space-y-2">
-                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">
-                     Telefon Numarası *
-                   </label>
+                   <div className="flex items-center justify-between ml-4">
+                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                       Telefon Numarası (İsteğe Bağlı)
+                     </label>
+                     <span className="text-[9px] font-bold text-slate-400">SMS OTP için gereklidir</span>
+                   </div>
                    <div className="relative">
                      <Smartphone className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
                      <Input 
@@ -341,13 +455,16 @@ export default function ManagerDashboard() {
                        inputMode="tel"
                        autoComplete="tel"
                        maxLength={13}
-                       placeholder="5xx xxx xx xx" 
+                       placeholder="5xx xxx xx xx (Opsiyonel)" 
                        value={formatPhone(createPhone)} 
                        onChange={(e) => setCreatePhone(cleanPhone(e.target.value))} 
                        disabled={isSubmitting}
                        className="h-16 pl-14 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-slate-900 font-bold transition-all text-base tracking-wider"
                      />
                    </div>
+                   <p className="text-[10px] font-bold text-slate-400 ml-4">
+                     Telefon girilmezse kullanıcı yalnızca üretilen e-posta ve şifre ile sisteme erişebilir.
+                   </p>
                  </div>
 
                  {/* Hesap Türü (Rol Seçimi) */}
@@ -409,7 +526,7 @@ export default function ManagerDashboard() {
                    disabled={
                      isSubmitting || 
                      !createFullName.trim() || 
-                     cleanPhone(createPhone).length !== 10 || 
+                     (cleanPhone(createPhone).length > 0 && cleanPhone(createPhone).length !== 10) || 
                      (createRole === "STUDENT" && !createStudentClass.trim())
                    }
                    className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-xl active:scale-98 mt-4"

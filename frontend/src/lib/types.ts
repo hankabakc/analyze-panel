@@ -50,13 +50,21 @@ export interface OtpVerifyResponse {
 
 
 /**
- * CreateUserPayload: Yöneticinin yeni kullanıcı oluşturma istek yükü (T-004).
+ * CreateUserPayload: Yöneticinin yeni kullanıcı oluşturma istek yükü (T-004 / T-010).
  */
 export interface CreateUserPayload {
   fullName: string;
-  phoneNumber: string;
+  phoneNumber?: string;
   role: 'STUDENT' | 'TEACHER';
   studentClass?: string;
+}
+
+/**
+ * CreatedUserResponse: Yöneticinin yeni kullanıcı oluşturması sonucu dönen yanıt tipi (T-010 / K3).
+ */
+export interface CreatedUserResponse {
+  user: User;
+  generatedPassword: string;
 }
 
 // Backend'deki AnalysisResponse DTO'su ile eşleşen tipler

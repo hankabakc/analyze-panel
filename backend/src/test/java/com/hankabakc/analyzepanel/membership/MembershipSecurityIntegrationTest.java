@@ -143,7 +143,9 @@ public class MembershipSecurityIntegrationTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.role").value("TEACHER"))
-                .andExpect(jsonPath("$.data.status").value("ACTIVE"));
+                .andExpect(jsonPath("$.data.user.role").value("TEACHER"))
+                .andExpect(jsonPath("$.data.user.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.generatedPassword").isNotEmpty())
+                .andExpect(jsonPath("$.data.user.password").doesNotExist());
     }
 }

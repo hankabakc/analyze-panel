@@ -5,6 +5,7 @@ import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.core.audit.annotation.AuditAction;
 import com.hankabakc.analyzepanel.core.model.ApiResponse;
 import com.hankabakc.analyzepanel.membership.dto.CreateUserRequest;
+import com.hankabakc.analyzepanel.membership.dto.CreatedUserResponse;
 import com.hankabakc.analyzepanel.membership.dto.PairingRequest;
 import com.hankabakc.analyzepanel.membership.service.MembershipService;
 import jakarta.validation.Valid;
@@ -29,14 +30,14 @@ public class MembershipController {
     }
 
     /**
-     * createUser: Yöneticinin yeni bir öğretmen veya öğrenci oluşturmasını sağlar (T-004).
+     * createUser: Yöneticinin yeni bir öğretmen veya öğrenci oluşturmasını sağlar (T-010).
      */
     @PostMapping("/users")
     @PreAuthorize("hasRole('MANAGER')")
     @AuditAction("CREATE_USER")
-    public ApiResponse<UserDto> createUser(@Valid @RequestBody CreateUserRequest request) {
-        UserDto createdUser = membershipService.createUser(request);
-        return ApiResponse.success(createdUser, "Kullanıcı başarıyla oluşturuldu.");
+    public ApiResponse<CreatedUserResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
+        CreatedUserResponse response = membershipService.createUser(request);
+        return ApiResponse.success(response, "Kullanıcı başarıyla oluşturuldu.");
     }
 
     /**

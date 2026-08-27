@@ -5,10 +5,13 @@ import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
+import com.hankabakc.analyzepanel.auth.service.PasswordGenerator;
 import com.hankabakc.analyzepanel.membership.dto.CreateUserRequest;
+import com.hankabakc.analyzepanel.membership.dto.CreatedUserResponse;
 import com.hankabakc.analyzepanel.membership.dto.PairingRequest;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,6 +29,8 @@ public class MembershipService {
     private final AppUserRepository userRepository;
     private final EntityManager entityManager;
     private final GeneratedEmailFactory generatedEmailFactory;
+    private final PasswordGenerator passwordGenerator;
+    private final PasswordEncoder passwordEncoder;
 
     /**
      * Constructor Injection: Gerekli bağımlılıklar enjekte edilir (Pure Java).
@@ -33,42 +38,50 @@ public class MembershipService {
     public MembershipService(
             AppUserRepository userRepository, 
             EntityManager entityManager,
-            GeneratedEmailFactory generatedEmailFactory
+            GeneratedEmailFactory generatedEmailFactory,
+            PasswordGenerator passwordGenerator,
+            PasswordEncoder passwordEncoder
     ) {
         this.userRepository = userRepository;
         this.entityManager = entityManager;
         this.generatedEmailFactory = generatedEmailFactory;
+        this.passwordGenerator = passwordGenerator;
+        this.passwordEncoder = passwordEncoder;
     }
 
     /**
-     * createUser: Yöneticinin yeni bir öğretmen veya öğrenci hesabı oluşturmasını sağlar (T-004).
+     * createUser: Yöneticinin yeni bir öğretmen veya öğrenci hesabı oluşturmasını sağlar (T-010).
      * 
-     * <p>İş Kuralları:</p>
+     * <p>İş Kuralları (T-010 / K1-K6):</p>
      * <ul>
-     *   <li>K1: Şifresiz, SMS OTP ile giriş yapacak hesap açılır.</li>
-     *   <li>K2: E-posta ad soyaddan otomatik üretilir.</li>
-     *   <li>K3: Sınıf/şube yalnızca öğrenci için zorunludur; öğretmende null tutulur.</li>
-     *   <li>K4: Hesap doğrudan ACTIVE durumunda açılır.</li>
-     *   <li>K5: MANAGER rolü oluşturulamaz (yetki yükseltme engeli).</li>
-     *   <li>K6: Telefon numarası benzersiz olmalıdır.</li>
+     *   <li>K1: Telefon numarası isteğe bağlıdır; boş veya boşluklu ise null kaydedilir.</li>
+     *   <li>K2: Benzersizlik denetimi yalnızca telefon numarası doluysa yapılır.</li>
+     *   <li>K3: Sunucu PasswordGenerator ile 12 karakterlik güvenli ilk şifre üretir ve yalnızca bu yanıtta döner.</li>
+     *   <li>K4: Şifre loga yazılmaz; veritabanında yalnızca BCrypt cost 12 hash olarak saklanır.</li>
+     *   <li>K5: Yeni kullanıcı must_change_password = true olarak açılır.</li>
+     *   <li>K6: E-posta ad soyaddan otomatik üretilir.</li>
      * </ul>
      * 
      * @param request Yeni kullanıcı istek parametreleri
-     * @return Oluşturulan kullanıcının UserDto nesnesi
+     * @return Oluşturulan kullanıcının CreatedUserResponse nesnesi
      */
     @Transactional
-    public UserDto createUser(CreateUserRequest request) {
-        // K5: Yönetici rolü yaratılamaz (Güvenlik / Yetki yükseltme engeli)
+    public CreatedUserResponse createUser(CreateUserRequest request) {
+        // Yönetici rolü yaratılamaz (Güvenlik / Yetki yükseltme engeli)
         if (request.role() == UserRole.MANAGER) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Yönetici rolünde kullanıcı oluşturulamaz.");
         }
 
-        // K6: Telefon benzersizliği kontrolü
-        if (userRepository.findByPhoneNumber(request.phoneNumber()).isPresent()) {
+        // K1 & K2: Telefon numarası temizliği ve benzersizlik kontrolü
+        String cleanPhone = (request.phoneNumber() == null || request.phoneNumber().isBlank()) 
+                ? null 
+                : request.phoneNumber().trim();
+
+        if (cleanPhone != null && userRepository.findByPhoneNumber(cleanPhone).isPresent()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu telefon numarası zaten kayıtlı.");
         }
 
-        // K3: Sınıf/Şube denetimi
+        // Sınıf/Şube denetimi (Yalnızca öğrenci için zorunlu)
         String studentClass = null;
         if (request.role() == UserRole.STUDENT) {
             if (request.studentClass() == null || request.studentClass().isBlank()) {
@@ -77,29 +90,37 @@ public class MembershipService {
             studentClass = request.studentClass().trim();
         }
 
-        // K2: Otomatik iç kimlik e-postası üretimi
+        // K6: Otomatik iç kimlik e-postası üretimi
         String generatedEmail = generatedEmailFactory.generateUniqueEmail(request.fullName());
 
-        // K4: Doğrudan ACTIVE olarak kaydetme
+        // K3, K4, K5: Şifre üretimi, BCrypt hashleme ve mustChangePassword = true ataması
+        String rawPassword = passwordGenerator.generateReadablePassword();
+        String encodedPassword = passwordEncoder.encode(rawPassword);
+
         AppUser user = new AppUser(
             generatedEmail,
-            request.phoneNumber(),
+            cleanPhone,
             request.fullName().trim(),
             request.role(),
             UserStatus.ACTIVE,
-            studentClass
+            studentClass,
+            encodedPassword,
+            true
         );
 
         user = userRepository.save(user);
 
-        return new UserDto(
+        UserDto userDto = new UserDto(
             user.getId(),
             user.getEmail(),
             user.getFullName(),
             user.getRole(),
             user.getStatus(),
-            user.getStudentClass()
+            user.getStudentClass(),
+            user.isMustChangePassword()
         );
+
+        return new CreatedUserResponse(userDto, rawPassword);
     }
 
     /**
@@ -108,7 +129,7 @@ public class MembershipService {
     @Transactional(readOnly = true)
     public List<UserDto> getPendingUsers() {
         return userRepository.findAllByStatus(UserStatus.PENDING).stream()
-                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass()))
+                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass(), u.isMustChangePassword()))
                 .toList();
     }
 
@@ -119,7 +140,7 @@ public class MembershipService {
     @Transactional(readOnly = true)
     public List<UserDto> getActiveTeachers() {
         return userRepository.findAllByRoleAndStatus(UserRole.TEACHER, UserStatus.ACTIVE).stream()
-                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass()))
+                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass(), u.isMustChangePassword()))
                 .toList();
     }
 
@@ -130,7 +151,7 @@ public class MembershipService {
     @Transactional(readOnly = true)
     public List<UserDto> getActiveStudents() {
         return userRepository.findAllByRoleAndStatus(UserRole.STUDENT, UserStatus.ACTIVE).stream()
-                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass()))
+                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass(), u.isMustChangePassword()))
                 .toList();
     }
 
@@ -161,7 +182,7 @@ public class MembershipService {
                 .getResultList();
         
         return users.stream()
-                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass()))
+                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass(), u.isMustChangePassword()))
                 .toList();
     }
 
@@ -179,7 +200,7 @@ public class MembershipService {
                 .getResultList();
 
         return users.stream()
-                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass()))
+                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass(), u.isMustChangePassword()))
                 .toList();
     }
 

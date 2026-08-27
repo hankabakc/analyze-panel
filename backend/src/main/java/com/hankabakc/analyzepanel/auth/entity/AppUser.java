@@ -37,7 +37,7 @@ public class AppUser {
     private String email;
 
     @Convert(converter = PiiConverter.class)
-    @Column(name = "phone_number", nullable = false, unique = true, length = 500)
+    @Column(name = "phone_number", unique = true, length = 500)
     private String phoneNumber;
 
     @Convert(converter = PiiConverter.class)
