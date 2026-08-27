@@ -1,14 +1,20 @@
 package com.hankabakc.analyzepanel.auth.service;
 
+import com.hankabakc.analyzepanel.auth.dto.ChangePasswordRequest;
+import com.hankabakc.analyzepanel.auth.dto.LoginRequest;
 import com.hankabakc.analyzepanel.auth.dto.UserDto;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.entity.BlacklistedToken;
 import com.hankabakc.analyzepanel.auth.entity.OtpCode;
+import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository;
 import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -16,16 +22,16 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * AuthService: Kimlik doğrulama, SMS OTP yaşam döngüsü, oturum açma ve güvenli çıkış
- * süreçlerini yöneten temel iş mantığı servisidir.
+ * AuthService: Kimlik doğrulama, SMS OTP yaşam döngüsü, e-posta + şifre girişi,
+ * şifre değişikliği ve güvenli çıkış süreçlerini yöneten temel iş mantığı servisidir.
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
  *   <li>ENG-11 §1.2: Kullanıcı sayımı (User Enumeration) tamamen engellenmiştir.</li>
- *   <li>T-008: Hesap kilidi (lock_time) kaldırılmış; yerine telefon numarası bazlı kademeli gecikme
- *       (Exponential Backoff: 60sn -> 3dk -> 10dk) ve iptal edilen kodları da kapsayan K3 cooldown
- *       denetimi kurulmuştur.</li>
- *   <li>T-005 & T-007: Açık kayıt kapatılmış, "beni hatırla" ile 30 günlük oturum desteği sağlanmıştır.</li>
+ *   <li>T-009 / K1, K2: E-posta ve BCrypt cost 12 şifre ile giriş desteği kurulmuştur.</li>
+ *   <li>T-009 / K3: Şifre değişiminde mock-önce sızıntı denetimi yapılır.</li>
+ *   <li>T-009 / K5 & ENG-11 §2.4: Şifre değiştiğinde eski refresh token'lar silinir ve must_change_password sıfırlanır.</li>
+ *   <li>T-008: Hesap kilidi (lock_time) yerine telefon bazlı kademeli gecikme ve K3 cooldown denetimi.</li>
  * </ul>
  */
 @Service
@@ -37,19 +43,121 @@ public class AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final BlacklistedTokenRepository blacklistedTokenRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final PasswordBreachChecker passwordBreachChecker;
 
     public AuthService(AppUserRepository userRepository,
                        OtpCodeRepository otpCodeRepository,
                        OtpService otpService,
                        JwtService jwtService,
                        RefreshTokenService refreshTokenService,
-                       BlacklistedTokenRepository blacklistedTokenRepository) {
+                       BlacklistedTokenRepository blacklistedTokenRepository,
+                       PasswordEncoder passwordEncoder,
+                       PasswordBreachChecker passwordBreachChecker) {
         this.userRepository = userRepository;
         this.otpCodeRepository = otpCodeRepository;
         this.otpService = otpService;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
         this.blacklistedTokenRepository = blacklistedTokenRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.passwordBreachChecker = passwordBreachChecker;
+    }
+
+    /**
+     * login: E-posta ve şifre ile güvenli oturum açma işlemini yürütür (T-009 / K1).
+     * ENG-11 §1.2: Kullanıcı sayımı (User Enumeration) engellenmiştir; kullanıcı bulunamasa da,
+     * şifre yanlış olsa da aynı genel 401 "E-posta veya şifre hatalı." mesajı döner.
+     *
+     * @param request E-posta, şifre ve beni hatırla verilerini içeren LoginRequest
+     * @return Oturum token'ları ve UserDto verilerini içeren harita
+     */
+    @Transactional
+    public Map<String, Object> login(LoginRequest request) {
+        Optional<AppUser> userOpt = userRepository.findByEmail(request.email());
+
+        // Kullanıcı yoksa veya henüz şifresi tanımlanmamışsa veya şifre uyuşmuyorsa
+        if (userOpt.isEmpty() || userOpt.get().getPassword() == null ||
+                !passwordEncoder.matches(request.password(), userOpt.get().getPassword())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "E-posta veya şifre hatalı.");
+        }
+
+        AppUser user = userOpt.get();
+
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Hesabınız aktif değil.");
+        }
+
+        String accessToken = jwtService.generateToken(user.getEmail());
+        String refreshToken = refreshTokenService.createRefreshToken(user, request.rememberMe());
+        UserDto userDto = new UserDto(
+                user.getId(),
+                user.getEmail(),
+                user.getFullName(),
+                user.getRole(),
+                user.getStatus(),
+                user.getStudentClass(),
+                user.isMustChangePassword()
+        );
+
+        return Map.of(
+                "accessToken", accessToken,
+                "refreshToken", refreshToken,
+                "rememberMe", request.rememberMe(),
+                "user", userDto
+        );
+    }
+
+    /**
+     * changePassword: Oturum açmış kullanıcının şifresini güvenle değiştirmesini sağlar (T-009 / K2, K3, K5).
+     * ENG-11 §2.4: Şifre değiştiğinde kullanıcının mevcut tüm refresh token'ları iptal edilir ve yeni token verilir.
+     *
+     * @param email Oturumdaki kullanıcının e-postası
+     * @param request Mevcut ve yeni şifre DTO'su
+     * @return Yeni oturum verilerini içeren harita
+     */
+    @Transactional
+    public Map<String, Object> changePassword(String email, ChangePasswordRequest request) {
+        AppUser user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kullanıcı bulunamadı."));
+
+        // Mevcut şifre varsa kontrol et
+        if (user.getPassword() != null && (request.currentPassword() == null || !passwordEncoder.matches(request.currentPassword(), user.getPassword()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mevcut şifre hatalı.");
+        }
+
+        // K3: Sızıntı kontrolü
+        if (passwordBreachChecker.isBreached(request.newPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu şifre daha önce sızdırılmış veri tabanlarında bulundu. Lütfen farklı ve güvenli bir şifre seçin.");
+        }
+
+        // Şifreyi BCrypt cost 12 ile hash'le ve kaydet
+        user.setPassword(passwordEncoder.encode(request.newPassword()));
+        user.setMustChangePassword(false);
+        userRepository.save(user);
+
+        // ENG-11 §2.4: Şifre değiştiğinde tüm refresh token'lar silinir (aile iptali)
+        refreshTokenService.deleteByUserId(user);
+
+        // Yeni oturum token'ları oluştur
+        String accessToken = jwtService.generateToken(user.getEmail());
+        String refreshToken = refreshTokenService.createRefreshToken(user, false);
+        UserDto userDto = new UserDto(
+                user.getId(),
+                user.getEmail(),
+                user.getFullName(),
+                user.getRole(),
+                user.getStatus(),
+                user.getStudentClass(),
+                user.isMustChangePassword()
+        );
+
+        return Map.of(
+                "accessToken", accessToken,
+                "refreshToken", refreshToken,
+                "rememberMe", false,
+                "user", userDto
+        );
     }
 
     /**
@@ -113,7 +221,15 @@ public class AuthService {
             AppUser user = userOpt.get();
             String accessToken = jwtService.generateToken(user.getEmail());
             String refreshToken = refreshTokenService.createRefreshToken(user, rememberMe);
-            UserDto userDto = new UserDto(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), user.getStatus(), user.getStudentClass());
+            UserDto userDto = new UserDto(
+                    user.getId(),
+                    user.getEmail(),
+                    user.getFullName(),
+                    user.getRole(),
+                    user.getStatus(),
+                    user.getStudentClass(),
+                    user.isMustChangePassword()
+            );
 
             return Map.of(
                 "registered", true,
@@ -141,14 +257,6 @@ public class AuthService {
     /**
      * validateOtpInternal: OTP kodunun doğruluğunu, geçerlilik süresini ve kaba kuvvet denemelerini
      * yöneten tek ve merkezi yardımcı metottur.
-     * 
-     * <p>B-5 Koruması: Kod uyuşmazlığında sayaç artışı OtpService.recordFailedAttempt üzerinden
-     * REQUIRES_NEW bağımsız transaction ile yapılır; ana işlemin RuntimeException ile rollback olması
-     * sayaç artışlarını sıfırlayamaz.</p>
-     *
-     * @param phoneNumber Telefon numarası
-     * @param code 6 haneli OTP kodu
-     * @return Doğrulanmış ve tüketilmiş OtpCode nesnesi
      */
     private OtpCode validateOtpInternal(String phoneNumber, String code) {
         // 1. Aktif ve kullanılmamış en son kodu bul
@@ -167,7 +275,6 @@ public class AuthService {
 
         // 3. Kod Eşleşme Kontrolü
         if (!otp.getCode().equals(code)) {
-            // B-5: Başarısız deneme sayacı artışı bağımsız transaction (REQUIRES_NEW) ile işlenir (3 denemede iptal)
             otpService.recordFailedAttempt(otp.getId());
             throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
         }

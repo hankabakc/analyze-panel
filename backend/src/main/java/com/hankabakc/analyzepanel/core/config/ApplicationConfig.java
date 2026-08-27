@@ -12,6 +12,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
@@ -19,7 +21,11 @@ import java.util.Collections;
 
 /**
  * ApplicationConfig: Uygulama genelindeki temel Spring Security ve Web bean'lerini tanımlar.
- * T-001 mimari kararları gereğince PasswordEncoder ve AuthenticationProvider bean'leri kaldırılmıştır.
+ * 
+ * <p>Mühendislik Standartları:</p>
+ * <ul>
+ *   <li>T-009 / K2 & ENG-11 §1.1: PasswordEncoder bean'i BCrypt cost 12 olarak geri getirilmiştir.</li>
+ * </ul>
  */
 @Configuration
 public class ApplicationConfig {
@@ -28,6 +34,15 @@ public class ApplicationConfig {
 
     public ApplicationConfig(AppUserRepository userRepository) {
         this.userRepository = userRepository;
+    }
+
+    /**
+     * passwordEncoder: E-posta ve şifre ile giriş/şifre değiştirme süreçlerinde kullanılan BCrypt algoritması.
+     * ENG-11 §1.1 & K2: cost faktörü 12 (BCryptPasswordEncoder(12)) olarak belirlenmiştir.
+     */
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder(12);
     }
 
     /**
@@ -54,16 +69,13 @@ public class ApplicationConfig {
 
     /**
      * UserDetailsService: Kullanıcı kimlik bilgilerini e-posta üzerinden veritabanından yükler.
-     * T-001 Mimarisi: Parola veritabanından kaldırıldığı ve sistem OTP ile çalıştığı için
-     * Spring Security User nesnesine şifre olarak boş dize ("") verilir. Bu alan artık
-     * hiçbir kimlik doğrulama adımında kullanılmamaktadır.
      */
     @Bean
     public UserDetailsService userDetailsService() {
         return username -> userRepository.findByEmail(username)
                 .map(user -> new User(
                         user.getEmail(),
-                        "", // Parola artık doğrulanmıyor; Spring User nesnesi için boş dize geçilir.
+                        user.getPassword() != null ? user.getPassword() : "",
                         Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
                 ))
                 .orElseThrow(() -> new UsernameNotFoundException("Kullanıcı bulunamadı: " + username));

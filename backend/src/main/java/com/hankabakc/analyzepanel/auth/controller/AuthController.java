@@ -1,5 +1,7 @@
 package com.hankabakc.analyzepanel.auth.controller;
 
+import com.hankabakc.analyzepanel.auth.dto.ChangePasswordRequest;
+import com.hankabakc.analyzepanel.auth.dto.LoginRequest;
 import com.hankabakc.analyzepanel.auth.dto.OtpRequestRequest;
 import com.hankabakc.analyzepanel.auth.dto.OtpVerifyRequest;
 import com.hankabakc.analyzepanel.auth.dto.OtpVerifyResponse;
@@ -23,9 +25,14 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
 
 /**
- * AuthController: Kimlik doğrulama, OTP tabanlı tek akışlı giriş ve
- * oturum yönetimi uç noktalarını sunar.
- * T-005 gereği açık kayıt (register) uç noktası kaldırılmıştır.
+ * AuthController: Kimlik doğrulama, SMS OTP ve E-Posta + Şifre ile giriş,
+ * şifre değişikliği ve oturum yönetimi uç noktalarını sunar.
+ * 
+ * <p>Mühendislik Standartları:</p>
+ * <ul>
+ *   <li>T-009 / K1: POST /login ve OTP uçları aynı JWT çerezlerini ve oturumu üretir.</li>
+ *   <li>T-009 / K5: POST /password/change ile şifre güncelleme desteği.</li>
+ * </ul>
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -44,6 +51,54 @@ public class AuthController {
         this.refreshTokenService = refreshTokenService;
         this.jwtService = jwtService;
         this.securityUtils = securityUtils;
+    }
+
+    /**
+     * POST /api/v1/auth/login: E-posta ve şifre ile oturum açar (T-009 / K1).
+     * Başarılıysa OTP girişiyle aynı JWT çerezlerini (access_token, refresh_token) yazar.
+     */
+    @PostMapping("/login")
+    @AuditAction("LOGIN")
+    public ApiResponse<UserDto> login(@Valid @RequestBody LoginRequest request,
+                                      HttpServletResponse response) {
+        Map<String, Object> authData = authService.login(request);
+
+        String accessToken = (String) authData.get("accessToken");
+        String refreshToken = (String) authData.get("refreshToken");
+        boolean rememberMe = (Boolean) authData.getOrDefault("rememberMe", false);
+        UserDto user = (UserDto) authData.get("user");
+
+        int refreshMaxAge = rememberMe ? jwtService.getRememberedRefreshExpirationInSeconds() : -1;
+
+        addCookie(response, "access_token", accessToken, jwtService.getJwtExpirationInSeconds());
+        addCookie(response, "refresh_token", refreshToken, refreshMaxAge);
+
+        return ApiResponse.success(user, "Giriş başarılı.");
+    }
+
+    /**
+     * POST /api/v1/auth/password/change: Oturumdaki kullanıcının şifresini değiştirir (T-009 / K2, K5).
+     * Şifre değiştiğinde kullanıcının tüm refresh token'ları silinir ve yeni oturum çerezleri yazılır.
+     */
+    @PostMapping("/password/change")
+    @AuditAction("CHANGE_PASSWORD")
+    public ApiResponse<UserDto> changePassword(@Valid @RequestBody ChangePasswordRequest request,
+                                               HttpServletResponse response) {
+        String email = securityUtils.getCurrentUserEmail();
+        if (email == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya süresi doldu.");
+        }
+
+        Map<String, Object> authData = authService.changePassword(email, request);
+
+        String accessToken = (String) authData.get("accessToken");
+        String refreshToken = (String) authData.get("refreshToken");
+        UserDto user = (UserDto) authData.get("user");
+
+        addCookie(response, "access_token", accessToken, jwtService.getJwtExpirationInSeconds());
+        addCookie(response, "refresh_token", refreshToken, -1);
+
+        return ApiResponse.success(user, "Şifreniz başarıyla değiştirildi.");
     }
 
     /**
@@ -99,7 +154,15 @@ public class AuthController {
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya süresi doldu.");
         }
-        UserDto userDto = new UserDto(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), user.getStatus(), user.getStudentClass());
+        UserDto userDto = new UserDto(
+                user.getId(),
+                user.getEmail(),
+                user.getFullName(),
+                user.getRole(),
+                user.getStatus(),
+                user.getStudentClass(),
+                user.isMustChangePassword()
+        );
         return ApiResponse.success(userDto, "Kullanıcı bilgileri alındı.");
     }
 

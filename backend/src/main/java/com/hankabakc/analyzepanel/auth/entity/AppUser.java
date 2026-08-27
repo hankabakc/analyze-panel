@@ -1,5 +1,6 @@
 package com.hankabakc.analyzepanel.auth.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.core.security.PiiConverter;
@@ -13,14 +14,13 @@ import java.util.UUID;
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>ENG-13 §1 / APP-01 §2.1: Parola (password) sütunu tamamen kaldırılmıştır (V18). Kimlik doğrulama
- *       tek akışlı Telefon + SMS OTP ile yapılır.</li>
+ *   <li>T-009 / K1, K2: E-posta + şifre ile kimlik doğrulama desteği eklenmiştir. Şifre BCrypt cost 12
+ *       ile hash'lenir (password sütununda PiiConverter kullanılmaz, hash geri döndürülemez).</li>
+ *   <li>T-009 / K5: İlk girişte veya yönetici tarafından atanan şifrelerde mustChangePassword bayrağı ile
+ *       zorunlu şifre değişikliği denetlenir.</li>
  *   <li>ENG-13 §1: Kişisel veriler (PII: email, phoneNumber, fullName) veritabanında AES-256 (PiiConverter)
- *       ile şifrelenmiş olarak saklanır (T-008B / K1). Base64 çıktısını taşımak için sütun uzunlukları 500 karakterdir.</li>
- *   <li>T-008B / K2: Otomatik ID üretimi (@GeneratedValue) tek standart olarak benimsenmiş, elle ID alan kurucular
- *       kaldırılarak Hibernate detached entity çakışmaları kökten engellenmiştir.</li>
- *   <li>T-008: 15 dakikalık hesap kilidi kaldırıldığı için lockTime ve failedLoginAttempts sütunları
- *       kaldırılmıştır (V22). Kaba kuvvet koruması telefon bazlı kademeli gecikme ile yürütülür.</li>
+ *       ile şifrelenmiş olarak saklanır. Base64 çıktısını taşımak için sütun uzunlukları 500 karakterdir.</li>
+ *   <li>T-008B / K2: Otomatik ID üretimi (@GeneratedValue) tek standart olarak benimsenmiştir.</li>
  *   <li>T-004: Öğrenciler için studentClass zorunludur, öğretmenlerde null tutulur.</li>
  * </ul>
  */
@@ -44,6 +44,13 @@ public class AppUser {
     @Column(name = "full_name", length = 500)
     private String fullName;
 
+    @JsonIgnore
+    @Column(name = "password", length = 255)
+    private String password;
+
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private UserRole role;
@@ -65,16 +72,22 @@ public class AppUser {
     }
 
     public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status) {
-        this(email, phoneNumber, fullName, role, status, null);
+        this(email, phoneNumber, fullName, role, status, null, null, false);
     }
 
     public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, String studentClass) {
+        this(email, phoneNumber, fullName, role, status, studentClass, null, false);
+    }
+
+    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, String studentClass, String password, boolean mustChangePassword) {
         this.email = email;
         this.phoneNumber = phoneNumber;
         this.fullName = fullName;
         this.role = role;
         this.status = status;
         this.studentClass = studentClass;
+        this.password = password;
+        this.mustChangePassword = mustChangePassword;
         this.createdAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
@@ -90,6 +103,12 @@ public class AppUser {
 
     public String getFullName() { return fullName; }
     public void setFullName(String fullName) { this.fullName = fullName; }
+
+    public String getPassword() { return password; }
+    public void setPassword(String password) { this.password = password; }
+
+    public boolean isMustChangePassword() { return mustChangePassword; }
+    public void setMustChangePassword(boolean mustChangePassword) { this.mustChangePassword = mustChangePassword; }
 
     public UserRole getRole() { return role; }
     public void setRole(UserRole role) { this.role = role; }
@@ -125,6 +144,7 @@ public class AppUser {
                 ", role=" + role +
                 ", status=" + status +
                 ", studentClass='" + studentClass + '\'' +
+                ", mustChangePassword=" + mustChangePassword +
                 '}';
     }
 

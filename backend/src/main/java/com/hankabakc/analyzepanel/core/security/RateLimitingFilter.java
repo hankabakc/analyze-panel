@@ -38,7 +38,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String uri = request.getRequestURI();
-        boolean isAuthEndpoint = uri.startsWith("/api/v1/auth/otp/");
+        boolean isAuthEndpoint = uri.startsWith("/api/v1/auth/otp/") || "/api/v1/auth/login".equals(uri);
 
         String ip = request.getRemoteAddr();
         String identifier;

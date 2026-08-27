@@ -10,6 +10,7 @@ import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
 import com.hankabakc.analyzepanel.auth.service.AuthService;
 import com.hankabakc.analyzepanel.auth.service.JwtService;
 import com.hankabakc.analyzepanel.auth.service.OtpService;
+import com.hankabakc.analyzepanel.auth.service.PasswordBreachChecker;
 import com.hankabakc.analyzepanel.auth.service.RefreshTokenService;
 import com.hankabakc.analyzepanel.core.security.RateLimitingFilter;
 import jakarta.servlet.FilterChain;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -65,7 +67,8 @@ class AuthFlowTest {
         otpService = mock(OtpService.class);
         jwtService = mock(JwtService.class);
         refreshTokenService = mock(RefreshTokenService.class);
-        blacklistedTokenRepository = mock(BlacklistedTokenRepository.class);
+        PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+        PasswordBreachChecker passwordBreachChecker = mock(PasswordBreachChecker.class);
 
         authService = new AuthService(
                 userRepository,
@@ -73,7 +76,9 @@ class AuthFlowTest {
                 otpService,
                 jwtService,
                 refreshTokenService,
-                blacklistedTokenRepository
+                blacklistedTokenRepository,
+                passwordEncoder,
+                passwordBreachChecker
         );
 
         rateLimitingFilter = new RateLimitingFilter();

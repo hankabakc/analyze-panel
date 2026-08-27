@@ -1,8 +1,9 @@
 package com.hankabakc.analyzepanel.core.config;
 
-import com.hankabakc.analyzepanel.core.security.JwtAuthenticationFilter;
-import com.hankabakc.analyzepanel.core.security.RateLimitingFilter;
 import com.hankabakc.analyzepanel.core.security.GlobalWafFilter;
+import com.hankabakc.analyzepanel.core.security.JwtAuthenticationFilter;
+import com.hankabakc.analyzepanel.core.security.MustChangePasswordFilter;
+import com.hankabakc.analyzepanel.core.security.RateLimitingFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -23,7 +24,12 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * SecurityConfig: Spring Security zincirini, CORS, CSRF ve HTTP güvenlik başlıklarını yapılandırır.
+ * SecurityConfig: Spring Security mimarisini, CORS, CSRF, oturum yönetimi ve yetkilendirme kurallarını yapılandırır.
+ * 
+ * <p>Mühendislik Standartları:</p>
+ * <ul>
+ *   <li>T-009 / K1, K5: /api/v1/auth/login CSRF muafiyetine eklendi; MustChangePasswordFilter ile zorunlu şifre kapısı bağlandı.</li>
+ * </ul>
  */
 @Configuration
 @EnableWebSecurity
@@ -33,13 +39,16 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthFilter;
     private final RateLimitingFilter rateLimitingFilter;
     private final GlobalWafFilter globalWafFilter;
+    private final MustChangePasswordFilter mustChangePasswordFilter;
 
     public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter, 
                           RateLimitingFilter rateLimitingFilter,
-                          GlobalWafFilter globalWafFilter) {
+                          GlobalWafFilter globalWafFilter,
+                          MustChangePasswordFilter mustChangePasswordFilter) {
         this.jwtAuthFilter = jwtAuthFilter;
         this.rateLimitingFilter = rateLimitingFilter;
         this.globalWafFilter = globalWafFilter;
+        this.mustChangePasswordFilter = mustChangePasswordFilter;
     }
 
     @Bean
@@ -58,7 +67,8 @@ public class SecurityConfig {
                 .csrfTokenRequestHandler(requestHandler)
                 .ignoringRequestMatchers(
                     "/api/v1/auth/otp/request",
-                    "/api/v1/auth/otp/verify"
+                    "/api/v1/auth/otp/verify",
+                    "/api/v1/auth/login"
                 )
             )
             .headers(headers -> {
@@ -98,7 +108,8 @@ public class SecurityConfig {
             )
             .addFilterBefore(globalWafFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
-            .addFilterAfter(rateLimitingFilter, JwtAuthenticationFilter.class);
+            .addFilterAfter(rateLimitingFilter, JwtAuthenticationFilter.class)
+            .addFilterAfter(mustChangePasswordFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }
