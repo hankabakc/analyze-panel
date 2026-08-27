@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { cleanPhone, formatPhone } from "@/lib/phone";
 import { Button } from "@/components/ui/button";
@@ -26,8 +26,8 @@ import {
 export function AuthController() {
   const { login, requestOtp, verifyOtp } = useAuth();
   
-  // Giriş Kanalı: 'EMAIL' (E-posta + Şifre) | 'PHONE' (Telefon + SMS OTP)
-  const [authChannel, setAuthChannel] = useState<"EMAIL" | "PHONE">("EMAIL");
+  // Giriş Kanalı: 'PHONE' (Telefon + SMS OTP, Varsayılan) | 'EMAIL' (E-posta + Şifre) (B-26 / T-011 K1)
+  const [authChannel, setAuthChannel] = useState<"EMAIL" | "PHONE">("PHONE");
 
   // E-Posta ile Giriş Form State'leri (T-011 / K1)
   const [email, setEmail] = useState("");
