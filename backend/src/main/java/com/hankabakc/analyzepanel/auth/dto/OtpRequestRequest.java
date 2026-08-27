@@ -1,14 +1,14 @@
 package com.hankabakc.analyzepanel.auth.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Pattern;
 
 /**
  * OtpRequestRequest: OTP talep isteği için veri transfer nesnesi (DTO).
- * OWASP 2026: Telefon numarası boyut ve boşluk doğrulaması içerir.
+ * OWASP 2026 / T-003: Telefon numarası tam 10 haneli rakam formatında doğrulanır.
  */
 public record OtpRequestRequest(
     @NotBlank(message = "Telefon numarası boş bırakılamaz")
-    @Size(min = 10, max = 15, message = "Geçerli bir telefon numarası giriniz")
+    @Pattern(regexp = "^[0-9]{10}$", message = "Telefon numarası 10 haneli olmalıdır")
     String phoneNumber
 ) {}

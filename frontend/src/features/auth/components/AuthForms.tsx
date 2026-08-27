@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/lib/auth-context";
+import { cleanPhone, formatPhone } from "@/lib/phone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,7 +10,7 @@ import {
 } from "lucide-react";
 
 /**
- * AuthController: T-002 gereğince tek akışlı (Telefon -> OTP -> Varsa Giriş / Yoksa Profil)
+ * AuthController: T-002 ve T-003 gereğince tek akışlı (Telefon -> OTP -> Varsa Giriş / Yoksa Profil)
  * kimlik doğrulama arayüz bileşenidir.
  * 
  * <p>Tasarım İlkeleri:</p>
@@ -18,6 +19,7 @@ import {
  *   <li>K2: OTP kodu 3. adım (kayıt) gönderilene kadar state'te korunur.</li>
  *   <li>K3: Arayüzde hiçbir şifre alanı yer almaz.</li>
  *   <li>K4: Numara kayıtlılık bilgisi ilk adımda tahmin edilmez/sızdırılmaz (ENG-11 §1.2).</li>
+ *   <li>T-003: Telefon numarası 10 haneye sınırlıdır, ekranda 3-3-2-2 (5XX XXX XX XX) biçiminde görünür.</li>
  * </ul>
  */
 export function AuthController() {
@@ -26,7 +28,7 @@ export function AuthController() {
   // Adım yönetimi: 'phone' (1. Adım) -> 'code' (2. Adım) -> 'profile' (3. Adım - Sadece kayıtsızlar için)
   const [step, setStep] = useState<"phone" | "code" | "profile">("phone");
   
-  // Form durumları
+  // Form durumları (phoneNumber her zaman 10 haneli saf rakam tutar)
   const [phoneNumber, setPhoneNumber] = useState("");
   const [code, setCode] = useState("");
   const [fullName, setFullName] = useState("");
@@ -46,16 +48,13 @@ export function AuthController() {
     return () => clearInterval(timer);
   }, [cooldown]);
 
-  // Telefon numarasını temizler (sadece rakamlar)
-  const cleanPhone = (val: string) => val.replace(/\D/g, "");
-
   /**
    * 1. Adım: Telefon numarasına OTP kodu talep etme
    */
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     const rawPhone = cleanPhone(phoneNumber);
-    if (rawPhone.length < 10) return;
+    if (rawPhone.length !== 10) return;
 
     setIsLoading(true);
     try {
@@ -165,18 +164,19 @@ export function AuthController() {
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel"
+                  maxLength={13}
                   placeholder="5xx xxx xx xx" 
-                  value={phoneNumber} 
-                  onChange={(e) => setPhoneNumber(e.target.value)} 
+                  value={formatPhone(phoneNumber)} 
+                  onChange={(e) => setPhoneNumber(cleanPhone(e.target.value))} 
                   disabled={isLoading}
-                  className="h-16 pl-14 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-slate-900 font-bold transition-all text-base"
+                  className="h-16 pl-14 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-slate-900 font-bold transition-all text-base tracking-wider"
                 />
               </div>
             </div>
 
             <Button 
               type="submit" 
-              disabled={isLoading || cleanPhone(phoneNumber).length < 10}
+              disabled={isLoading || cleanPhone(phoneNumber).length !== 10}
               className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-lg active:scale-98"
             >
               {isLoading ? (
@@ -206,7 +206,7 @@ export function AuthController() {
           </div>
           <h2 className="text-3xl font-black text-slate-900 tracking-tighter">Kodu Doğrula</h2>
           <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mt-2 mb-8">
-            <span className="text-slate-700 font-black">{phoneNumber}</span> numarasına gönderilen 6 haneli kodu girin
+            <span className="text-slate-700 font-black">{formatPhone(phoneNumber)}</span> numarasına gönderilen 6 haneli kodu girin
           </p>
 
           <form onSubmit={handleVerifyOtp} className="space-y-6">
@@ -218,7 +218,7 @@ export function AuthController() {
                 maxLength={6}
                 placeholder="000000" 
                 value={code} 
-                onChange={(e) => setCode(cleanPhone(e.target.value))} 
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} 
                 disabled={isLoading}
                 autoFocus
                 className="h-20 rounded-[2rem] border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-blue-600 text-center text-4xl font-black tracking-[0.4em] transition-all"
