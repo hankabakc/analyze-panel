@@ -9,8 +9,8 @@ import java.util.UUID;
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>OWASP 2026 / T-004: Sensitive Data Exposure (A02) riskini engellemek için telefon bilgisi dönülmez;
- *       öğrencilere ait sınıf/şube bilgisi (studentClass) eklenmiştir.</li>
+ *   <li>OWASP 2026 / T-016 / S-010: Sensitive Data Exposure (A02) riskini engellemek için telefon bilgisi dönülmez;
+ *       öğrencilere ait sınıf seviyesi bilgisi (grade: 5-12) eklenmiştir.</li>
  *   <li>T-009 / K5: mustChangePassword alanı ile ilk girişte şifre değiştirme zorunluluğu istemciye iletilir.</li>
  * </ul>
  */

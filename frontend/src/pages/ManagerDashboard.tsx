@@ -514,7 +514,7 @@ export default function ManagerDashboard() {
                        {[5, 6, 7, 8, 9, 10, 11, 12].map((g) => (
                          <label
                            key={g}
-                           className={`flex flex-col items-center justify-center p-3 rounded-2xl border-2 cursor-pointer transition-all ${
+                           className={`flex flex-col items-center justify-center p-3 rounded-2xl border-2 cursor-pointer transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-emerald-500 has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:border-emerald-500 ${
                              createGrade === g
                                ? "border-emerald-500 bg-emerald-50 text-emerald-900 shadow-sm font-black"
                                : "border-slate-50 bg-slate-50 text-slate-700 hover:border-slate-200 font-bold"
