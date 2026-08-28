@@ -523,4 +523,50 @@ public class PasswordAuthIntegrationTest {
         AppUser fresh = userRepository.findById(testUser.getId()).orElseThrow();
         assertTrue(fresh.isMustChangePassword(), "Geçersiz istekte mustChangePassword hâlâ true kalmalıdır");
     }
+
+    @Test
+    @DisplayName("T-013B / B-46: Şifre değiştikten sonra eski access token ile yapılan istekler 401 Unauthorized alır; yeni token çalışır")
+    void testChangePassword_OldAccessTokenIssuedBeforeChange_RejectedWith401() throws Exception {
+        testUser.setMustChangePassword(true);
+        userRepository.save(testUser);
+
+        // 1. Şifre değişikliği öncesinde üretilen eski erişim token'ı
+        String oldAccessToken = jwtService.generateToken(testUser.getEmail());
+        Cookie oldCookie = new Cookie("access_token", oldAccessToken);
+
+        // Zaman damgasının sonraki saniyeye geçmesi için 1.1 sn bekle
+        Thread.sleep(1100);
+
+        // 2. Kullanıcı şifresini değiştirir
+        ChangePasswordRequest changeReq = new ChangePasswordRequest(null, "BrandNewSecurePassword2026");
+        var result = mockMvc.perform(post("/api/v1/auth/password/change")
+                        .with(csrf())
+                        .cookie(oldCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(changeReq)))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        // 3. Eski access token ile /auth/password/change çağrılır -> 401 Unauthorized (Hesap devralma engellendi)
+        ChangePasswordRequest hijackReq = new ChangePasswordRequest(null, "AttackerHijackPassword2026");
+        mockMvc.perform(post("/api/v1/auth/password/change")
+                        .with(csrf())
+                        .cookie(oldCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(hijackReq)))
+                .andExpect(status().isUnauthorized());
+
+        // 4. Eski access token ile /auth/me çağrılır -> 401 Unauthorized
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .cookie(oldCookie))
+                .andExpect(status().isUnauthorized());
+
+        // 5. Yeni access token ile /auth/me çağrılır -> 200 OK
+        Cookie newAccessCookie = result.getResponse().getCookie("access_token");
+        assertNotNull(newAccessCookie);
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .cookie(newAccessCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.email").value(testUser.getEmail()));
+    }
 }

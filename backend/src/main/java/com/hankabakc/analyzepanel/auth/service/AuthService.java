@@ -151,6 +151,7 @@ public class AuthService {
         // Şifreyi BCrypt cost 12 ile hash'le ve kaydet
         user.setPassword(passwordEncoder.encode(request.newPassword()));
         user.setMustChangePassword(false);
+        user.setCredentialsInvalidatedAt(java.time.Instant.now());
         userRepository.save(user);
 
         // ENG-11 §2.4: Şifre değiştiğinde tüm refresh token'lar silinir (aile iptali)

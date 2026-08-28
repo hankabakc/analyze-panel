@@ -278,6 +278,7 @@ public class MembershipService {
         String rawPassword = passwordGenerator.generateReadablePassword();
         user.setPassword(passwordEncoder.encode(rawPassword));
         user.setMustChangePassword(true);
+        user.setCredentialsInvalidatedAt(java.time.Instant.now());
         userRepository.save(user);
 
         // ENG-11 §2.4: Tüm aktif ve eski refresh token oturumlarını düşür

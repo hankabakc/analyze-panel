@@ -63,6 +63,9 @@ public class AppUser {
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.SMALLINT)
     private Integer grade;
 
+    @Column(name = "credentials_invalidated_at")
+    private java.time.Instant credentialsInvalidatedAt;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -119,6 +122,9 @@ public class AppUser {
 
     public Integer getGrade() { return grade; }
     public void setGrade(Integer grade) { this.grade = grade; }
+
+    public java.time.Instant getCredentialsInvalidatedAt() { return credentialsInvalidatedAt; }
+    public void setCredentialsInvalidatedAt(java.time.Instant credentialsInvalidatedAt) { this.credentialsInvalidatedAt = credentialsInvalidatedAt; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

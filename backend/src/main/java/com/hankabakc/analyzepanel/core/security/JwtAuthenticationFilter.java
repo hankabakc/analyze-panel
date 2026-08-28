@@ -83,10 +83,28 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
                 
                 if (jwtService.isTokenValid(jwt, userDetails.getUsername())) {
-                    userRepository.findByEmail(userEmail).ifPresent(user -> {
+                    java.util.Optional<com.hankabakc.analyzepanel.auth.entity.AppUser> userOpt = userRepository.findByEmail(userEmail);
+                    if (userOpt.isPresent()) {
+                        com.hankabakc.analyzepanel.auth.entity.AppUser user = userOpt.get();
+
+                        // T-013B / B-46 & ENG-11 §2.4: Oturum İptal (Credentials Invalidation) Denetimi
+                        // Şifre sıfırlama veya şifre değişikliği anından önce üretilmiş token'lar reddedilir.
+                        if (user.getCredentialsInvalidatedAt() != null) {
+                            java.util.Date issuedAt = jwtService.extractIssuedAt(jwt);
+                            if (issuedAt != null) {
+                                long iatEpochSecond = issuedAt.getTime() / 1000;
+                                long invalidatedEpochSecond = user.getCredentialsInvalidatedAt().getEpochSecond();
+                                if (iatEpochSecond < invalidatedEpochSecond) {
+                                    // Token eski oturuma ait; kimlik doğrulaması yapılmaz (401).
+                                    filterChain.doFilter(request, response);
+                                    return;
+                                }
+                            }
+                        }
+
                         request.setAttribute("userId", user.getId().toString());
                         request.setAttribute("role", user.getRole().name());
-                    });
+                    }
 
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             userDetails,

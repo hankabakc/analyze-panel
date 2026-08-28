@@ -394,4 +394,26 @@ public class MembershipIntegrationTest {
         assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatusCode());
         assertEquals("Yönetici hesabı için şifre sıfırlanamaz.", ex.getReason());
     }
+
+    @Test
+    @DisplayName("T-013B / B-46: resetUserPassword sonrası kullanıcının credentialsInvalidatedAt alanı güncellenir")
+    void testResetUserPassword_UpdatesCredentialsInvalidatedAt() {
+        CreateUserRequest request = new CreateUserRequest(
+                "Sıfırlama Zaman Damgası Öğrenci",
+                null,
+                UserRole.STUDENT,
+                11
+        );
+        CreatedUserResponse createdRes = membershipService.createUser(request);
+        java.util.UUID userId = createdRes.user().id();
+
+        AppUser beforeReset = userRepository.findById(userId).orElseThrow();
+        assertNull(beforeReset.getCredentialsInvalidatedAt());
+
+        membershipService.resetUserPassword(userId);
+
+        AppUser afterReset = userRepository.findById(userId).orElseThrow();
+        assertNotNull(afterReset.getCredentialsInvalidatedAt());
+        assertTrue(afterReset.getCredentialsInvalidatedAt().isAfter(java.time.Instant.now().minusSeconds(10)));
+    }
 }
