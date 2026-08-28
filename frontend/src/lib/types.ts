@@ -62,7 +62,7 @@ export interface LoginPayload {
  * ChangePasswordPayload: Zorunlu ilk şifre veya şifre güncelleme istek yükü (T-009 / T-011).
  */
 export interface ChangePasswordPayload {
-  currentPassword: string;
+  currentPassword?: string;
   newPassword: string;
 }
 

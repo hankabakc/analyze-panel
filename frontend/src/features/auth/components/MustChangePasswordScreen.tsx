@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -21,11 +21,9 @@ import {
 export function MustChangePasswordScreen() {
   const { user, changePassword, logout } = useAuth();
 
-  const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  const [showCurrentPass, setShowCurrentPass] = useState(false);
   const [showNewPass, setShowNewPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
 
@@ -36,18 +34,8 @@ export function MustChangePasswordScreen() {
     e.preventDefault();
     setValidationError(null);
 
-    if (!currentPassword.trim()) {
-      setValidationError("Lütfen mevcut geçici şifrenizi giriniz.");
-      return;
-    }
-
     if (newPassword.length < 12) {
       setValidationError("Yeni şifreniz en az 12 karakter uzunluğunda olmalıdır.");
-      return;
-    }
-
-    if (newPassword === currentPassword) {
-      setValidationError("Yeni şifreniz mevcut geçici şifrenizle aynı olamaz.");
       return;
     }
 
@@ -58,7 +46,7 @@ export function MustChangePasswordScreen() {
 
     setIsLoading(true);
     try {
-      await changePassword(currentPassword, newPassword);
+      await changePassword(newPassword);
       // Başarılı olduğunda auth-context içindeki user güncellenir (mustChangePassword: false)
       // ve App.tsx otomatik olarak dashboard'a geçiş yapar.
     } catch (err: unknown) {
@@ -112,32 +100,6 @@ export function MustChangePasswordScreen() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Mevcut Geçici Şifre */}
-              <div className="space-y-1.5 text-left">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">
-                  Mevcut Geçici Şifre *
-                </label>
-                <div className="relative">
-                  <Input
-                    type={showCurrentPass ? "text" : "password"}
-                    autoComplete="current-password"
-                    placeholder="Yöneticinizin verdiği şifre"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    disabled={isLoading}
-                    className="h-14 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-slate-900 font-bold px-5 text-sm pr-12 transition-all"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowCurrentPass(!showCurrentPass)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition-colors p-1"
-                    tabIndex={-1}
-                  >
-                    {showCurrentPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-
               {/* Yeni Şifre */}
               <div className="space-y-1.5 text-left">
                 <div className="flex items-center justify-between ml-4">
@@ -198,7 +160,7 @@ export function MustChangePasswordScreen() {
               {/* Güncelle Butonu */}
               <Button
                 type="submit"
-                disabled={isLoading || !currentPassword.trim() || newPassword.length < 12 || newPassword !== confirmPassword}
+                disabled={isLoading || newPassword.length < 12 || newPassword !== confirmPassword}
                 className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-xl active:scale-98 mt-2"
               >
                 {isLoading ? (

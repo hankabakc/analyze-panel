@@ -454,4 +454,73 @@ public class PasswordAuthIntegrationTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("bekleyin")));
     }
+
+    @Test
+    @DisplayName("T-015 / Kabul Kriteri 1: mustChangePassword=true iken currentPassword gönderilmeden şifre başarıyla değiştirilir")
+    void testChangePassword_MustChangePasswordTrue_DoesNotRequireCurrentPassword() throws Exception {
+        testUser.setMustChangePassword(true);
+        userRepository.save(testUser);
+
+        String accessToken = jwtService.generateToken(testUser.getEmail());
+        Cookie authCookie = new Cookie("access_token", accessToken);
+
+        ChangePasswordRequest changeReq = new ChangePasswordRequest(null, "BrandNewSecurePassword2026");
+
+        mockMvc.perform(post("/api/v1/auth/password/change")
+                        .with(csrf())
+                        .cookie(authCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(changeReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.mustChangePassword").value(false));
+
+        AppUser fresh = userRepository.findById(testUser.getId()).orElseThrow();
+        assertFalse(fresh.isMustChangePassword(), "mustChangePassword bayrağı false'a düşmelidir");
+        assertTrue(passwordEncoder.matches("BrandNewSecurePassword2026", fresh.getPassword()), "Yeni şifre kaydedilmiş olmalıdır");
+    }
+
+    @Test
+    @DisplayName("T-015 / Kabul Kriteri 2 (Güvenlik): mustChangePassword=false olan normal kullanıcı currentPassword göndermezse 400 döner")
+    void testChangePassword_MustChangePasswordFalse_RequiresCurrentPassword() throws Exception {
+        testUser.setMustChangePassword(false);
+        userRepository.save(testUser);
+
+        String accessToken = jwtService.generateToken(testUser.getEmail());
+        Cookie authCookie = new Cookie("access_token", accessToken);
+
+        ChangePasswordRequest changeReq = new ChangePasswordRequest(null, "BrandNewSecurePassword2026");
+
+        mockMvc.perform(post("/api/v1/auth/password/change")
+                        .with(csrf())
+                        .cookie(authCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(changeReq)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Mevcut şifre hatalı."));
+    }
+
+    @Test
+    @DisplayName("T-015 / Kabul Kriteri 3: mustChangePassword=true iken geçici şifrenin aynısı yeni şifre yapılırsa 400 döner ve bayrak düşmez")
+    void testChangePassword_SamePasswordAsTemporary_Rejected() throws Exception {
+        testUser.setMustChangePassword(true);
+        userRepository.save(testUser);
+
+        String accessToken = jwtService.generateToken(testUser.getEmail());
+        Cookie authCookie = new Cookie("access_token", accessToken);
+
+        // RAW_PASSWORD testUser'ın mevcut geçici şifresidir (Password123!)
+        ChangePasswordRequest changeReq = new ChangePasswordRequest(null, RAW_PASSWORD);
+
+        mockMvc.perform(post("/api/v1/auth/password/change")
+                        .with(csrf())
+                        .cookie(authCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(changeReq)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Yeni şifreniz mevcut şifrenizle aynı olamaz."));
+
+        AppUser fresh = userRepository.findById(testUser.getId()).orElseThrow();
+        assertTrue(fresh.isMustChangePassword(), "Geçersiz istekte mustChangePassword hâlâ true kalmalıdır");
+    }
 }

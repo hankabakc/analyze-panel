@@ -467,7 +467,6 @@ async function run() {
     // ADIM 5: 11 KARAKTERLİ ŞİFRE VE VALİDASYON TESTİ (K5)
     // -------------------------------------------------------------
     console.log("\n5. Adım: 11 karakterli yetersiz şifre deneniyor...");
-    await fillInput(page, 'input[placeholder*="verdiği şifre"]', cardInfo.password);
     await fillInput(page, 'input[placeholder*="12 karakterli"]', 'ShortPass12');
     await fillInput(page, 'input[placeholder*="tekrar yazınız"]', 'ShortPass12');
 
@@ -489,7 +488,6 @@ async function run() {
     console.log("\n6. Adım: 12+ karakterli güvenli yeni şifre belirleniyor...");
     const NEW_STUDENT_PASS = 'BrandNewSecureStudentPass2026';
     
-    await fillInput(page, 'input[placeholder*="verdiği şifre"]', cardInfo.password);
     await fillInput(page, 'input[placeholder*="12 karakterli"]', NEW_STUDENT_PASS);
     await fillInput(page, 'input[placeholder*="tekrar yazınız"]', NEW_STUDENT_PASS);
 

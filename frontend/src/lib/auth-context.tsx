@@ -14,7 +14,7 @@ interface AuthContextType {
   isAuthenticated: boolean;  // Oturumun açık olup olmadığı
   isLoading: boolean;        // İlk yükleme aşamasında mı?
   login: (email: string, password: string, rememberMe?: boolean) => Promise<User>;
-  changePassword: (currentPassword: string, newPassword: string) => Promise<User>;
+  changePassword: (newPassword: string, currentPassword?: string) => Promise<User>;
   requestOtp: (phone: string) => Promise<void>;
   verifyOtp: (phone: string, code: string, rememberMe?: boolean) => Promise<OtpVerifyResponse>;
   logout: () => Promise<void>;
@@ -80,9 +80,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   /**
-   * changePassword: Zorunlu ilk şifre veya şifre güncelleme işlemini gerçekleştirir (T-009 / T-011).
+   * changePassword: Zorunlu ilk şifre veya şifre güncelleme işlemini gerçekleştirir (T-009 / T-011 / T-015).
    */
-  const changePassword = async (currentPassword: string, newPassword: string): Promise<User> => {
+  const changePassword = async (newPassword: string, currentPassword?: string): Promise<User> => {
     try {
       const response = await authApi.changePassword({ currentPassword, newPassword });
       const updatedUser = response.data.data;

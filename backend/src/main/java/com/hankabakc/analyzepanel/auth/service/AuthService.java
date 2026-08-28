@@ -130,13 +130,16 @@ public class AuthService {
         AppUser user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kullanıcı bulunamadı."));
 
-        // Mevcut şifre varsa kontrol et
-        if (user.getPassword() != null && (request.currentPassword() == null || !passwordEncoder.matches(request.currentPassword(), user.getPassword()))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mevcut şifre hatalı.");
+        // T-015: Mevcut şifre kontrolü yalnızca mustChangePassword = false olan normal kullanıcılar için zorunludur.
+        // mustChangePassword = true olan ilk girişli kullanıcı şifresini saniyeler önce yazmıştır; tekrar sorulmaz (APP-01 §2.1).
+        if (user.getPassword() != null && !user.isMustChangePassword()) {
+            if (request.currentPassword() == null || !passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mevcut şifre hatalı.");
+            }
         }
 
-        // Yeni şifre eski şifre ile aynı olamaz
-        if (request.currentPassword() != null && request.currentPassword().equals(request.newPassword())) {
+        // T-015 / ENG-11 §1.1: Yeni şifre eski/geçici şifre ile aynı olamaz (Hash üzerinden denetlenir)
+        if (user.getPassword() != null && passwordEncoder.matches(request.newPassword(), user.getPassword())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Yeni şifreniz mevcut şifrenizle aynı olamaz.");
         }
 
