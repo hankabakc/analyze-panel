@@ -399,9 +399,9 @@ async function run() {
     await clickButtonWithText(page, 'Kullanıcı Ekle', true);
     await waitForTextInBody(page, 'Yeni Kullanıcı Ekle', 10000);
 
-    // Formu doldur (Telefonsuz Öğrenci)
+    // Formu doldur (Telefonsuz Öğrenci - T-016: 12. sınıf radio butonu seçilir)
     await fillInput(page, 'input[placeholder*="Ayşe Öztürk"]', 'Canberk Yıldız');
-    await fillInput(page, 'input[placeholder*="12-Fen"]', '12-B');
+    await page.click('input[value="12"]');
 
     // "Hesabı Oluştur" butonuna tıkla
     await clickButtonWithText(page, 'Hesabı Oluştur', true);

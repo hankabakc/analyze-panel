@@ -160,7 +160,7 @@ public class AuthController {
                 user.getFullName(),
                 user.getRole(),
                 user.getStatus(),
-                user.getStudentClass(),
+                user.getGrade(),
                 user.isMustChangePassword()
         );
         return ApiResponse.success(userDto, "Kullanıcı bilgileri alındı.");

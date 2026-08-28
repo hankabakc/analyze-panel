@@ -105,7 +105,7 @@ public class AuthService {
                 user.getFullName(),
                 user.getRole(),
                 user.getStatus(),
-                user.getStudentClass(),
+                user.getGrade(),
                 user.isMustChangePassword()
         );
 
@@ -165,7 +165,7 @@ public class AuthService {
                 user.getFullName(),
                 user.getRole(),
                 user.getStatus(),
-                user.getStudentClass(),
+                user.getGrade(),
                 user.isMustChangePassword()
         );
 
@@ -270,7 +270,7 @@ public class AuthService {
                     user.getFullName(),
                     user.getRole(),
                     user.getStatus(),
-                    user.getStudentClass(),
+                    user.getGrade(),
                     user.isMustChangePassword()
             );
 

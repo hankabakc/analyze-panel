@@ -79,7 +79,7 @@ public class MembershipSecurityIntegrationTest {
                 "Güvenlik Testi Öğretmen",
                 TEST_PHONE,
                 UserRole.STUDENT,
-                "10-A"
+                10
         );
 
         mockMvc.perform(post("/api/v1/membership/users")
@@ -97,7 +97,7 @@ public class MembershipSecurityIntegrationTest {
                 "Güvenlik Testi Öğrenci",
                 TEST_PHONE,
                 UserRole.STUDENT,
-                "10-A"
+                10
         );
 
         mockMvc.perform(post("/api/v1/membership/users")
@@ -114,7 +114,7 @@ public class MembershipSecurityIntegrationTest {
                 "Anonim İstek",
                 TEST_PHONE,
                 UserRole.STUDENT,
-                "10-A"
+                10
         );
 
         mockMvc.perform(post("/api/v1/membership/users")

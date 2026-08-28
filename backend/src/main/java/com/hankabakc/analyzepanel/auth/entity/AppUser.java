@@ -59,8 +59,9 @@ public class AppUser {
     @Column(nullable = false, length = 20)
     private UserStatus status;
 
-    @Column(name = "student_class", length = 20)
-    private String studentClass;
+    @Column(name = "grade")
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.SMALLINT)
+    private Integer grade;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -75,17 +76,17 @@ public class AppUser {
         this(email, phoneNumber, fullName, role, status, null, null, false);
     }
 
-    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, String studentClass) {
-        this(email, phoneNumber, fullName, role, status, studentClass, null, false);
+    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, Integer grade) {
+        this(email, phoneNumber, fullName, role, status, grade, null, false);
     }
 
-    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, String studentClass, String password, boolean mustChangePassword) {
+    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, Integer grade, String password, boolean mustChangePassword) {
         this.email = email;
         this.phoneNumber = phoneNumber;
         this.fullName = fullName;
         this.role = role;
         this.status = status;
-        this.studentClass = studentClass;
+        this.grade = grade;
         this.password = password;
         this.mustChangePassword = mustChangePassword;
         this.createdAt = LocalDateTime.now();
@@ -116,8 +117,8 @@ public class AppUser {
     public UserStatus getStatus() { return status; }
     public void setStatus(UserStatus status) { this.status = status; }
 
-    public String getStudentClass() { return studentClass; }
-    public void setStudentClass(String studentClass) { this.studentClass = studentClass; }
+    public Integer getGrade() { return grade; }
+    public void setGrade(Integer grade) { this.grade = grade; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
@@ -143,7 +144,7 @@ public class AppUser {
                 ", fullName='" + fullName + '\'' +
                 ", role=" + role +
                 ", status=" + status +
-                ", studentClass='" + studentClass + '\'' +
+                ", grade=" + grade +
                 ", mustChangePassword=" + mustChangePassword +
                 '}';
     }

@@ -247,7 +247,7 @@ public class PasswordAuthIntegrationTest {
                 "Askıdaki Öğrenci",
                 UserRole.STUDENT,
                 UserStatus.REJECTED,
-                "10-B",
+                10,
                 passwordEncoder.encode(RAW_PASSWORD),
                 false
         );
@@ -314,7 +314,7 @@ public class PasswordAuthIntegrationTest {
         Cookie authCookie = new Cookie("access_token", accessToken);
 
         // 1. Korumalı yönetim ucuna istek -> 403 Forbidden dönmeli (K5)
-        CreateUserRequest userReq = new CreateUserRequest("Öğrenci Test", "5559991122", UserRole.STUDENT, "9-A");
+        CreateUserRequest userReq = new CreateUserRequest("Öğrenci Test", "5559991122", UserRole.STUDENT, 9);
         mockMvc.perform(post("/api/v1/membership/users")
                         .with(csrf())
                         .cookie(authCookie)
@@ -371,7 +371,7 @@ public class PasswordAuthIntegrationTest {
         String newAccessToken = jwtService.generateToken(freshUser.getEmail());
         Cookie newAuthCookie = new Cookie("access_token", newAccessToken);
 
-        CreateUserRequest userReq = new CreateUserRequest("Öğrenci Test", "5559991122", UserRole.STUDENT, "9-A");
+        CreateUserRequest userReq = new CreateUserRequest("Öğrenci Test", "5559991122", UserRole.STUDENT, 9);
         mockMvc.perform(post("/api/v1/membership/users")
                         .with(csrf())
                         .cookie(newAuthCookie)

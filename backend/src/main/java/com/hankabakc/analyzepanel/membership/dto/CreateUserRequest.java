@@ -1,10 +1,11 @@
 package com.hankabakc.analyzepanel.membership.dto;
 
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 
 /**
  * CreateUserRequest: Yöneticinin yeni öğretmen veya öğrenci hesabı açması için veri transfer nesnesi (DTO).
@@ -13,7 +14,7 @@ import jakarta.validation.constraints.Size;
  * <ul>
  *   <li>T-010 / K1: Telefon numarası isteğe bağlıdır (boş veya 10 haneli olabilir).</li>
  *   <li>T-004 / K2 / ENG-12 §2.3: E-posta alanı DTO'da yer almaz; sunucu tarafından ad-soyad ile üretilir.</li>
- *   <li>T-004 / K3: studentClass yalnızca role = STUDENT durumunda zorunludur (servis katmanında denetlenir).</li>
+ *   <li>T-016 / S-010: Sınıf seviyesi (grade) 5 ile 12 arasında tam sayıdır, yalnızca role = STUDENT durumunda zorunludur.</li>
  * </ul>
  */
 public record CreateUserRequest(
@@ -26,6 +27,7 @@ public record CreateUserRequest(
     @NotNull(message = "Rol seçimi zorunludur")
     UserRole role,
 
-    @Size(max = 20, message = "Sınıf bilgisi en fazla 20 karakter olabilir")
-    String studentClass
+    @Min(value = 5, message = "Sınıf seviyesi en az 5 olmalıdır.")
+    @Max(value = 12, message = "Sınıf seviyesi en fazla 12 olabilir.")
+    Integer grade
 ) {}

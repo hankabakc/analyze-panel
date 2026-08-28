@@ -81,13 +81,16 @@ public class MembershipService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu telefon numarası zaten kayıtlı.");
         }
 
-        // Sınıf/Şube denetimi (Yalnızca öğrenci için zorunlu)
-        String studentClass = null;
+        // Sınıf seviyesi denetimi (T-016: Yalnızca öğrenci için zorunlu ve 5-12 arası olmalıdır)
+        Integer grade = null;
         if (request.role() == UserRole.STUDENT) {
-            if (request.studentClass() == null || request.studentClass().isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Öğrenci için sınıf/şube bilgisi zorunludur.");
+            if (request.grade() == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Öğrenci için sınıf seviyesi seçilmelidir.");
             }
-            studentClass = request.studentClass().trim();
+            if (request.grade() < 5 || request.grade() > 12) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sınıf seviyesi 5 ile 12 arasında olmalıdır.");
+            }
+            grade = request.grade();
         }
 
         // K6: Otomatik iç kimlik e-postası üretimi
@@ -103,7 +106,7 @@ public class MembershipService {
             request.fullName().trim(),
             request.role(),
             UserStatus.ACTIVE,
-            studentClass,
+            grade,
             encodedPassword,
             true
         );
@@ -116,7 +119,7 @@ public class MembershipService {
             user.getFullName(),
             user.getRole(),
             user.getStatus(),
-            user.getStudentClass(),
+            user.getGrade(),
             user.isMustChangePassword()
         );
 
@@ -129,7 +132,7 @@ public class MembershipService {
     @Transactional(readOnly = true)
     public List<UserDto> getPendingUsers() {
         return userRepository.findAllByStatus(UserStatus.PENDING).stream()
-                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass(), u.isMustChangePassword()))
+                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getGrade(), u.isMustChangePassword()))
                 .toList();
     }
 
@@ -140,7 +143,7 @@ public class MembershipService {
     @Transactional(readOnly = true)
     public List<UserDto> getActiveTeachers() {
         return userRepository.findAllByRoleAndStatus(UserRole.TEACHER, UserStatus.ACTIVE).stream()
-                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass(), u.isMustChangePassword()))
+                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getGrade(), u.isMustChangePassword()))
                 .toList();
     }
 
@@ -151,7 +154,7 @@ public class MembershipService {
     @Transactional(readOnly = true)
     public List<UserDto> getActiveStudents() {
         return userRepository.findAllByRoleAndStatus(UserRole.STUDENT, UserStatus.ACTIVE).stream()
-                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass(), u.isMustChangePassword()))
+                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getGrade(), u.isMustChangePassword()))
                 .toList();
     }
 
@@ -182,7 +185,7 @@ public class MembershipService {
                 .getResultList();
         
         return users.stream()
-                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass(), u.isMustChangePassword()))
+                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getGrade(), u.isMustChangePassword()))
                 .toList();
     }
 
@@ -200,7 +203,7 @@ public class MembershipService {
                 .getResultList();
 
         return users.stream()
-                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getStudentClass(), u.isMustChangePassword()))
+                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getGrade(), u.isMustChangePassword()))
                 .toList();
     }
 

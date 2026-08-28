@@ -37,11 +37,11 @@ export default function ManagerDashboard() {
   const [selectedTeacher, setSelectedTeacher] = useState<string | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<string | null>(null);
 
-  // Yeni Kullanıcı Ekleme Form State'i (T-004 / T-010)
+  // Yeni Kullanıcı Ekleme Form State'i (T-004 / T-010 / T-016)
   const [createFullName, setCreateFullName] = useState("");
   const [createPhone, setCreatePhone] = useState("");
   const [createRole, setCreateRole] = useState<"STUDENT" | "TEACHER">("STUDENT");
-  const [createStudentClass, setCreateStudentClass] = useState("");
+  const [createGrade, setCreateGrade] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Tek Seferlik Şifre Gösterim State'i (T-010 / K3)
@@ -98,10 +98,10 @@ export default function ManagerDashboard() {
       const response = await membershipApi.rejectUser(userId);
       if (response.data.success) {
         toast.info(response.data.message);
-        setPendingUsers(prev => prev.filter(u => u.id !== userId));
+        loadData();
       }
     } catch {
-      toast.error("İşlem başarısız.");
+      toast.error("Reddetme başarısız.");
     }
   };
 
@@ -117,6 +117,7 @@ export default function ManagerDashboard() {
       const response = await membershipApi.pairStudentTeacher(selectedStudent, selectedTeacher);
       if (response.data.success) {
         toast.success("Eşleştirme başarıyla tamamlandı.");
+        setSelectedTeacher(null);
         setSelectedStudent(null);
       }
     } catch {
@@ -144,7 +145,7 @@ export default function ManagerDashboard() {
   };
 
   /**
-   * handleCreateUser: Yöneticinin yeni bir öğrenci veya öğretmen hesabı açmasını sağlar (T-004 / T-010).
+   * handleCreateUser: Yöneticinin yeni bir öğrenci veya eğitmen hesabı açmasını sağlar (T-004 / T-010 / T-016).
    */
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,8 +158,8 @@ export default function ManagerDashboard() {
       toast.error("Telefon numarası 10 haneli olmalıdır.");
       return;
     }
-    if (createRole === "STUDENT" && !createStudentClass.trim()) {
-      toast.error("Öğrenci için sınıf/şube bilgisi zorunludur.");
+    if (createRole === "STUDENT" && createGrade === null) {
+      toast.error("Öğrenci için sınıf seviyesi seçilmelidir.");
       return;
     }
 
@@ -168,7 +169,7 @@ export default function ManagerDashboard() {
         fullName: createFullName.trim(),
         phoneNumber: rawPhone.length === 10 ? rawPhone : undefined,
         role: createRole,
-        studentClass: createRole === "STUDENT" ? createStudentClass.trim() : undefined,
+        grade: createRole === "STUDENT" && createGrade !== null ? createGrade : undefined,
       });
 
       if (response.data.success) {
@@ -181,7 +182,7 @@ export default function ManagerDashboard() {
         });
         setCreateFullName("");
         setCreatePhone("");
-        setCreateStudentClass("");
+        setCreateGrade(null);
         setCreateRole("STUDENT");
         loadData();
       }
@@ -322,9 +323,9 @@ export default function ManagerDashboard() {
                             <p className="text-[10px] font-bold text-slate-400">{s.email}</p>
                           </div>
                           <div className="flex items-center gap-2">
-                            {s.studentClass && (
+                            {s.grade && (
                               <span className="text-[9px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-lg">
-                                {s.studentClass}
+                                {s.grade}. Sınıf
                               </span>
                             )}
                             <span className="text-[9px] font-black uppercase tracking-widest text-cyan-600 bg-cyan-50 px-2.5 py-1 rounded-lg">
@@ -503,21 +504,37 @@ export default function ManagerDashboard() {
                    </div>
                  </div>
 
-                 {/* Sınıf / Şube (Yalnızca Öğrenci için görünür - K3) */}
+                 {/* Sınıf Seviyesi (Yalnızca Öğrenci için görünür - T-016 / IST-02 §3) */}
                  {createRole === "STUDENT" && (
-                   <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
-                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">
-                       Sınıf / Şube *
-                     </label>
-                     <Input 
-                       placeholder="Örn: 12-Fen, 11-A, LGS-1" 
-                       maxLength={20}
-                       value={createStudentClass} 
-                       onChange={(e) => setCreateStudentClass(e.target.value)} 
-                       disabled={isSubmitting}
-                       className="h-16 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-emerald-500 font-bold px-6 text-sm"
-                     />
-                   </div>
+                   <fieldset className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300 border-0 p-0 m-0">
+                     <legend className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4 mb-2">
+                       Sınıf Seviyesi *
+                     </legend>
+                     <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                       {[5, 6, 7, 8, 9, 10, 11, 12].map((g) => (
+                         <label
+                           key={g}
+                           className={`flex flex-col items-center justify-center p-3 rounded-2xl border-2 cursor-pointer transition-all ${
+                             createGrade === g
+                               ? "border-emerald-500 bg-emerald-50 text-emerald-900 shadow-sm font-black"
+                               : "border-slate-50 bg-slate-50 text-slate-700 hover:border-slate-200 font-bold"
+                           }`}
+                         >
+                           <input
+                             type="radio"
+                             name="grade"
+                             value={g}
+                             checked={createGrade === g}
+                             onChange={() => setCreateGrade(g)}
+                             disabled={isSubmitting}
+                             className="sr-only"
+                           />
+                           <span className="text-base">{g}</span>
+                           <span className="text-[9px] font-bold text-slate-400">Sınıf</span>
+                         </label>
+                       ))}
+                     </div>
+                   </fieldset>
                  )}
 
                  {/* Kaydet Butonu */}
@@ -527,7 +544,7 @@ export default function ManagerDashboard() {
                      isSubmitting || 
                      !createFullName.trim() || 
                      (cleanPhone(createPhone).length > 0 && cleanPhone(createPhone).length !== 10) || 
-                     (createRole === "STUDENT" && !createStudentClass.trim())
+                     (createRole === "STUDENT" && createGrade === null)
                    }
                    className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-xl active:scale-98 mt-4"
                  >
@@ -631,9 +648,9 @@ export default function ManagerDashboard() {
                           >
                              <div className="flex items-center justify-between">
                                <h5 className="font-black text-sm tracking-tight text-slate-900">{student.fullName}</h5>
-                               {student.studentClass && (
+                               {student.grade && (
                                  <span className="text-[8px] font-black uppercase text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
-                                   {student.studentClass}
+                                   {student.grade}. Sınıf
                                  </span>
                                )}
                              </div>

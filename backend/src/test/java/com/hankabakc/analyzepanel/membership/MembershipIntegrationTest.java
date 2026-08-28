@@ -72,13 +72,13 @@ public class MembershipIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-004 / T-010: Öğretmen oluşturulur -> ACTIVE doğar, sınıfı null kalır, şifre üretilir, e-posta otomatik üretilir")
+    @DisplayName("T-004 / T-010 / T-016: Öğretmen oluşturulur -> ACTIVE doğar, sınıfı null kalır, şifre üretilir, e-posta otomatik üretilir")
     void testCreateTeacher_Success() {
         CreateUserRequest request = new CreateUserRequest(
                 "Mehmet Demir",
                 PHONE_T1,
                 UserRole.TEACHER,
-                "12-A" // Öğretmene gönderilse bile yutulmalı (K3)
+                12 // Öğretmene gönderilse bile yutulmalı (K3 / T-016)
         );
 
         CreatedUserResponse res = membershipService.createUser(request);
@@ -90,14 +90,14 @@ public class MembershipIntegrationTest {
         assertTrue(created.mustChangePassword());
         assertEquals(UserRole.TEACHER, created.role());
         assertEquals(UserStatus.ACTIVE, created.status());
-        assertNull(created.studentClass(), "Öğretmen oluşturulurken sınıf bilgisi null olmalıdır");
+        assertNull(created.grade(), "Öğretmen oluşturulurken sınıf bilgisi null olmalıdır");
         assertEquals("mehmet.demir@analyzepanel.local", created.email());
 
         // Veritabanından doğrudan doğrula
         Optional<AppUser> userOpt = userRepository.findByPhoneNumber(PHONE_T1);
         assertTrue(userOpt.isPresent());
         assertEquals(UserStatus.ACTIVE, userOpt.get().getStatus());
-        assertNull(userOpt.get().getStudentClass());
+        assertNull(userOpt.get().getGrade());
         assertNotNull(userOpt.get().getPassword());
         assertTrue(userOpt.get().isMustChangePassword());
     }
@@ -109,7 +109,7 @@ public class MembershipIntegrationTest {
                 "Ayşe Öztürk",
                 PHONE_S1,
                 UserRole.STUDENT,
-                "12-Fen"
+                12
         );
         CreatedUserResponse res1 = membershipService.createUser(req1);
         assertEquals("ayse.ozturk@analyzepanel.local", res1.user().email());
@@ -118,11 +118,11 @@ public class MembershipIntegrationTest {
                 "Ayşe Öztürk",
                 PHONE_S2,
                 UserRole.STUDENT,
-                "11-A"
+                11
         );
         CreatedUserResponse res2 = membershipService.createUser(req2);
         assertEquals("ayse.ozturk2@analyzepanel.local", res2.user().email());
-        assertEquals("11-A", res2.user().studentClass());
+        assertEquals(11, res2.user().grade());
     }
 
     @Test
@@ -164,7 +164,7 @@ public class MembershipIntegrationTest {
                 "Öğrenci Bir",
                 PHONE_S1,
                 UserRole.STUDENT,
-                "10-B"
+                10
         );
         membershipService.createUser(req1);
 
@@ -172,7 +172,7 @@ public class MembershipIntegrationTest {
                 "Öğrenci İki",
                 PHONE_S1,
                 UserRole.STUDENT,
-                "11-C"
+                11
         );
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
@@ -184,13 +184,13 @@ public class MembershipIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-004: Öğrenci için sınıf/şube girilmezse 400 ile reddedilir")
-    void testStudentWithoutClass_Rejected() {
+    @DisplayName("T-016: Öğrenci için sınıf seviyesi girilmezse 400 ile reddedilir")
+    void testStudentWithoutGrade_Rejected() {
         CreateUserRequest request = new CreateUserRequest(
                 "Sınıfsız Öğrenci",
                 PHONE_S1,
                 UserRole.STUDENT,
-                "   "
+                null
         );
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
@@ -198,17 +198,45 @@ public class MembershipIntegrationTest {
         );
 
         assertEquals(400, ex.getStatusCode().value());
-        assertTrue(ex.getReason().contains("sınıf/şube bilgisi zorunludur"));
+        assertTrue(ex.getReason().contains("sınıf seviyesi seçilmelidir"));
     }
 
     @Test
-    @DisplayName("B-11 İş Kuralı: Öğretmen için studentClass gönderilse bile yok sayılır ve null kaydedilir")
-    void testCreateTeacher_StudentClassExplicitlyIgnored() {
+    @DisplayName("T-016: Öğrenci için 5-12 dışındaki sınıf seviyeleri (4 ve 13) 400 ile reddedilir")
+    void testStudentWithInvalidGrade_Rejected() {
+        CreateUserRequest reqLow = new CreateUserRequest(
+                "Düşük Sınıf Öğrenci",
+                PHONE_S1,
+                UserRole.STUDENT,
+                4
+        );
+        ResponseStatusException exLow = assertThrows(ResponseStatusException.class, () ->
+                membershipService.createUser(reqLow)
+        );
+        assertEquals(400, exLow.getStatusCode().value());
+        assertTrue(exLow.getReason().contains("5 ile 12 arasında olmalıdır"));
+
+        CreateUserRequest reqHigh = new CreateUserRequest(
+                "Yüksek Sınıf Öğrenci",
+                PHONE_S1,
+                UserRole.STUDENT,
+                13
+        );
+        ResponseStatusException exHigh = assertThrows(ResponseStatusException.class, () ->
+                membershipService.createUser(reqHigh)
+        );
+        assertEquals(400, exHigh.getStatusCode().value());
+        assertTrue(exHigh.getReason().contains("5 ile 12 arasında olmalıdır"));
+    }
+
+    @Test
+    @DisplayName("B-11 İş Kuralı: Öğretmen için grade gönderilse bile yok sayılır ve null kaydedilir")
+    void testCreateTeacher_GradeExplicitlyIgnored() {
         CreateUserRequest request = new CreateUserRequest(
                 "Mehmet Demir",
                 PHONE_T1,
                 UserRole.TEACHER,
-                "12-Fen" // İstemci veya saldırgan sınıf alanı gönderdi
+                12 // İstemci veya saldırgan sınıf alanı gönderdi
         );
 
         CreatedUserResponse res = membershipService.createUser(request);
@@ -216,12 +244,12 @@ public class MembershipIntegrationTest {
 
         assertNotNull(created);
         assertEquals(UserRole.TEACHER, created.role());
-        assertNull(created.studentClass(), "Dönen UserDto içinde studentClass null olmalıdır");
+        assertNull(created.grade(), "Dönen UserDto içinde grade null olmalıdır");
 
         // Doğrudan veritabanı kaydını doğrula
         Optional<AppUser> userOpt = userRepository.findByPhoneNumber(PHONE_T1);
         assertTrue(userOpt.isPresent());
-        assertNull(userOpt.get().getStudentClass(), "Veritabanındaki AppUser kaydında studentClass null olmalıdır");
+        assertNull(userOpt.get().getGrade(), "Veritabanındaki AppUser kaydında grade null olmalıdır");
     }
 
     // ==========================================
@@ -235,7 +263,7 @@ public class MembershipIntegrationTest {
                 "Telefonsuz Öğrenci",
                 null,
                 UserRole.STUDENT,
-                "10-A"
+                10
         );
 
         CreatedUserResponse res = membershipService.createUser(request);
@@ -246,12 +274,14 @@ public class MembershipIntegrationTest {
         assertTrue(res.generatedPassword().length() >= 12);
         assertEquals("telefonsuz.ogrenci@analyzepanel.local", res.user().email());
         assertTrue(res.user().mustChangePassword());
+        assertEquals(10, res.user().grade());
 
         // Veritabanı doğrulaması
         AppUser user = userRepository.findById(res.user().id()).orElseThrow();
         assertNull(user.getPhoneNumber(), "Telefonsuz kullanıcının phone_number alanı veritabanında NULL olmalıdır");
         assertNotNull(user.getPassword(), "Şifre hash'lenmiş olmalıdır");
         assertTrue(user.isMustChangePassword());
+        assertEquals(10, user.getGrade());
     }
 
     @Test
@@ -261,7 +291,7 @@ public class MembershipIntegrationTest {
                 "Ali Can",
                 null,
                 UserRole.STUDENT,
-                "11-A"
+                11
         );
         CreatedUserResponse res1 = membershipService.createUser(req1);
         assertNotNull(res1.user().id());
@@ -270,7 +300,7 @@ public class MembershipIntegrationTest {
                 "Ali Can",
                 "   ", // Boşluklu dize de null'a çevrilmeli
                 UserRole.STUDENT,
-                "11-B"
+                11
         );
         CreatedUserResponse res2 = membershipService.createUser(req2);
         assertNotNull(res2.user().id());
@@ -290,7 +320,7 @@ public class MembershipIntegrationTest {
                 "Telefonsuz Öğrenci",
                 null,
                 UserRole.STUDENT,
-                "12-MF"
+                12
         );
         CreatedUserResponse res = membershipService.createUser(request);
         String plainPassword = res.generatedPassword();

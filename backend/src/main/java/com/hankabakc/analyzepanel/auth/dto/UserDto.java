@@ -20,10 +20,10 @@ public record UserDto(
     String fullName,
     UserRole role,
     UserStatus status,
-    String studentClass,
+    Integer grade,
     boolean mustChangePassword
 ) {
-    public UserDto(UUID id, String email, String fullName, UserRole role, UserStatus status, String studentClass) {
-        this(id, email, fullName, role, status, studentClass, false);
+    public UserDto(UUID id, String email, String fullName, UserRole role, UserStatus status, Integer grade) {
+        this(id, email, fullName, role, status, grade, false);
     }
 }

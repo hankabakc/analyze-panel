@@ -37,7 +37,7 @@ export interface User {
   fullName: string;
   role: UserRole;
   status: UserStatus;
-  studentClass?: string | null;
+  grade?: number | null;
   mustChangePassword?: boolean;
 }
 
@@ -67,13 +67,13 @@ export interface ChangePasswordPayload {
 }
 
 /**
- * CreateUserPayload: Yöneticinin yeni kullanıcı oluşturma istek yükü (T-004 / T-010).
+ * CreateUserPayload: Yöneticinin yeni kullanıcı oluşturma istek yükü (T-004 / T-010 / T-016).
  */
 export interface CreateUserPayload {
   fullName: string;
   phoneNumber?: string;
   role: 'STUDENT' | 'TEACHER';
-  studentClass?: string;
+  grade?: number;
 }
 
 /**
