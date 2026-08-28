@@ -145,6 +145,32 @@ export default function ManagerDashboard() {
   };
 
   /**
+   * handleResetPassword: Yöneticinin kullanıcı için yeni geçici şifre üretmesini sağlar (T-013).
+   * Kullanıcının tüm açık oturumlarını düşürür ve yeni şifreyi tek seferlik kartla gösterir.
+   */
+  const handleResetPassword = async (user: User) => {
+    const confirmed = window.confirm(
+      `"${user.fullName}" kullanıcısının şifresini sıfırlamak istediğinize emin misiniz?\n\nKullanıcının tüm açık oturumları sonlandırılacak ve yeni bir geçici şifre üretilecektir.`
+    );
+    if (!confirmed) return;
+
+    try {
+      const response = await membershipApi.resetUserPassword(user.id);
+      if (response.data.success && response.data.data) {
+        toast.success(response.data.message || "Yeni geçici şifre üretildi.");
+        setCreatedUserInfo({
+          fullName: response.data.data.user.fullName,
+          email: response.data.data.user.email,
+          password: response.data.data.generatedPassword,
+          role: response.data.data.user.role,
+        });
+      }
+    } catch {
+      toast.error("Şifre sıfırlama işlemi başarısız oldu.");
+    }
+  };
+
+  /**
    * handleCreateUser: Yöneticinin yeni bir öğrenci veya eğitmen hesabı açmasını sağlar (T-004 / T-010 / T-016).
    */
   const handleCreateUser = async (e: React.FormEvent) => {
@@ -229,7 +255,82 @@ export default function ManagerDashboard() {
 
   return (
     <div className="flex min-h-[80vh] gap-12 animate-in fade-in duration-700">
-      
+      {/* TEK SEFERLİK ŞİFRE GÖSTERİM MODALI (T-010 / T-013 / K3, K4) */}
+      {createdUserInfo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <Card className="max-w-md w-full rounded-[3rem] border-2 border-emerald-500/30 bg-white shadow-2xl p-8 sm:p-10 space-y-6 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-200 shrink-0">
+                <KeyRound className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="text-lg font-black text-slate-900 tracking-tight">Geçici Giriş Bilgileri</h3>
+                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-100 px-3 py-1 rounded-lg">
+                  {createdUserInfo.role}
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 flex items-start gap-3">
+              <Info className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+              <p className="text-xs font-bold text-amber-900 leading-relaxed">
+                ⚠️ Bu şifre güvenlik protokolü gereği veritabanında saklanmaz ve <strong>bir daha gösterilmeyecektir</strong>. Lütfen bilgileri kaydedip kullanıcıya iletiniz.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {/* Ad Soyad */}
+              <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100 flex items-center justify-between">
+                <div>
+                  <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Ad Soyad</p>
+                  <p className="text-sm font-black text-slate-900">{createdUserInfo.fullName}</p>
+                </div>
+              </div>
+
+              {/* E-Posta */}
+              <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100 flex items-center justify-between">
+                <div>
+                  <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Giriş E-Postası</p>
+                  <p className="text-sm font-black text-slate-900 font-mono">{createdUserInfo.email}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(createdUserInfo.email, "email")}
+                  className="p-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition-all active:scale-95"
+                  title="E-postayı Kopyala"
+                >
+                  {copiedEmail ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                </button>
+              </div>
+
+              {/* Şifre */}
+              <div className="bg-emerald-50/60 rounded-2xl p-4 border border-emerald-100 flex items-center justify-between">
+                <div>
+                  <p className="text-[9px] font-black text-emerald-700 uppercase tracking-widest">Geçici Şifre (Tek Seferlik)</p>
+                  <p className="text-base font-black text-slate-900 font-mono tracking-wider">{createdUserInfo.password}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(createdUserInfo.password, "password")}
+                  className="p-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-200 transition-all active:scale-95"
+                  title="Şifreyi Kopyala"
+                >
+                  {copiedPassword ? <Check className="h-4 w-4 text-white" /> : <Copy className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              onClick={() => setCreatedUserInfo(null)}
+              className="w-full h-14 rounded-2xl font-black text-xs uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white shadow-lg"
+            >
+              Bilgileri Kaydettim / Kapat
+            </Button>
+          </Card>
+        </div>
+      )}
+
       {/* SaaS SIDEBAR */}
       <aside className="w-80 shrink-0 space-y-8">
         <div className="bg-white rounded-[3rem] p-4 shadow-xl shadow-slate-100/50 border border-slate-50">
@@ -292,14 +393,25 @@ export default function ManagerDashboard() {
                       <p className="text-slate-400 text-xs py-8 text-center font-bold">Kayıtlı öğretmen bulunmuyor.</p>
                     ) : (
                       activeTeachers.map(t => (
-                        <div key={t.id} className="p-4 rounded-2xl bg-slate-50 flex items-center justify-between">
-                          <div>
-                            <p className="font-black text-sm text-slate-900">{t.fullName}</p>
-                            <p className="text-[10px] font-bold text-slate-400">{t.email}</p>
+                        <div key={t.id} className="p-4 rounded-2xl bg-slate-50 flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="font-black text-sm text-slate-900 truncate">{t.fullName}</p>
+                            <p className="text-[10px] font-bold text-slate-400 truncate">{t.email}</p>
                           </div>
-                          <span className="text-[9px] font-black uppercase tracking-widest text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">
-                            Eğitmen
-                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleResetPassword(t)}
+                              className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-50 hover:text-amber-700 text-slate-600 border border-slate-200 hover:border-amber-200 transition-all flex items-center gap-1 text-[9px] font-black uppercase tracking-wider"
+                              title="Yeni Geçici Şifre Üret"
+                            >
+                              <KeyRound className="h-3.5 w-3.5 text-amber-600" />
+                              <span>Şifre Sıfırla</span>
+                            </button>
+                            <span className="text-[9px] font-black uppercase tracking-widest text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">
+                              Eğitmen
+                            </span>
+                          </div>
                         </div>
                       ))
                     )}
@@ -317,12 +429,21 @@ export default function ManagerDashboard() {
                       <p className="text-slate-400 text-xs py-8 text-center font-bold">Kayıtlı öğrenci bulunmuyor.</p>
                     ) : (
                       activeStudents.map(s => (
-                        <div key={s.id} className="p-4 rounded-2xl bg-slate-50 flex items-center justify-between">
-                          <div>
-                            <p className="font-black text-sm text-slate-900">{s.fullName}</p>
-                            <p className="text-[10px] font-bold text-slate-400">{s.email}</p>
+                        <div key={s.id} className="p-4 rounded-2xl bg-slate-50 flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="font-black text-sm text-slate-900 truncate">{s.fullName}</p>
+                            <p className="text-[10px] font-bold text-slate-400 truncate">{s.email}</p>
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleResetPassword(s)}
+                              className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-50 hover:text-amber-700 text-slate-600 border border-slate-200 hover:border-amber-200 transition-all flex items-center gap-1 text-[9px] font-black uppercase tracking-wider"
+                              title="Yeni Geçici Şifre Üret"
+                            >
+                              <KeyRound className="h-3.5 w-3.5 text-amber-600" />
+                              <span>Şifre Sıfırla</span>
+                            </button>
                             {s.grade && (
                               <span className="text-[9px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-lg">
                                 {s.grade}. Sınıf
@@ -351,79 +472,6 @@ export default function ManagerDashboard() {
                 </p>
              </div>
 
-             {/* TEK SEFERLİK ŞİFRE GÖSTERİM KARTI (T-010 / K3, K4) */}
-             {createdUserInfo && (
-               <Card className="rounded-[3rem] border-2 border-emerald-500/30 bg-emerald-50/50 shadow-2xl p-8 sm:p-10 space-y-6 animate-in zoom-in-95 duration-300">
-                 <div className="flex items-center gap-4">
-                   <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-200">
-                     <KeyRound className="h-6 w-6" />
-                   </div>
-                   <div>
-                     <h3 className="text-lg font-black text-emerald-950 tracking-tight">Kullanıcı Başarıyla Oluşturuldu!</h3>
-                     <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-200/60 px-3 py-1 rounded-lg">
-                       {createdUserInfo.role}
-                     </span>
-                   </div>
-                 </div>
-
-                 <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 flex items-start gap-3">
-                   <Info className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-                   <p className="text-xs font-bold text-amber-900 leading-relaxed">
-                     ⚠️ Bu şifre güvenlik protokolü gereği veritabanında saklanmaz ve <strong>bir daha gösterilmeyecektir</strong>. Lütfen bilgileri kaydedip kullanıcıya iletiniz.
-                   </p>
-                 </div>
-
-                 <div className="space-y-3">
-                   {/* Ad Soyad */}
-                   <div className="bg-white rounded-2xl p-4 border border-emerald-100 flex items-center justify-between">
-                     <div>
-                       <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Ad Soyad</p>
-                       <p className="text-sm font-black text-slate-900">{createdUserInfo.fullName}</p>
-                     </div>
-                   </div>
-
-                   {/* E-Posta */}
-                   <div className="bg-white rounded-2xl p-4 border border-emerald-100 flex items-center justify-between">
-                     <div>
-                       <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Giriş E-Postası</p>
-                       <p className="text-sm font-black text-slate-900 font-mono">{createdUserInfo.email}</p>
-                     </div>
-                     <button
-                       type="button"
-                       onClick={() => copyToClipboard(createdUserInfo.email, "email")}
-                       className="p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 transition-all active:scale-95"
-                       title="E-postayı Kopyala"
-                     >
-                       {copiedEmail ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-                     </button>
-                   </div>
-
-                   {/* İlk Şifre */}
-                   <div className="bg-white rounded-2xl p-4 border border-emerald-100 flex items-center justify-between">
-                     <div>
-                       <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest">İlk Şifre (Tek Seferlik)</p>
-                       <p className="text-base font-black text-slate-900 font-mono tracking-wider">{createdUserInfo.password}</p>
-                     </div>
-                     <button
-                       type="button"
-                       onClick={() => copyToClipboard(createdUserInfo.password, "password")}
-                       className="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-all active:scale-95"
-                       title="Şifreyi Kopyala"
-                     >
-                       {copiedPassword ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-                     </button>
-                   </div>
-                 </div>
-
-                 <Button
-                   type="button"
-                   onClick={() => setCreatedUserInfo(null)}
-                   className="w-full h-14 rounded-2xl font-black text-xs uppercase tracking-widest bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-200"
-                 >
-                   Tamamlandı / Yeni Kullanıcı Ekle
-                 </Button>
-               </Card>
-             )}
 
              <Card className="rounded-[3rem] border-0 shadow-2xl bg-white overflow-hidden p-8 sm:p-12">
                <form onSubmit={handleCreateUser} className="space-y-6">

@@ -84,6 +84,14 @@ export interface CreatedUserResponse {
   generatedPassword: string;
 }
 
+/**
+ * ResetPasswordResponse: Yöneticinin kullanıcı şifresini sıfırlaması sonucu dönen yanıt tipi (T-013).
+ */
+export interface ResetPasswordResponse {
+  user: User;
+  generatedPassword: string;
+}
+
 // Backend'deki AnalysisResponse DTO'su ile eşleşen tipler
 export interface AnalysisData {
   id: string;

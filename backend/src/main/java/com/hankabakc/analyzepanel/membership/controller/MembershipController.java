@@ -124,4 +124,22 @@ public class MembershipController {
         membershipService.pairStudentWithTeacher(request);
         return ApiResponse.success(null, "Eşleştirme işlemi başarıyla tamamlandı.");
     }
+
+    /**
+     * resetUserPassword: Yöneticinin bir öğretmen veya öğrenci için yeni geçici şifre üretmesini sağlar (T-013).
+     * 
+     * <p>Güvenlik Standartları:</p>
+     * <ul>
+     *   <li>Yalnızca MANAGER rolüne açıktır (ENG-11 §3.1).</li>
+     *   <li>Denetim izi için @AuditAction("PASSWORD_RESET") ile işaretlenir (APP-03 §4).</li>
+     *   <li>Üretilen geçici şifre yalnızca bu yanıtta döner (APP-01 §2.2, ENG-10 §1).</li>
+     * </ul>
+     */
+    @PostMapping("/users/{id}/password/reset")
+    @PreAuthorize("hasRole('MANAGER')")
+    @AuditAction("PASSWORD_RESET")
+    public ApiResponse<com.hankabakc.analyzepanel.membership.dto.ResetPasswordResponse> resetUserPassword(@PathVariable UUID id) {
+        com.hankabakc.analyzepanel.membership.dto.ResetPasswordResponse response = membershipService.resetUserPassword(id);
+        return ApiResponse.success(response, "Kullanıcı için yeni geçici şifre başarıyla üretildi.");
+    }
 }

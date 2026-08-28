@@ -1,6 +1,7 @@
 package com.hankabakc.analyzepanel.membership;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.membership.dto.CreateUserRequest;
@@ -145,6 +146,97 @@ public class MembershipSecurityIntegrationTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.user.role").value("TEACHER"))
                 .andExpect(jsonPath("$.data.user.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.generatedPassword").isNotEmpty())
+                .andExpect(jsonPath("$.data.user.password").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("T-013 Rol Kapısı: TEACHER rolü ile POST /membership/users/{id}/password/reset çağrısı 403 Forbidden ile engellenir")
+    @WithMockUser(roles = "TEACHER")
+    void testResetPassword_AsTeacher_ReturnsForbidden() throws Exception {
+        AppUser student = new AppUser(
+                "guvenlik.testi.ogrenci1@analyzepanel.local",
+                null,
+                "Güvenlik Öğrenci",
+                UserRole.STUDENT,
+                com.hankabakc.analyzepanel.auth.enums.UserStatus.ACTIVE,
+                11,
+                "$2a$12$e8Fj0...",
+                false
+        );
+        student = userRepository.save(student);
+
+        mockMvc.perform(post("/api/v1/membership/users/" + student.getId() + "/password/reset")
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("T-013 Rol Kapısı: STUDENT rolü ile POST /membership/users/{id}/password/reset çağrısı 403 Forbidden ile engellenir")
+    @WithMockUser(roles = "STUDENT")
+    void testResetPassword_AsStudent_ReturnsForbidden() throws Exception {
+        AppUser teacher = new AppUser(
+                "guvenlik.testi.ogretmen1@analyzepanel.local",
+                null,
+                "Güvenlik Öğretmen",
+                UserRole.TEACHER,
+                com.hankabakc.analyzepanel.auth.enums.UserStatus.ACTIVE,
+                null,
+                "$2a$12$e8Fj0...",
+                false
+        );
+        teacher = userRepository.save(teacher);
+
+        mockMvc.perform(post("/api/v1/membership/users/" + teacher.getId() + "/password/reset")
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("T-013 Yetki Sınırı: Hedef MANAGER olduğunda POST /membership/users/{id}/password/reset 400 Bad Request döner")
+    @WithMockUser(roles = "MANAGER")
+    void testResetPassword_TargetIsManager_ReturnsBadRequest() throws Exception {
+        AppUser manager = new AppUser(
+                "guvenlik.testi.manager2@analyzepanel.local",
+                null,
+                "İkinci Yönetici",
+                UserRole.MANAGER,
+                com.hankabakc.analyzepanel.auth.enums.UserStatus.ACTIVE,
+                null,
+                "$2a$12$e8Fj0...",
+                false
+        );
+        manager = userRepository.save(manager);
+
+        mockMvc.perform(post("/api/v1/membership/users/" + manager.getId() + "/password/reset")
+                        .with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Yönetici hesabı için şifre sıfırlanamaz."));
+    }
+
+    @Test
+    @DisplayName("T-013 Mutlu Yol: MANAGER rolü ile öğrenci şifresi sıfırlanır, tek seferlik şifre döner ve UserDto içinde şifre bulunmaz")
+    @WithMockUser(roles = "MANAGER")
+    void testResetPassword_AsManager_Succeeds() throws Exception {
+        AppUser student = new AppUser(
+                "guvenlik.testi.ogrenci2@analyzepanel.local",
+                null,
+                "Güvenlik Öğrenci 2",
+                UserRole.STUDENT,
+                com.hankabakc.analyzepanel.auth.enums.UserStatus.ACTIVE,
+                12,
+                "$2a$12$e8Fj0...",
+                false
+        );
+        student = userRepository.save(student);
+
+        mockMvc.perform(post("/api/v1/membership/users/" + student.getId() + "/password/reset")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.user.id").value(student.getId().toString()))
+                .andExpect(jsonPath("$.data.user.mustChangePassword").value(true))
                 .andExpect(jsonPath("$.data.generatedPassword").isNotEmpty())
                 .andExpect(jsonPath("$.data.user.password").doesNotExist());
     }

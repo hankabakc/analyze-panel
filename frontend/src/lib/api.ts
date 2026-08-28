@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
-import type { ApiResponse, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, OtpVerifyResponse, User } from './types';
+import type { ApiResponse, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, OtpVerifyResponse, ResetPasswordResponse, User } from './types';
 
 /**
  * api: Uygulama genelinde backend ile iletişim kurmak için kullanılan Axios instance'ı.
@@ -175,6 +175,10 @@ export const membershipApi = {
   // Giriş yapan öğrencinin kendi öğretmenlerini getirir
   getMyTeachers: () => 
     api.get<ApiResponse<User[]>>('/membership/my-teachers'),
+
+  // Bir kullanıcının şifresini sıfırlar ve yeni geçici şifre üretir (T-013)
+  resetUserPassword: (userId: string) => 
+    api.post<ApiResponse<ResetPasswordResponse>>(`/membership/users/${userId}/password/reset`),
 };
 
 /**

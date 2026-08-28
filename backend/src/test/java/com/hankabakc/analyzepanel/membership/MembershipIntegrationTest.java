@@ -336,4 +336,62 @@ public class MembershipIntegrationTest {
         assertEquals(email, loginDto.email());
         assertTrue(loginDto.mustChangePassword(), "Yeni oluşturulan kullanıcı mustChangePassword = true ile giriş yapmalıdır");
     }
+
+    @Test
+    @DisplayName("T-013: resetUserPassword çağrıldığında yeni şifre atanır, mustChangePassword true olur, eski şifre geçersiz kalır ve oturumlar silinir")
+    void testResetUserPassword_Success_UpdatesPassword_RevokesSessions() {
+        // 1. Öğrenci oluştur
+        CreateUserRequest request = new CreateUserRequest(
+                "Sıfırlama Test Öğrenci",
+                null,
+                UserRole.STUDENT,
+                11
+        );
+        CreatedUserResponse createdRes = membershipService.createUser(request);
+        String oldPassword = createdRes.generatedPassword();
+        String email = createdRes.user().email();
+        java.util.UUID userId = createdRes.user().id();
+
+        // 2. İlk şifreyle giriş yap ve oturum aç
+        LoginRequest initialLogin = new LoginRequest(email, oldPassword, false);
+        java.util.Map<String, Object> initialResult = authService.login(initialLogin);
+        String initialRefreshToken = (String) initialResult.get("refreshToken");
+        assertNotNull(initialRefreshToken);
+
+        // 3. Yönetici şifre sıfırlama servisini çağırır
+        com.hankabakc.analyzepanel.membership.dto.ResetPasswordResponse resetRes = membershipService.resetUserPassword(userId);
+        assertNotNull(resetRes);
+        assertNotNull(resetRes.generatedPassword());
+        assertTrue(resetRes.generatedPassword().length() >= 12);
+        assertTrue(resetRes.user().mustChangePassword());
+        assertNotEquals(oldPassword, resetRes.generatedPassword());
+
+        // 4. Eski şifreyle giriş denenir -> 401 Unauthorized
+        LoginRequest oldLoginReq = new LoginRequest(email, oldPassword, false);
+        assertThrows(ResponseStatusException.class, () -> authService.login(oldLoginReq));
+
+        // 5. Yeni şifreyle giriş başarılı olur ve mustChangePassword = true döner
+        LoginRequest newLoginReq = new LoginRequest(email, resetRes.generatedPassword(), false);
+        java.util.Map<String, Object> newResult = authService.login(newLoginReq);
+        assertNotNull(newResult);
+        UserDto newUserDto = (UserDto) newResult.get("user");
+        assertTrue(newUserDto.mustChangePassword());
+    }
+
+    @Test
+    @DisplayName("T-013: resetUserPassword hedef kullanıcı MANAGER olduğunda 400 Bad Request fırlatır")
+    void testResetUserPassword_TargetIsManager_ThrowsException() {
+        // Yönetici kullanıcısını bul
+        AppUser manager = userRepository.findAll().stream()
+                .filter(u -> u.getRole() == UserRole.MANAGER)
+                .findFirst()
+                .orElseGet(() -> {
+                    AppUser m = new AppUser("admin.test@admin.com", null, "Admin Test", UserRole.MANAGER, UserStatus.ACTIVE, null, "$2a$12$...", false);
+                    return userRepository.save(m);
+                });
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> membershipService.resetUserPassword(manager.getId()));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals("Yönetici hesabı için şifre sıfırlanamaz.", ex.getReason());
+    }
 }

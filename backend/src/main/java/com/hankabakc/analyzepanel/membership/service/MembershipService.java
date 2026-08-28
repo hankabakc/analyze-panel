@@ -16,6 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.hankabakc.analyzepanel.auth.service.RefreshTokenService;
+import com.hankabakc.analyzepanel.membership.dto.ResetPasswordResponse;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -31,6 +34,7 @@ public class MembershipService {
     private final GeneratedEmailFactory generatedEmailFactory;
     private final PasswordGenerator passwordGenerator;
     private final PasswordEncoder passwordEncoder;
+    private final RefreshTokenService refreshTokenService;
 
     /**
      * Constructor Injection: Gerekli bağımlılıklar enjekte edilir (Pure Java).
@@ -40,13 +44,15 @@ public class MembershipService {
             EntityManager entityManager,
             GeneratedEmailFactory generatedEmailFactory,
             PasswordGenerator passwordGenerator,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            RefreshTokenService refreshTokenService
     ) {
         this.userRepository = userRepository;
         this.entityManager = entityManager;
         this.generatedEmailFactory = generatedEmailFactory;
         this.passwordGenerator = passwordGenerator;
         this.passwordEncoder = passwordEncoder;
+        this.refreshTokenService = refreshTokenService;
     }
 
     /**
@@ -240,5 +246,53 @@ public class MembershipService {
                 .setParameter("sId", studentId)
                 .getSingleResult();
         return count > 0;
+    }
+
+    /**
+     * resetUserPassword: Yöneticinin bir öğretmen veya öğrenci için yeni geçici şifre üretmesini sağlar (T-013).
+     * 
+     * <p>Güvenlik ve Mühendislik Kuralları (ENG-11 §1.1, §2.4, §3.1 / APP-01 §2.1, §2.2):</p>
+     * <ul>
+     *   <li>1. Hedef kullanıcı yoksa 404 NOT_FOUND döner.</li>
+     *   <li>2. Hedef kullanıcı MANAGER rolündeyse 400 BAD_REQUEST ile işlem reddedilir (Yetki devralma engeli).</li>
+     *   <li>3. PasswordGenerator ile en az 12 karakterlik güvenli şifre üretilir ve BCrypt cost 12 ile hash'lenir.</li>
+     *   <li>4. mustChangePassword = true olarak ayarlanır (kullanıcı ilk girişte şifre değiştirmek zorundadır).</li>
+     *   <li>5. ENG-11 §2.4: Kullanıcının tüm açık oturumları (refresh tokens) derhal sonlandırılır.</li>
+     *   <li>6. Şifre loga yazılmaz; yalnızca bu metodun tek seferlik yanıtında (ResetPasswordResponse) döner.</li>
+     * </ul>
+     * 
+     * @param userId Şifresi sıfırlanacak kullanıcının benzersiz kimliği
+     * @return Yeni şifre ve kullanıcı DTO'sunu içeren ResetPasswordResponse
+     */
+    @Transactional
+    public ResetPasswordResponse resetUserPassword(UUID userId) {
+        AppUser user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kullanıcı bulunamadı."));
+
+        // Yönetici şifresi bu panelden sıfırlanamaz (Güvenlik / Yetki devralma engeli)
+        if (user.getRole() == UserRole.MANAGER) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Yönetici hesabı için şifre sıfırlanamaz.");
+        }
+
+        // K3, K4: Güvenli şifre üretimi ve BCrypt hashleme
+        String rawPassword = passwordGenerator.generateReadablePassword();
+        user.setPassword(passwordEncoder.encode(rawPassword));
+        user.setMustChangePassword(true);
+        userRepository.save(user);
+
+        // ENG-11 §2.4: Tüm aktif ve eski refresh token oturumlarını düşür
+        refreshTokenService.deleteByUserId(user);
+
+        UserDto userDto = new UserDto(
+                user.getId(),
+                user.getEmail(),
+                user.getFullName(),
+                user.getRole(),
+                user.getStatus(),
+                user.getGrade(),
+                user.isMustChangePassword()
+        );
+
+        return new ResetPasswordResponse(userDto, rawPassword);
     }
 }
