@@ -67,6 +67,14 @@ export interface ChangePasswordPayload {
 }
 
 /**
+ * OtpRequestResult: Kod gönderme isteği başarılı olduğunda dönen yanıt (T-017).
+ * Bir sonraki isteğin ne kadar sonra kabul edileceğini sunucu bildirir; istemci tahmin etmez.
+ */
+export interface OtpRequestResult {
+  nextAllowedInSeconds: number;
+}
+
+/**
  * CreateUserPayload: Yöneticinin yeni kullanıcı oluşturma istek yükü (T-004 / T-010 / T-016).
  */
 export interface CreateUserPayload {

@@ -184,10 +184,13 @@ public class AuthService {
      * T-014: Kademeli gecikme ölçüsü "karşılıksız kalan kod sayısı"na bağlanmıştır. Başarılı doğrulamadan sonra
      * eşik taban seviyeye (60 sn) döner. Kod yakma ile eşikten kaçış engellenir.
      * Bekletme durumunda 429 Too Many Requests ve Retry-After başlığı döndürülür (ENG-07 §2).
-     * 
+     * T-017: Kod başarıyla gönderildiğinde, bir sonraki isteğin ne kadar sonra kabul edileceği döndürülür.
+     * İstemci bu süreyi tahmin etmez; kararı sunucu verir (APP-01 §2.1).
+     *
      * @param phoneNumber Doğrulama kodunun gönderileceği telefon numarası
+     * @return Bir sonraki kod isteğinin kabul edileceği ana kadar geçmesi gereken saniye
      */
-    public void sendOtp(String phoneNumber) {
+    public int sendOtp(String phoneNumber) {
         LocalDateTime oneHourAgo = LocalDateTime.now().minusHours(1);
 
         // 1. Bu numaraya ait son 1 saatteki en son başarılı doğrulanmış kodu bul (T-014)
@@ -205,15 +208,8 @@ public class AuthService {
                 cutoffTime
         );
 
-        // 3. Kademeli gecikme eşiğini belirle (0-2 kod: 60sn, 3-5 kod: 3dk, 6+ kod: 10dk)
-        int requiredSeconds;
-        if (countUnverified <= 2) {
-            requiredSeconds = 60;
-        } else if (countUnverified <= 5) {
-            requiredSeconds = 180; // 3 dakika
-        } else {
-            requiredSeconds = 600; // 10 dakika
-        }
+        // 3. Kademeli gecikme eşiğini belirle
+        int requiredSeconds = cooldownSecondsFor(countUnverified);
 
         // 4. Bu numaraya ait en son üretilen kodu bul (used/verified durumuna bakılmaksızın son istek)
         Optional<OtpCode> lastOtpOpt = otpCodeRepository.findTopByPhoneNumberOrderByCreatedAtDesc(phoneNumber);
@@ -234,6 +230,27 @@ public class AuthService {
         }
 
         otpService.createAndSendOtp(phoneNumber);
+
+        // T-017: Yeni üretilen kod da karşılıksızdır; bir sonraki isteğin eşiği bu sayıya göre hesaplanır.
+        // Böylece istemci 60 saniyeyi tahmin etmek yerine gerçek süreyi öğrenir.
+        return cooldownSecondsFor(countUnverified + 1);
+    }
+
+    /**
+     * cooldownSecondsFor: Karşılıksız kalan kod sayısına göre kademeli gecikme süresini verir (T-014 / T-017).
+     * 0-2 kod: 60 sn · 3-5 kod: 180 sn · 6+ kod: 600 sn.
+     *
+     * @param unverifiedCount Cutoff zamanından sonra karşılıksız kalan kod sayısı
+     * @return İki kod isteği arasında geçmesi gereken saniye
+     */
+    private int cooldownSecondsFor(long unverifiedCount) {
+        if (unverifiedCount <= 2) {
+            return 60;
+        }
+        if (unverifiedCount <= 5) {
+            return 180; // 3 dakika
+        }
+        return 600; // 10 dakika
     }
 
     /**

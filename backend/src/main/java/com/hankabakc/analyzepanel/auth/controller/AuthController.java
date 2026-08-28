@@ -3,6 +3,7 @@ package com.hankabakc.analyzepanel.auth.controller;
 import com.hankabakc.analyzepanel.auth.dto.ChangePasswordRequest;
 import com.hankabakc.analyzepanel.auth.dto.LoginRequest;
 import com.hankabakc.analyzepanel.auth.dto.OtpRequestRequest;
+import com.hankabakc.analyzepanel.auth.dto.OtpRequestResponse;
 import com.hankabakc.analyzepanel.auth.dto.OtpVerifyRequest;
 import com.hankabakc.analyzepanel.auth.dto.OtpVerifyResponse;
 import com.hankabakc.analyzepanel.auth.dto.UserDto;
@@ -106,9 +107,9 @@ public class AuthController {
      */
     @PostMapping("/otp/request")
     @AuditAction("OTP_REQUEST")
-    public ApiResponse<Void> requestOtp(@Valid @RequestBody OtpRequestRequest request) {
-        authService.sendOtp(request.phoneNumber());
-        return ApiResponse.success(null, "Doğrulama kodu gönderildi.");
+    public ApiResponse<OtpRequestResponse> requestOtp(@Valid @RequestBody OtpRequestRequest request) {
+        int nextAllowedInSeconds = authService.sendOtp(request.phoneNumber());
+        return ApiResponse.success(new OtpRequestResponse(nextAllowedInSeconds), "Doğrulama kodu gönderildi.");
     }
 
     /**

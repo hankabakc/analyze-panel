@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
-import type { ApiResponse, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, OtpVerifyResponse, ResetPasswordResponse, User } from './types';
+import type { ApiResponse, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, OtpRequestResult, OtpVerifyResponse, ResetPasswordResponse, User } from './types';
 
 /**
  * api: Uygulama genelinde backend ile iletişim kurmak için kullanılan Axios instance'ı.
@@ -120,7 +120,7 @@ export const authApi = {
 
   // 1. Adım: Telefon numarasına tek kullanımlık SMS OTP kodu gönderir
   requestOtp: (phoneNumber: string) => 
-    api.post<ApiResponse<void>>('/auth/otp/request', { phoneNumber }),
+    api.post<ApiResponse<OtpRequestResult>>('/auth/otp/request', { phoneNumber }),
     
   // 2. Adım: OTP kodunu doğrular (registered: true -> user; false -> kapalı sistem bildirimi)
   verifyOtp: (phoneNumber: string, code: string, rememberMe?: boolean) => 

@@ -83,9 +83,9 @@ export function AuthController() {
 
     setIsLoading(true);
     try {
-      await requestOtp(rawPhone);
+      const nextAllowedInSeconds = await requestOtp(rawPhone);
       setStep("code");
-      setCooldown(60); // 60 saniyelik taban sayacı başlat
+      setCooldown(nextAllowedInSeconds); // T-017: süreyi sunucu bildirir, istemci tahmin etmez
     } catch (err: unknown) {
       // T-014C / B-38 & B-40: Hız sınırı (429) durumunda adım DEĞİŞTİRİLMEZ (telefon adımında kalınır),
       // sayaç doğrudan sunucunun Retry-After başlığından beslenir.
@@ -110,8 +110,8 @@ export function AuthController() {
 
     setIsLoading(true);
     try {
-      await requestOtp(rawPhone);
-      setCooldown(60);
+      const nextAllowedInSeconds = await requestOtp(rawPhone);
+      setCooldown(nextAllowedInSeconds); // T-017: süreyi sunucu bildirir
       setCode("");
     } catch (err: unknown) {
       // T-014C / B-40: Hız sınırı (429) durumunda Retry-After başlığından gelen süreyi sayaca bağla
@@ -259,13 +259,16 @@ export function AuthController() {
         </div>
       </div>
 
-      <Button 
-        type="submit" 
-        disabled={isLoading || cleanPhone(phoneNumber).length !== 10}
+      {/* T-017 / B-51: Hız sınırına takıldığında kalan süre bu adımda da görünür ve buton kilitlenir. */}
+      <Button
+        type="submit"
+        disabled={isLoading || cooldown > 0 || cleanPhone(phoneNumber).length !== 10}
         className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-lg active:scale-98"
       >
         {isLoading ? (
           <Loader2 className="h-5 w-5 animate-spin" />
+        ) : cooldown > 0 ? (
+          <>Yeni Kod İçin {cooldown} Saniye</>
         ) : (
           <>
             Doğrulama Kodu Gönder <ArrowRight className="ml-2 h-5 w-5" />

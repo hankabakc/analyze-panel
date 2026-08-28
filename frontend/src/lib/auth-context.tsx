@@ -15,7 +15,7 @@ interface AuthContextType {
   isLoading: boolean;        // İlk yükleme aşamasında mı?
   login: (email: string, password: string, rememberMe?: boolean) => Promise<User>;
   changePassword: (newPassword: string, currentPassword?: string) => Promise<User>;
-  requestOtp: (phone: string) => Promise<void>;
+  requestOtp: (phone: string) => Promise<number>;
   verifyOtp: (phone: string, code: string, rememberMe?: boolean) => Promise<OtpVerifyResponse>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
@@ -101,11 +101,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /**
    * requestOtp: Telefon numarasına tek kullanımlık SMS OTP kodu gönderir.
+   * T-017: Bir sonraki isteğin kaç saniye sonra kabul edileceğini sunucudan alıp döndürür;
+   * istemci bu süreyi tahmin etmez (APP-01 §2.1).
    */
-  const requestOtp = async (phone: string): Promise<void> => {
+  const requestOtp = async (phone: string): Promise<number> => {
     try {
       const response = await authApi.requestOtp(phone);
       toast.success(response.data.message || "Doğrulama kodu gönderildi.");
+      return response.data.data?.nextAllowedInSeconds ?? 60;
     } catch (error: unknown) {
       let message = "Kod gönderilemedi.";
       if (axios.isAxiosError(error)) {

@@ -1,6 +1,7 @@
 import { AuthProvider, useAuth } from './lib/auth-context';
 import { AuthController } from './features/auth/components/AuthForms';
 import { MustChangePasswordScreen } from './features/auth/components/MustChangePasswordScreen';
+import { ChangePasswordScreen } from './features/auth/components/ChangePasswordScreen';
 import ManagerDashboard from './pages/ManagerDashboard';
 import TeacherDashboard from './pages/TeacherDashboard';
 import StudentDashboard from './pages/StudentDashboard';
@@ -8,7 +9,7 @@ import AnalysisDetail from './pages/AnalysisDetail';
 import CumulativeAnalysis from './pages/CumulativeAnalysis';
 import { Toaster } from 'sonner';
 import { LogOut, LayoutDashboard, Settings, User, Bell, Search } from 'lucide-react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 
 /**
  * RoleBasedDashboard: Kullanıcının rolüne göre ana sayfasını belirler.
@@ -29,6 +30,8 @@ function RoleBasedDashboard() {
  */
 function AppContent() {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   if (isLoading) return (
     <div className="h-screen w-full flex flex-col items-center justify-center gap-6 bg-[#F8FAFC]">
@@ -73,15 +76,25 @@ function AppContent() {
           </div>
           <div className="hidden lg:flex items-center gap-10">
             {[
-                { label: 'Dashboard', icon: LayoutDashboard, active: true },
-                { label: 'Raporlar', icon: Search, active: false },
-                { label: 'Bildirimler', icon: Bell, active: false },
-                { label: 'Ayarlar', icon: Settings, active: false }
-            ].map((item) => (
-                <button key={item.label} className={`flex items-center gap-2.5 font-black text-[10px] uppercase tracking-[0.2em] transition-all hover:text-cyan-600 ${item.active ? 'text-cyan-600 border-b-2 border-cyan-500 pb-2' : 'text-slate-400 pb-2'}`}>
-                  <item.icon className="h-4 w-4" /> {item.label}
-                </button>
-            ))}
+                { label: 'Dashboard', icon: LayoutDashboard, path: '/' },
+                { label: 'Raporlar', icon: Search, path: undefined },
+                { label: 'Bildirimler', icon: Bell, path: undefined },
+                // T-018: Şifre değiştirme ekranı buradan açılır; nav paylaşıldığı için üç rolde de erişilebilir.
+                { label: 'Ayarlar', icon: Settings, path: '/sifre-degistir' }
+            ].map((item) => {
+                const active = item.path !== undefined && location.pathname === item.path;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => { if (item.path) navigate(item.path); }}
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex items-center gap-2.5 font-black text-[10px] uppercase tracking-[0.2em] transition-all hover:text-cyan-600 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 ${active ? 'text-cyan-600 border-b-2 border-cyan-500 pb-2' : 'text-slate-400 pb-2'}`}
+                  >
+                    <item.icon className="h-4 w-4" /> {item.label}
+                  </button>
+                );
+            })}
           </div>
         </div>
         
@@ -102,6 +115,7 @@ function AppContent() {
       <main className="flex-1 container mx-auto py-16 px-12">
         <Routes>
           <Route path="/" element={<RoleBasedDashboard />} />
+          <Route path="/sifre-degistir" element={<ChangePasswordScreen />} />
           <Route path="/analysis/:reportId" element={<AnalysisDetail />} />
           <Route path="/analysis/cumulative/:studentId" element={<CumulativeAnalysis />} />
           <Route path="*" element={<Navigate to="/" />} />
