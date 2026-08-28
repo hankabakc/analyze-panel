@@ -11,6 +11,7 @@ import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
 import com.hankabakc.analyzepanel.auth.repository.RefreshTokenRepository;
+import com.hankabakc.analyzepanel.auth.service.AuthService;
 import com.hankabakc.analyzepanel.auth.service.JwtService;
 import com.hankabakc.analyzepanel.auth.service.MockPasswordBreachChecker;
 import com.hankabakc.analyzepanel.auth.service.RefreshTokenService;
@@ -83,6 +84,12 @@ public class PasswordAuthIntegrationTest {
 
     @Autowired
     private MockPasswordBreachChecker breachChecker;
+
+    @Autowired
+    private com.hankabakc.analyzepanel.membership.service.MembershipService membershipService;
+
+    @Autowired
+    private AuthService authService;
 
     private final String TEST_EMAIL = "sifre.test@analyzepanel.local";
     private final String TEST_PHONE = "5550009988";
@@ -568,5 +575,64 @@ public class PasswordAuthIntegrationTest {
                         .cookie(newAccessCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value(testUser.getEmail()));
+    }
+
+    @Test
+    @DisplayName("T-013C / B-48: Yönetici şifreyi sıfırladıktan sonra (mustChangePassword=true iken) eski token ile hesap devralma 401 alır")
+    void testResetPasswordByManager_OldAccessTokenCannotHijackAccount_Returns401() throws Exception {
+        // 1. Yeni bir öğrenci oluşturulur (mustChangePassword = true olarak başlar)
+        com.hankabakc.analyzepanel.membership.dto.CreateUserRequest createReq = 
+                new com.hankabakc.analyzepanel.membership.dto.CreateUserRequest(
+                        "B48 Test Öğrenci",
+                        null,
+                        UserRole.STUDENT,
+                        10
+                );
+        var createRes = membershipService.createUser(createReq);
+        AppUser student = userRepository.findById(createRes.user().id()).orElseThrow();
+
+        // 2. Öğrenci ilk şifresiyle giriş yapmış gibi eski access token üretilir (T0)
+        String oldAccessToken = jwtService.generateToken(student.getEmail());
+        Cookie oldCookie = new Cookie("access_token", oldAccessToken);
+
+        // Zaman damgasının sonraki saniyeye geçmesi için 1.1 sn bekle
+        Thread.sleep(1100);
+
+        // 3. Yönetici öğrencinin şifresini sıfırlar (T1 > T0, mustChangePassword=true, credentialsInvalidatedAt güncellenir)
+        var resetRes = membershipService.resetUserPassword(student.getId());
+        String newTempPassword = resetRes.generatedPassword();
+
+        // 4. B-46 Saldırı Yolu: Saldırgan oldAccessToken ile /auth/password/change'e yalnızca newPassword gönderir
+        // (T-015 gereği mustChangePassword=true iken currentPassword zorunlu değildir).
+        // credentialsInvalidatedAt kontrolü sayesinde bu istek 401 Unauthorized almalıdır!
+        ChangePasswordRequest hijackReq = new ChangePasswordRequest(null, "AttackerHijackedPassword2026");
+        mockMvc.perform(post("/api/v1/auth/password/change")
+                        .with(csrf())
+                        .cookie(oldCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(hijackReq)))
+                .andExpect(status().isUnauthorized());
+
+        // 5. Saldırganın oldAccessToken ile /auth/me çağrısı da 401 Unauthorized almalıdır
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .cookie(oldCookie))
+                .andExpect(status().isUnauthorized());
+
+        // 6. Öğrenci yöneticinin verdiği yeni geçici şifre ile giriş yapar ve şifresini başarıyla değiştirir
+        LoginRequest newLoginReq = new LoginRequest(student.getEmail(), newTempPassword, false);
+        var loginResult = authService.login(newLoginReq);
+        String freshAccessToken = (String) loginResult.get("accessToken");
+        Cookie freshCookie = new Cookie("access_token", freshAccessToken);
+
+        ChangePasswordRequest legitimateChangeReq = new ChangePasswordRequest(null, "StudentRealPassword2026");
+        mockMvc.perform(post("/api/v1/auth/password/change")
+                        .with(csrf())
+                        .cookie(freshCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(legitimateChangeReq)))
+                .andExpect(status().isOk());
+
+        AppUser updatedStudent = userRepository.findById(student.getId()).orElseThrow();
+        assertFalse(updatedStudent.isMustChangePassword(), "Şifre başarıyla değiştiğinde mustChangePassword false olmalıdır");
     }
 }
