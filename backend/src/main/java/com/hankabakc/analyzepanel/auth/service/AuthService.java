@@ -10,7 +10,6 @@ import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository;
 import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;

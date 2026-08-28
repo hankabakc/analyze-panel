@@ -33,9 +33,4 @@ public interface OtpCodeRepository extends JpaRepository<OtpCode, UUID> {
      * ve karşılıksız kalmış (is_verified = false) toplam OTP kodu sayısını hesaplar.
      */
     long countByPhoneNumberAndVerifiedFalseAndCreatedAtAfter(String phoneNumber, LocalDateTime after);
-
-    /**
-     * Geriye dönük uyumluluk ve istatistik amaçlı toplam OTP sayısı sorgulama.
-     */
-    long countByPhoneNumberAndCreatedAtAfter(String phoneNumber, LocalDateTime after);
 }

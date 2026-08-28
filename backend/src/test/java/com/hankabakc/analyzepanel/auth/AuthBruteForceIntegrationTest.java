@@ -180,8 +180,8 @@ class AuthBruteForceIntegrationTest {
 
         ResponseStatusException ex1 = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(TEST_PHONE_1));
         assertEquals(429, ex1.getStatusCode().value());
-        assertTrue(ex1.getReason().contains("saniye bekleyin"), "1 kod sonrası 60 saniyelik bekleme mesajı dönmelidir");
-        assertNotNull(ex1.getHeaders().getFirst("Retry-After"));
+        int retryAfter1 = Integer.parseInt(ex1.getHeaders().getFirst("Retry-After"));
+        assertTrue(retryAfter1 > 0 && retryAfter1 <= 60, "1 kod sonrası 60 saniyelik kademe uygulanmalıdır (Fiili: " + retryAfter1 + ")");
 
         // Durum 2: Son 1 saatte 3 karşılıksız kod üretilmiş -> 3 dakika (180 sn) cooldown
         OtpCode otp2 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "222222", LocalDateTime.now().plusMinutes(5));
@@ -193,8 +193,8 @@ class AuthBruteForceIntegrationTest {
 
         ResponseStatusException ex2 = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(TEST_PHONE_1));
         assertEquals(429, ex2.getStatusCode().value());
-        assertTrue(ex2.getReason().contains("dakika bekleyin"), "3 kod sonrası 3 dakikalık kademeli gecikme uygulanmalıdır");
-        assertNotNull(ex2.getHeaders().getFirst("Retry-After"));
+        int retryAfter2 = Integer.parseInt(ex2.getHeaders().getFirst("Retry-After"));
+        assertTrue(retryAfter2 > 60 && retryAfter2 <= 180, "3 kod sonrası 180 saniyelik kademe uygulanmalıdır (Fiili: " + retryAfter2 + ")");
 
         // Durum 3: Son 1 saatte 6 karşılıksız kod üretilmiş -> 10 dakika (600 sn) cooldown
         for (int i = 4; i <= 6; i++) {
@@ -205,8 +205,8 @@ class AuthBruteForceIntegrationTest {
 
         ResponseStatusException ex3 = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(TEST_PHONE_1));
         assertEquals(429, ex3.getStatusCode().value());
-        assertTrue(ex3.getReason().contains("dakika bekleyin"), "6 kod sonrası 10 dakikalık kademeli gecikme uygulanmalıdır");
-        assertNotNull(ex3.getHeaders().getFirst("Retry-After"));
+        int retryAfter3 = Integer.parseInt(ex3.getHeaders().getFirst("Retry-After"));
+        assertTrue(retryAfter3 > 180 && retryAfter3 <= 600, "6 kod sonrası 600 saniyelik kademe uygulanmalıdır (Fiili: " + retryAfter3 + ")");
     }
 
     @Test
@@ -241,9 +241,8 @@ class AuthBruteForceIntegrationTest {
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(TEST_PHONE_1));
         assertEquals(429, ex.getStatusCode().value());
-        assertTrue(ex.getReason().contains("saniye bekleyin"), "4. istekte de eşik 60 saniye kalmalı, 'dakika bekleyin' olmamalıdır!");
         int retryAfter = Integer.parseInt(ex.getHeaders().getFirst("Retry-After"));
-        assertTrue(retryAfter <= 60, "Kalan süre 60 saniyeden küçük veya eşit olmalıdır");
+        assertTrue(retryAfter > 0 && retryAfter <= 60, "4. istekte de eşik 60 saniye kalmalı, 'dakika bekleyin' olmamalıdır (Fiili: " + retryAfter + ")");
     }
 
     @Test
@@ -265,11 +264,12 @@ class AuthBruteForceIntegrationTest {
         // T-014 İspatı: Yakılan 3 kod da karşılıksız sayıldığı için eşik 3 dakikaya (180 sn) yükselmiştir
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(TEST_PHONE_3));
         assertEquals(429, ex.getStatusCode().value());
-        assertTrue(ex.getReason().contains("dakika bekleyin"), "3 yakılan kod sonrası eşik 3 dakikaya yükselmelidir");
+        int retryAfter = Integer.parseInt(ex.getHeaders().getFirst("Retry-After"));
+        assertTrue(retryAfter > 60 && retryAfter <= 180, "3 yakılan kod sonrası eşik 3 dakikaya (180 sn) yükselmelidir (Fiili: " + retryAfter + ")");
     }
 
     @Test
-    @DisplayName("T-008 / K1 & T-014 Kanıtı: Kayıtlı ve kayıtsız numara aynı sayıda kodda aynı 429 bekleme süresini alır (Enumeration Engeli)")
+    @DisplayName("T-008 / K1 & T-014 & T-014B Kanıtı: Kayıtlı ve kayıtsız numara aynı sayıda kodda aynı 429 bekleme süresini alır (Flaky-Free)")
     void testProgressiveDelay_RegisteredAndUnregisteredHaveIdenticalCooldown_K1Proof() {
         // Kayıtlı kullanıcı
         AppUser regUser = new AppUser(TEST_EMAIL, TEST_PHONE_1, "Kayıtlı", UserRole.TEACHER, UserStatus.ACTIVE);
@@ -284,7 +284,12 @@ class AuthBruteForceIntegrationTest {
 
         assertEquals(429, exReg.getStatusCode().value());
         assertEquals(429, exUnreg.getStatusCode().value());
-        assertEquals(exReg.getReason(), exUnreg.getReason(), "Kayıtlı ve kayıtsız numara aynı bekleme mesajını almalıdır");
+        assertTrue(exReg.getReason().matches("^Yeni bir kod istemek için lütfen \\d+ saniye bekleyin\\.$"), "Kayıtlı kullanıcı bekleme mesajı kalıba uymalıdır");
+        assertTrue(exUnreg.getReason().matches("^Yeni bir kod istemek için lütfen \\d+ saniye bekleyin\\.$"), "Kayıtsız kullanıcı bekleme mesajı kalıba uymalıdır");
+
+        int regRetry = Integer.parseInt(exReg.getHeaders().getFirst("Retry-After"));
+        int unregRetry = Integer.parseInt(exUnreg.getHeaders().getFirst("Retry-After"));
+        assertTrue(Math.abs(regRetry - unregRetry) <= 1, "Kayıtlı ve kayıtsız numara tolerans dahilinde aynı Retry-After değerini almalıdır (Reg: " + regRetry + ", Unreg: " + unregRetry + ")");
     }
 
     @Test

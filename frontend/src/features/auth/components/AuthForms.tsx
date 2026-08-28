@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import axios from "axios";
 import { useAuth } from "@/lib/auth-context";
 import { cleanPhone, formatPhone } from "@/lib/phone";
 import { Button } from "@/components/ui/button";
@@ -84,9 +85,17 @@ export function AuthController() {
     try {
       await requestOtp(rawPhone);
       setStep("code");
-      setCooldown(60); // 60 saniyelik sayacı başlat
-    } catch {
-      // Hata mesajı auth-context tarafından toast ile gösterilir
+      setCooldown(60); // 60 saniyelik taban sayacı başlat
+    } catch (err: unknown) {
+      // T-014B / B-37: Hız sınırı (429) durumunda Retry-After başlığından gelen süreyi sayaca bağla
+      if (axios.isAxiosError(err) && err.response?.status === 429) {
+        const retryHeader = err.response.headers["retry-after"] || err.response.headers["Retry-After"];
+        const retrySec = retryHeader ? parseInt(retryHeader, 10) : 60;
+        if (!isNaN(retrySec) && retrySec > 0) {
+          setCooldown(retrySec);
+          setStep("code");
+        }
+      }
     } finally {
       setIsLoading(false);
     }
@@ -104,8 +113,15 @@ export function AuthController() {
       await requestOtp(rawPhone);
       setCooldown(60);
       setCode("");
-    } catch {
-      // Hata toast ile gösterilir
+    } catch (err: unknown) {
+      // T-014B / B-37: Hız sınırı (429) durumunda Retry-After başlığından gelen süreyi sayaca bağla
+      if (axios.isAxiosError(err) && err.response?.status === 429) {
+        const retryHeader = err.response.headers["retry-after"] || err.response.headers["Retry-After"];
+        const retrySec = retryHeader ? parseInt(retryHeader, 10) : 60;
+        if (!isNaN(retrySec) && retrySec > 0) {
+          setCooldown(retrySec);
+        }
+      }
     } finally {
       setIsLoading(false);
     }

@@ -39,7 +39,7 @@ public class OtpCode {
     @Column(name = "attempts", nullable = false)
     private int attempts = 0;
 
-    @Column(name = "created_at")
+    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
     public OtpCode() {}
@@ -77,5 +77,10 @@ public class OtpCode {
     public void setAttempts(int attempts) { this.attempts = attempts; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
+
+    /**
+     * setCreatedAt: Yalnızca entegrasyon testlerinde zaman yolculuğu (cooldown simülasyonu) yapmak
+     * için kullanılır. Üretim ortamında @Column(updatable = false) sayesinde veritabanında güncellenemez.
+     */
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }
