@@ -82,21 +82,6 @@ public class MembershipIntegrationTest {
         userRepository.findByPhoneNumber(PHONE_T2).ifPresent(u -> { refreshTokenService.deleteByUserId(u); userRepository.delete(u); });
         userRepository.findByPhoneNumber(PHONE_S1).ifPresent(u -> { refreshTokenService.deleteByUserId(u); userRepository.delete(u); });
         userRepository.findByPhoneNumber(PHONE_S2).ifPresent(u -> { refreshTokenService.deleteByUserId(u); userRepository.delete(u); });
-
-        userRepository.findAll().stream()
-                .filter(u -> u.getEmail() != null && (
-                        u.getEmail().startsWith("mehmet.demir") 
-                        || u.getEmail().startsWith("ayse.ozturk") 
-                        || u.getEmail().startsWith("sukru.cigdem")
-                        || u.getEmail().startsWith("telefonsuz.ogrenci")
-                        || u.getEmail().startsWith("ali.can")
-                        || u.getEmail().startsWith("sifirlama.test")
-                        || u.getEmail().startsWith("sifirlama.zaman")
-                ))
-                .forEach(u -> {
-                    refreshTokenService.deleteByUserId(u);
-                    userRepository.delete(u);
-                });
     }
 
     @Test
@@ -410,9 +395,7 @@ public class MembershipIntegrationTest {
     @DisplayName("T-013: resetUserPassword hedef kullanıcı MANAGER olduğunda 400 Bad Request fırlatır")
     void testResetUserPassword_TargetIsManager_ThrowsException() {
         // Yönetici kullanıcısını bul
-        AppUser manager = userRepository.findAll().stream()
-                .filter(u -> u.getRole() == UserRole.MANAGER)
-                .findFirst()
+        AppUser manager = userRepository.findByEmail("admin@admin.com")
                 .orElseGet(() -> {
                     AppUser m = new AppUser("admin.test@admin.com", null, "Admin Test", UserRole.MANAGER, UserStatus.ACTIVE, null, "$2a$12$...", false);
                     AppUser saved = userRepository.save(m);

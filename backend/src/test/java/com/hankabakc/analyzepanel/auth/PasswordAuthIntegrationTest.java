@@ -169,12 +169,6 @@ public class PasswordAuthIntegrationTest {
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
-        userRepository.findAll().stream()
-                .filter(u -> u.getEmail() != null && u.getEmail().startsWith("b48.test.ogrenci"))
-                .forEach(u -> {
-                    refreshTokenService.deleteByUserId(u);
-                    userRepository.delete(u);
-                });
         otpCodeRepository.deleteAll();
     }
 

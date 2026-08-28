@@ -83,12 +83,6 @@ public class MembershipSecurityIntegrationTest {
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
-        userRepository.findAll().stream()
-                .filter(u -> u.getEmail() != null && u.getEmail().startsWith("guvenlik.testi"))
-                .forEach(u -> {
-                    refreshTokenService.deleteByUserId(u);
-                    userRepository.delete(u);
-                });
     }
 
     @Test
