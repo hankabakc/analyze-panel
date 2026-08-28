@@ -119,7 +119,13 @@ public class GlobalExceptionHandler {
      */
     private ResponseEntity<ApiResponse<Void>> asClientError(Exception e) {
         if (e instanceof org.springframework.web.server.ResponseStatusException rse && rse.getStatusCode().is4xxClientError() && rse.getReason() != null && !rse.getReason().isBlank()) {
-            return ResponseEntity.status(rse.getStatusCode()).body(ApiResponse.error(rse.getReason()));
+            ResponseEntity.BodyBuilder builder = ResponseEntity.status(rse.getStatusCode());
+            rse.getHeaders().forEach((headerName, headerValues) -> {
+                for (String headerValue : headerValues) {
+                    builder.header(headerName, headerValue);
+                }
+            });
+            return builder.body(ApiResponse.error(rse.getReason()));
         }
         if (!(e instanceof org.springframework.web.ErrorResponse er) || !er.getStatusCode().is4xxClientError()) {
             return null;
@@ -130,7 +136,13 @@ public class GlobalExceptionHandler {
             case 404 -> "İstenen kaynak bulunamadı.";
             default -> "Geçersiz istek.";
         };
-        return ResponseEntity.status(er.getStatusCode()).body(ApiResponse.error(message));
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(er.getStatusCode());
+        er.getHeaders().forEach((headerName, headerValues) -> {
+            for (String headerValue : headerValues) {
+                builder.header(headerName, headerValue);
+            }
+        });
+        return builder.body(ApiResponse.error(message));
     }
 
     @ExceptionHandler(Exception.class)

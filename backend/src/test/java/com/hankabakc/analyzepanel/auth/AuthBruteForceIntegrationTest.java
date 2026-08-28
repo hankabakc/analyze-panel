@@ -172,54 +172,104 @@ class AuthBruteForceIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-008 / K2: Kademeli gecikme son 1 saatteki kod sayısına göre büyür (1-2 -> 60sn, 3-5 -> 3dk, 6+ -> 10dk)")
+    @DisplayName("T-008 / K2 & T-014: Kademeli gecikme son 1 saatteki karşılıksız kod sayısına göre büyür ve 429 + Retry-After döner")
     void testProgressiveDelay_1HourCount_AppliesExpectedCooldowns() {
-        // Durum 1: Son 1 saatte 1 kod üretilmiş -> 60 saniye cooldown
+        // Durum 1: Son 1 saatte 1 karşılıksız kod üretilmiş -> 60 saniye cooldown
         OtpCode otp1 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "111111", LocalDateTime.now().plusMinutes(5));
         otpCodeRepository.save(otp1);
 
-        RuntimeException ex1 = assertThrows(RuntimeException.class, () -> authService.sendOtp(TEST_PHONE_1));
-        assertTrue(ex1.getMessage().contains("saniye bekleyin"), "1 kod sonrası 60 saniyelik bekleme mesajı dönmelidir");
+        ResponseStatusException ex1 = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(TEST_PHONE_1));
+        assertEquals(429, ex1.getStatusCode().value());
+        assertTrue(ex1.getReason().contains("saniye bekleyin"), "1 kod sonrası 60 saniyelik bekleme mesajı dönmelidir");
+        assertNotNull(ex1.getHeaders().getFirst("Retry-After"));
 
-        // Durum 2: Son 1 saatte 3 kod üretilmiş -> 3 dakika (180 sn) cooldown
-        OtpCode otp2 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "222222", LocalDateTime.now().minusMinutes(2)); // 2 dk önce
-        OtpCode otp3 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "333333", LocalDateTime.now().minusMinutes(1)); // 1 dk önce
+        // Durum 2: Son 1 saatte 3 karşılıksız kod üretilmiş -> 3 dakika (180 sn) cooldown
+        OtpCode otp2 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "222222", LocalDateTime.now().plusMinutes(5));
+        otp2.setCreatedAt(LocalDateTime.now().minusMinutes(2)); // 2 dk önce
+        OtpCode otp3 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "333333", LocalDateTime.now().plusMinutes(5));
+        otp3.setCreatedAt(LocalDateTime.now().minusMinutes(1)); // 1 dk önce
         otpCodeRepository.save(otp2);
         otpCodeRepository.save(otp3);
 
-        RuntimeException ex2 = assertThrows(RuntimeException.class, () -> authService.sendOtp(TEST_PHONE_1));
-        assertTrue(ex2.getMessage().contains("dakika bekleyin"), "3 kod sonrası 3 dakikalık kademeli gecikme uygulanmalıdır");
+        ResponseStatusException ex2 = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(TEST_PHONE_1));
+        assertEquals(429, ex2.getStatusCode().value());
+        assertTrue(ex2.getReason().contains("dakika bekleyin"), "3 kod sonrası 3 dakikalık kademeli gecikme uygulanmalıdır");
+        assertNotNull(ex2.getHeaders().getFirst("Retry-After"));
 
-        // Durum 3: Son 1 saatte 6 kod üretilmiş -> 10 dakika (600 sn) cooldown
+        // Durum 3: Son 1 saatte 6 karşılıksız kod üretilmiş -> 10 dakika (600 sn) cooldown
         for (int i = 4; i <= 6; i++) {
-            otpCodeRepository.save(new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "00000" + i, LocalDateTime.now().minusMinutes(2)));
+            OtpCode otpi = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "00000" + i, LocalDateTime.now().plusMinutes(5));
+            otpi.setCreatedAt(LocalDateTime.now().minusMinutes(2));
+            otpCodeRepository.save(otpi);
         }
 
-        RuntimeException ex3 = assertThrows(RuntimeException.class, () -> authService.sendOtp(TEST_PHONE_1));
-        assertTrue(ex3.getMessage().contains("dakika bekleyin"), "6 kod sonrası 10 dakikalık kademeli gecikme uygulanmalıdır");
+        ResponseStatusException ex3 = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(TEST_PHONE_1));
+        assertEquals(429, ex3.getStatusCode().value());
+        assertTrue(ex3.getReason().contains("dakika bekleyin"), "6 kod sonrası 10 dakikalık kademeli gecikme uygulanmalıdır");
+        assertNotNull(ex3.getHeaders().getFirst("Retry-After"));
     }
 
     @Test
-    @DisplayName("T-008 / K3 Kanıtı: Kod 3 yanlışla iptal edildikten (used=true) hemen sonra yeni kod istenirse cooldown uygulanır")
-    void testCooldown_AppliesEvenAfterOtpCancelled_K3Proof() {
-        // 1. Kod üretilir ve 3 yanlış denemeyle iptal edilir (used = true)
-        OtpCode otp = new OtpCode(UUID.randomUUID(), TEST_PHONE_3, "123456", LocalDateTime.now().plusMinutes(5));
-        otpCodeRepository.save(otp);
+    @DisplayName("T-014 Kabul Kriteri 1: Meşru kullanıcı 4 tam döngü (iste -> doğrula -> çıkış) yaptığında eşik asla 3 dakikaya yükselmez")
+    void testLegitimateUser_4Cycles_ThresholdNeverExceedsBase60s() {
+        AppUser user = new AppUser(TEST_EMAIL, TEST_PHONE_1, "Meşru Öğretmen", UserRole.TEACHER, UserStatus.ACTIVE);
+        userRepository.save(user);
 
-        for (int i = 0; i < 3; i++) {
-            assertThrows(RuntimeException.class, () -> authService.verifyOtp(TEST_PHONE_3, "000000"));
-        }
+        // 1. Döngü
+        OtpCode otp1 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "111111", LocalDateTime.now().plusMinutes(5));
+        otp1.setCreatedAt(LocalDateTime.now().minusMinutes(10));
+        otpCodeRepository.save(otp1);
+        authService.verifyOtp(TEST_PHONE_1, "111111");
 
-        OtpCode freshOtp = otpCodeRepository.findById(otp.getId()).orElseThrow();
-        assertTrue(freshOtp.isUsed(), "Kod iptal edilmiş olmalı");
+        // 2. Döngü
+        OtpCode otp2 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "222222", LocalDateTime.now().plusMinutes(5));
+        otp2.setCreatedAt(LocalDateTime.now().minusMinutes(7));
+        otpCodeRepository.save(otp2);
+        authService.verifyOtp(TEST_PHONE_1, "222222");
 
-        // 2. K3 İspatı: Kod iptal edilmiş (used=true) olsa dahi cooldown çalışmalı ve yeni kod engellenmelidir!
-        RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.sendOtp(TEST_PHONE_3));
-        assertTrue(ex.getMessage().contains("bekleyin"), "İptal edilen kod sonrası hemen yeni kod istenemez (K3 Cooldown)");
+        // 3. Döngü
+        OtpCode otp3 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "333333", LocalDateTime.now().plusMinutes(5));
+        otp3.setCreatedAt(LocalDateTime.now().minusMinutes(4));
+        otpCodeRepository.save(otp3);
+        authService.verifyOtp(TEST_PHONE_1, "333333");
+
+        // 4. Döngü: 3 başarılı doğrulama geçmiş olmasına rağmen karşılıksız kod sayısı 0'dır!
+        // 4. kod üretilmek istendiğinde eşik taban (60 sn) olmalıdır (3 dk değil!).
+        OtpCode otp4 = new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "444444", LocalDateTime.now().plusMinutes(5));
+        otp4.setCreatedAt(LocalDateTime.now().minusSeconds(10)); // 10 sn önce üretildi
+        otpCodeRepository.save(otp4);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(TEST_PHONE_1));
+        assertEquals(429, ex.getStatusCode().value());
+        assertTrue(ex.getReason().contains("saniye bekleyin"), "4. istekte de eşik 60 saniye kalmalı, 'dakika bekleyin' olmamalıdır!");
+        int retryAfter = Integer.parseInt(ex.getHeaders().getFirst("Retry-After"));
+        assertTrue(retryAfter <= 60, "Kalan süre 60 saniyeden küçük veya eşit olmalıdır");
     }
 
     @Test
-    @DisplayName("T-008 / K1 Kanıtı: Kayıtlı ve kayıtsız numara aynı sayıda kodda aynı cooldown süresini alır (Enumeration Engeli)")
+    @DisplayName("T-014 Kabul Kriteri 3: Kod 3 yanlışla yakıldıktan sonra yeni kod istendiğinde eşikten kaçılamaz (Karşılıksız sayılır)")
+    void testCooldown_AppliesEvenAfterOtpCancelled_CannotBypassThreshold() {
+        // 3 kod üretilir ve her biri 3 yanlış denemeyle yakılır
+        for (int c = 1; c <= 3; c++) {
+            OtpCode otp = new OtpCode(UUID.randomUUID(), TEST_PHONE_3, "12345" + c, LocalDateTime.now().plusMinutes(5));
+            otp.setCreatedAt(LocalDateTime.now().minusMinutes(4 - c));
+            otpCodeRepository.save(otp);
+            for (int i = 0; i < 3; i++) {
+                assertThrows(RuntimeException.class, () -> authService.verifyOtp(TEST_PHONE_3, "000000"));
+            }
+            OtpCode fresh = otpCodeRepository.findById(otp.getId()).orElseThrow();
+            assertTrue(fresh.isUsed(), "Kod iptal edilmiş olmalı");
+            assertFalse(fresh.isVerified(), "Yakılan kod verified=false kalmalı");
+        }
+
+        // T-014 İspatı: Yakılan 3 kod da karşılıksız sayıldığı için eşik 3 dakikaya (180 sn) yükselmiştir
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(TEST_PHONE_3));
+        assertEquals(429, ex.getStatusCode().value());
+        assertTrue(ex.getReason().contains("dakika bekleyin"), "3 yakılan kod sonrası eşik 3 dakikaya yükselmelidir");
+    }
+
+    @Test
+    @DisplayName("T-008 / K1 & T-014 Kanıtı: Kayıtlı ve kayıtsız numara aynı sayıda kodda aynı 429 bekleme süresini alır (Enumeration Engeli)")
     void testProgressiveDelay_RegisteredAndUnregisteredHaveIdenticalCooldown_K1Proof() {
         // Kayıtlı kullanıcı
         AppUser regUser = new AppUser(TEST_EMAIL, TEST_PHONE_1, "Kayıtlı", UserRole.TEACHER, UserStatus.ACTIVE);
@@ -229,11 +279,12 @@ class AuthBruteForceIntegrationTest {
         otpCodeRepository.save(new OtpCode(UUID.randomUUID(), TEST_PHONE_1, "111111", LocalDateTime.now().plusMinutes(5)));
         otpCodeRepository.save(new OtpCode(UUID.randomUUID(), TEST_PHONE_2, "222222", LocalDateTime.now().plusMinutes(5)));
 
-        RuntimeException exReg = assertThrows(RuntimeException.class, () -> authService.sendOtp(TEST_PHONE_1));
-        RuntimeException exUnreg = assertThrows(RuntimeException.class, () -> authService.sendOtp(TEST_PHONE_2));
+        ResponseStatusException exReg = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(TEST_PHONE_1));
+        ResponseStatusException exUnreg = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(TEST_PHONE_2));
 
-        // Mesaj formatları ve süre kalıpları birebir aynı olmalıdır
-        assertEquals(exReg.getMessage(), exUnreg.getMessage(), "Kayıtlı ve kayıtsız numara aynı bekleme mesajını almalıdır");
+        assertEquals(429, exReg.getStatusCode().value());
+        assertEquals(429, exUnreg.getStatusCode().value());
+        assertEquals(exReg.getReason(), exUnreg.getReason(), "Kayıtlı ve kayıtsız numara aynı bekleme mesajını almalıdır");
     }
 
     @Test

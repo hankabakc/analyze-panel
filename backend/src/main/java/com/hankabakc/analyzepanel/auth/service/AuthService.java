@@ -10,6 +10,7 @@ import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository;
 import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -176,39 +177,58 @@ public class AuthService {
 
     /**
      * sendOtp: Belirtilen telefon numarasına tek kullanımlık SMS doğrulama kodu üretir ve gönderir.
-     * ENG-11 §1.2: Numaranın sistemde kayıtlı olup olmamasından bağımsız olarak aynı işlem yürütülür.
-     * T-008 / K1, K2, K3, K5: Telefon numarası bazlı kademeli gecikme ve kalan süre bilgilendirmesi.
+     * ENG-11 §1.2: Numaranın sistemde kayıtlı olup olmamasından bağımsız olarak aynı işlem yürütülür (Enumeration Önleme).
+     * T-014: Kademeli gecikme ölçüsü "karşılıksız kalan kod sayısı"na bağlanmıştır. Başarılı doğrulamadan sonra
+     * eşik taban seviyeye (60 sn) döner. Kod yakma ile eşikten kaçış engellenir.
+     * Bekletme durumunda 429 Too Many Requests ve Retry-After başlığı döndürülür (ENG-07 §2).
      * 
      * @param phoneNumber Doğrulama kodunun gönderileceği telefon numarası
      */
     public void sendOtp(String phoneNumber) {
-        // 1. Son 1 saatte bu numaraya üretilmiş kod sayısını sorgula (K2 - Kademeli Gecikme)
-        long countLastHour = otpCodeRepository.countByPhoneNumberAndCreatedAtAfter(
+        LocalDateTime oneHourAgo = LocalDateTime.now().minusHours(1);
+
+        // 1. Bu numaraya ait son 1 saatteki en son başarılı doğrulanmış kodu bul (T-014)
+        Optional<OtpCode> lastVerifiedOtpOpt = otpCodeRepository.findTopByPhoneNumberAndVerifiedTrueOrderByCreatedAtDesc(phoneNumber);
+
+        // Başarılı doğrulamadan sonra sayaç sıfırlanır (Cutoff: en son doğrulama zamanı veya son 1 saat)
+        LocalDateTime cutoffTime = lastVerifiedOtpOpt
+                .map(OtpCode::getCreatedAt)
+                .filter(verifiedAt -> verifiedAt.isAfter(oneHourAgo))
+                .orElse(oneHourAgo);
+
+        // 2. Cutoff zamanından sonra üretilen ve karşılıksız kalan (is_verified = false) kod sayısını sorgula
+        long countUnverified = otpCodeRepository.countByPhoneNumberAndVerifiedFalseAndCreatedAtAfter(
                 phoneNumber, 
-                LocalDateTime.now().minusHours(1)
+                cutoffTime
         );
 
-        // 2. Kademeli gecikme eşiğini belirle (1-2 kod: 60sn, 3-5 kod: 3dk, 6+ kod: 10dk)
+        // 3. Kademeli gecikme eşiğini belirle (0-2 kod: 60sn, 3-5 kod: 3dk, 6+ kod: 10dk)
         int requiredSeconds;
-        if (countLastHour <= 2) {
+        if (countUnverified <= 2) {
             requiredSeconds = 60;
-        } else if (countLastHour <= 5) {
+        } else if (countUnverified <= 5) {
             requiredSeconds = 180; // 3 dakika
         } else {
             requiredSeconds = 600; // 10 dakika
         }
 
-        // 3. Bu numaraya ait en son üretilen kodu bul (K3: used durumuna bakılmaksızın!)
-        otpCodeRepository.findTopByPhoneNumberOrderByCreatedAtDesc(phoneNumber).ifPresent(lastOtp -> {
+        // 4. Bu numaraya ait en son üretilen kodu bul (used/verified durumuna bakılmaksızın son istek)
+        Optional<OtpCode> lastOtpOpt = otpCodeRepository.findTopByPhoneNumberOrderByCreatedAtDesc(phoneNumber);
+        if (lastOtpOpt.isPresent()) {
+            OtpCode lastOtp = lastOtpOpt.get();
             long secondsPassed = Duration.between(lastOtp.getCreatedAt(), LocalDateTime.now()).getSeconds();
             if (secondsPassed < requiredSeconds) {
-                long remainingSeconds = requiredSeconds - secondsPassed;
+                long remainingSeconds = Math.max(1, requiredSeconds - secondsPassed);
                 String timeMessage = remainingSeconds <= 60 
                         ? remainingSeconds + " saniye" 
                         : ((remainingSeconds + 59) / 60) + " dakika";
-                throw new RuntimeException("Yeni bir kod istemek için lütfen " + timeMessage + " bekleyin.");
+
+                throw new com.hankabakc.analyzepanel.core.exception.RateLimitExceededException(
+                        remainingSeconds,
+                        "Yeni bir kod istemek için lütfen " + timeMessage + " bekleyin."
+                );
             }
-        });
+        }
 
         otpService.createAndSendOtp(phoneNumber);
     }
@@ -312,8 +332,9 @@ public class AuthService {
             throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
         }
 
-        // 4. Başarılı Doğrulama: Kodu tüket (K3)
+        // 4. Başarılı Doğrulama: Kodu tüket ve doğrulanmış işaretle (T-014)
         otp.setUsed(true);
+        otp.setVerified(true);
         otpCodeRepository.save(otp);
 
         return otp;

@@ -24,8 +24,18 @@ public interface OtpCodeRepository extends JpaRepository<OtpCode, UUID> {
     Optional<OtpCode> findTopByPhoneNumberOrderByCreatedAtDesc(String phoneNumber);
 
     /**
-     * T-008 / K2 (Kademeli Gecikme): Belirli bir tarihten (örn. son 1 saat) sonra bu numaraya
-     * üretilmiş toplam OTP kodu sayısını hesaplar.
+     * T-014: Belirli bir telefon numarasına ait en son başarıyla doğrulanmış OTP kaydını getirir.
+     */
+    Optional<OtpCode> findTopByPhoneNumberAndVerifiedTrueOrderByCreatedAtDesc(String phoneNumber);
+
+    /**
+     * T-014: Belirli bir tarihten (örn. son doğrulama veya son 1 saat) sonra bu numaraya üretilmiş
+     * ve karşılıksız kalmış (is_verified = false) toplam OTP kodu sayısını hesaplar.
+     */
+    long countByPhoneNumberAndVerifiedFalseAndCreatedAtAfter(String phoneNumber, LocalDateTime after);
+
+    /**
+     * Geriye dönük uyumluluk ve istatistik amaçlı toplam OTP sayısı sorgulama.
      */
     long countByPhoneNumberAndCreatedAtAfter(String phoneNumber, LocalDateTime after);
 }

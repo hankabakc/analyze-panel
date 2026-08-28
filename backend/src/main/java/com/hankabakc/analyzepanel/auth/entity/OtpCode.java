@@ -6,7 +6,13 @@ import java.util.UUID;
 
 /**
  * OtpCode: Telefon doğrulaması için üretilen tek kullanımlık kodları tutar.
- * OWASP 2026: Brute-force koruması için deneme sayısı (attempts) eklenmiştir.
+ * 
+ * <p>Mühendislik Standartları:</p>
+ * <ul>
+ *   <li>OWASP 2026: Brute-force koruması için deneme sayısı (attempts) eklenmiştir.</li>
+ *   <li>T-014: Başarıyla doğrulanmış kodları (verified=true) iptal edilenlerden (used=true, attempts>=3)
+ *       ayırmak için is_verified sütunu eklenmiştir.</li>
+ * </ul>
  */
 @Entity
 @Table(name = "otp_codes")
@@ -27,6 +33,9 @@ public class OtpCode {
     @Column(name = "is_used")
     private boolean used;
 
+    @Column(name = "is_verified", nullable = false)
+    private boolean verified = false;
+
     @Column(name = "attempts", nullable = false)
     private int attempts = 0;
 
@@ -41,6 +50,7 @@ public class OtpCode {
         this.code = code;
         this.expiryDate = expiryDate;
         this.used = false;
+        this.verified = false;
         this.attempts = 0;
         this.createdAt = LocalDateTime.now();
     }
@@ -60,8 +70,12 @@ public class OtpCode {
     public boolean isUsed() { return used; }
     public void setUsed(boolean used) { this.used = used; }
 
+    public boolean isVerified() { return verified; }
+    public void setVerified(boolean verified) { this.verified = verified; }
+
     public int getAttempts() { return attempts; }
     public void setAttempts(int attempts) { this.attempts = attempts; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

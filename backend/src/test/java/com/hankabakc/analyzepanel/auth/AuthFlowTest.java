@@ -18,9 +18,11 @@ import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -91,9 +93,11 @@ class AuthFlowTest {
     @Test
     @DisplayName("OTP İsteği: Numara kayıtlı olsun veya olmasın kod üretilir ve gönderilir (K3 - Enumeration Önleme)")
     void testOtpRequest_Success_NoUserEnumeration() {
+        when(otpCodeRepository.findTopByPhoneNumberAndVerifiedTrueOrderByCreatedAtDesc(DUMMY_PHONE))
+                .thenReturn(Optional.empty());
         when(otpCodeRepository.findTopByPhoneNumberOrderByCreatedAtDesc(DUMMY_PHONE))
                 .thenReturn(Optional.empty());
-        when(otpCodeRepository.countByPhoneNumberAndCreatedAtAfter(eq(DUMMY_PHONE), any()))
+        when(otpCodeRepository.countByPhoneNumberAndVerifiedFalseAndCreatedAtAfter(eq(DUMMY_PHONE), any()))
                 .thenReturn(0L);
 
         assertDoesNotThrow(() -> authService.sendOtp(DUMMY_PHONE));
@@ -101,16 +105,20 @@ class AuthFlowTest {
     }
 
     @Test
-    @DisplayName("OTP İsteği: Son koddan sonra bekleme süresi dolmadan yeni kod istenemez (Cooldown)")
+    @DisplayName("OTP İsteği: Son koddan sonra bekleme süresi dolmadan yeni kod istenemez (T-014: 429 ve Retry-After)")
     void testOtpRequest_CooldownEnforced() {
         OtpCode recentOtp = new OtpCode(UUID.randomUUID(), DUMMY_PHONE, DUMMY_CODE, LocalDateTime.now());
-        when(otpCodeRepository.countByPhoneNumberAndCreatedAtAfter(eq(DUMMY_PHONE), any()))
+        when(otpCodeRepository.findTopByPhoneNumberAndVerifiedTrueOrderByCreatedAtDesc(DUMMY_PHONE))
+                .thenReturn(Optional.empty());
+        when(otpCodeRepository.countByPhoneNumberAndVerifiedFalseAndCreatedAtAfter(eq(DUMMY_PHONE), any()))
                 .thenReturn(1L);
         when(otpCodeRepository.findTopByPhoneNumberOrderByCreatedAtDesc(DUMMY_PHONE))
                 .thenReturn(Optional.of(recentOtp));
 
-        RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.sendOtp(DUMMY_PHONE));
-        assertTrue(ex.getMessage().contains("bekleyin"));
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> authService.sendOtp(DUMMY_PHONE));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.getStatusCode());
+        assertTrue(ex.getReason().contains("bekleyin"));
+        assertNotNull(ex.getHeaders().getFirst("Retry-After"));
         verify(otpService, never()).createAndSendOtp(anyString());
     }
 
