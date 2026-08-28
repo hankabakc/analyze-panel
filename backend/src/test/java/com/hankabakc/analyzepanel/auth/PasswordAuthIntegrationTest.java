@@ -95,8 +95,10 @@ public class PasswordAuthIntegrationTest {
     private final String TEST_PHONE = "5550009988";
     private final String RAW_PASSWORD = "InitialPassword123";
 
-    private final String REJECTED_EMAIL = "rejected.test@analyzepanel.local";
-    private final String REJECTED_PHONE = "5551119988";
+    private final java.util.List<java.util.UUID> trackedUserIds = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    private final String REJECTED_EMAIL = "rejected.user@analyzepanel.local";
+    private final String REJECTED_PHONE = "5550007766";
 
     private static int ipCounter = 1;
 
@@ -139,6 +141,14 @@ public class PasswordAuthIntegrationTest {
     }
 
     private void cleanup() {
+        for (java.util.UUID id : trackedUserIds) {
+            userRepository.findById(id).ifPresent(u -> {
+                refreshTokenService.deleteByUserId(u);
+                userRepository.delete(u);
+            });
+        }
+        trackedUserIds.clear();
+
         userRepository.findByEmail(TEST_EMAIL).ifPresent(u -> {
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
@@ -159,6 +169,12 @@ public class PasswordAuthIntegrationTest {
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
+        userRepository.findAll().stream()
+                .filter(u -> u.getEmail() != null && u.getEmail().startsWith("b48.test.ogrenci"))
+                .forEach(u -> {
+                    refreshTokenService.deleteByUserId(u);
+                    userRepository.delete(u);
+                });
         otpCodeRepository.deleteAll();
     }
 
@@ -589,6 +605,7 @@ public class PasswordAuthIntegrationTest {
                         10
                 );
         var createRes = membershipService.createUser(createReq);
+        trackedUserIds.add(createRes.user().id());
         AppUser student = userRepository.findById(createRes.user().id()).orElseThrow();
 
         // 2. Öğrenci ilk şifresiyle giriş yapmış gibi eski access token üretilir (T0)

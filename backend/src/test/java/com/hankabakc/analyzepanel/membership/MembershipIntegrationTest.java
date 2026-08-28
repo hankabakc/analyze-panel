@@ -41,6 +41,11 @@ public class MembershipIntegrationTest {
     @Autowired
     private AuthService authService;
 
+    @Autowired
+    private com.hankabakc.analyzepanel.auth.service.RefreshTokenService refreshTokenService;
+
+    private final java.util.List<java.util.UUID> trackedUserIds = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     private final String PHONE_T1 = "5551112233";
     private final String PHONE_T2 = "5551112244";
     private final String PHONE_S1 = "5551112255";
@@ -56,19 +61,42 @@ public class MembershipIntegrationTest {
         cleanup();
     }
 
+    private CreatedUserResponse createUser(CreateUserRequest request) {
+        CreatedUserResponse res = membershipService.createUser(request);
+        if (res != null && res.user() != null && res.user().id() != null) {
+            trackedUserIds.add(res.user().id());
+        }
+        return res;
+    }
+
     private void cleanup() {
-        userRepository.findByPhoneNumber(PHONE_T1).ifPresent(userRepository::delete);
-        userRepository.findByPhoneNumber(PHONE_T2).ifPresent(userRepository::delete);
-        userRepository.findByPhoneNumber(PHONE_S1).ifPresent(userRepository::delete);
-        userRepository.findByPhoneNumber(PHONE_S2).ifPresent(userRepository::delete);
+        for (java.util.UUID id : trackedUserIds) {
+            userRepository.findById(id).ifPresent(u -> {
+                refreshTokenService.deleteByUserId(u);
+                userRepository.delete(u);
+            });
+        }
+        trackedUserIds.clear();
+
+        userRepository.findByPhoneNumber(PHONE_T1).ifPresent(u -> { refreshTokenService.deleteByUserId(u); userRepository.delete(u); });
+        userRepository.findByPhoneNumber(PHONE_T2).ifPresent(u -> { refreshTokenService.deleteByUserId(u); userRepository.delete(u); });
+        userRepository.findByPhoneNumber(PHONE_S1).ifPresent(u -> { refreshTokenService.deleteByUserId(u); userRepository.delete(u); });
+        userRepository.findByPhoneNumber(PHONE_S2).ifPresent(u -> { refreshTokenService.deleteByUserId(u); userRepository.delete(u); });
 
         userRepository.findAll().stream()
-                .filter(u -> u.getEmail().startsWith("mehmet.demir") 
-                          || u.getEmail().startsWith("ayse.ozturk") 
-                          || u.getEmail().startsWith("sukru.cigdem")
-                          || u.getEmail().startsWith("telefonsuz.ogrenci")
-                          || u.getEmail().startsWith("ali.can"))
-                .forEach(userRepository::delete);
+                .filter(u -> u.getEmail() != null && (
+                        u.getEmail().startsWith("mehmet.demir") 
+                        || u.getEmail().startsWith("ayse.ozturk") 
+                        || u.getEmail().startsWith("sukru.cigdem")
+                        || u.getEmail().startsWith("telefonsuz.ogrenci")
+                        || u.getEmail().startsWith("ali.can")
+                        || u.getEmail().startsWith("sifirlama.test")
+                        || u.getEmail().startsWith("sifirlama.zaman")
+                ))
+                .forEach(u -> {
+                    refreshTokenService.deleteByUserId(u);
+                    userRepository.delete(u);
+                });
     }
 
     @Test
@@ -81,7 +109,7 @@ public class MembershipIntegrationTest {
                 12 // Öğretmene gönderilse bile yutulmalı (K3 / T-016)
         );
 
-        CreatedUserResponse res = membershipService.createUser(request);
+        CreatedUserResponse res = createUser(request);
         UserDto created = res.user();
 
         assertNotNull(created);
@@ -111,7 +139,7 @@ public class MembershipIntegrationTest {
                 UserRole.STUDENT,
                 12
         );
-        CreatedUserResponse res1 = membershipService.createUser(req1);
+        CreatedUserResponse res1 = createUser(req1);
         assertEquals("ayse.ozturk@analyzepanel.local", res1.user().email());
 
         CreateUserRequest req2 = new CreateUserRequest(
@@ -120,7 +148,7 @@ public class MembershipIntegrationTest {
                 UserRole.STUDENT,
                 11
         );
-        CreatedUserResponse res2 = membershipService.createUser(req2);
+        CreatedUserResponse res2 = createUser(req2);
         assertEquals("ayse.ozturk2@analyzepanel.local", res2.user().email());
         assertEquals(11, res2.user().grade());
     }
@@ -135,7 +163,7 @@ public class MembershipIntegrationTest {
                 null
         );
 
-        CreatedUserResponse res = membershipService.createUser(request);
+        CreatedUserResponse res = createUser(request);
         assertEquals("sukru.cigdem.ibrahim@analyzepanel.local", res.user().email());
     }
 
@@ -150,7 +178,7 @@ public class MembershipIntegrationTest {
         );
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                membershipService.createUser(request)
+                createUser(request)
         );
 
         assertEquals(400, ex.getStatusCode().value());
@@ -166,7 +194,7 @@ public class MembershipIntegrationTest {
                 UserRole.STUDENT,
                 10
         );
-        membershipService.createUser(req1);
+        createUser(req1);
 
         CreateUserRequest req2 = new CreateUserRequest(
                 "Öğrenci İki",
@@ -176,7 +204,7 @@ public class MembershipIntegrationTest {
         );
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                membershipService.createUser(req2)
+                createUser(req2)
         );
 
         assertEquals(400, ex.getStatusCode().value());
@@ -194,7 +222,7 @@ public class MembershipIntegrationTest {
         );
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                membershipService.createUser(request)
+                createUser(request)
         );
 
         assertEquals(400, ex.getStatusCode().value());
@@ -211,7 +239,7 @@ public class MembershipIntegrationTest {
                 4
         );
         ResponseStatusException exLow = assertThrows(ResponseStatusException.class, () ->
-                membershipService.createUser(reqLow)
+                createUser(reqLow)
         );
         assertEquals(400, exLow.getStatusCode().value());
         assertTrue(exLow.getReason().contains("5 ile 12 arasında olmalıdır"));
@@ -223,7 +251,7 @@ public class MembershipIntegrationTest {
                 13
         );
         ResponseStatusException exHigh = assertThrows(ResponseStatusException.class, () ->
-                membershipService.createUser(reqHigh)
+                createUser(reqHigh)
         );
         assertEquals(400, exHigh.getStatusCode().value());
         assertTrue(exHigh.getReason().contains("5 ile 12 arasında olmalıdır"));
@@ -239,7 +267,7 @@ public class MembershipIntegrationTest {
                 12 // İstemci veya saldırgan sınıf alanı gönderdi
         );
 
-        CreatedUserResponse res = membershipService.createUser(request);
+        CreatedUserResponse res = createUser(request);
         UserDto created = res.user();
 
         assertNotNull(created);
@@ -266,7 +294,7 @@ public class MembershipIntegrationTest {
                 10
         );
 
-        CreatedUserResponse res = membershipService.createUser(request);
+        CreatedUserResponse res = createUser(request);
 
         assertNotNull(res);
         assertNotNull(res.user().id());
@@ -293,7 +321,7 @@ public class MembershipIntegrationTest {
                 UserRole.STUDENT,
                 11
         );
-        CreatedUserResponse res1 = membershipService.createUser(req1);
+        CreatedUserResponse res1 = createUser(req1);
         assertNotNull(res1.user().id());
 
         CreateUserRequest req2 = new CreateUserRequest(
@@ -302,7 +330,7 @@ public class MembershipIntegrationTest {
                 UserRole.STUDENT,
                 11
         );
-        CreatedUserResponse res2 = membershipService.createUser(req2);
+        CreatedUserResponse res2 = createUser(req2);
         assertNotNull(res2.user().id());
 
         // İki kullanıcının da veritabanında phone_number = null olduğunu doğrula
@@ -322,7 +350,7 @@ public class MembershipIntegrationTest {
                 UserRole.STUDENT,
                 12
         );
-        CreatedUserResponse res = membershipService.createUser(request);
+        CreatedUserResponse res = createUser(request);
         String plainPassword = res.generatedPassword();
         String email = res.user().email();
 
@@ -347,7 +375,7 @@ public class MembershipIntegrationTest {
                 UserRole.STUDENT,
                 11
         );
-        CreatedUserResponse createdRes = membershipService.createUser(request);
+        CreatedUserResponse createdRes = createUser(request);
         String oldPassword = createdRes.generatedPassword();
         String email = createdRes.user().email();
         java.util.UUID userId = createdRes.user().id();
@@ -387,7 +415,9 @@ public class MembershipIntegrationTest {
                 .findFirst()
                 .orElseGet(() -> {
                     AppUser m = new AppUser("admin.test@admin.com", null, "Admin Test", UserRole.MANAGER, UserStatus.ACTIVE, null, "$2a$12$...", false);
-                    return userRepository.save(m);
+                    AppUser saved = userRepository.save(m);
+                    trackedUserIds.add(saved.getId());
+                    return saved;
                 });
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> membershipService.resetUserPassword(manager.getId()));
@@ -404,7 +434,7 @@ public class MembershipIntegrationTest {
                 UserRole.STUDENT,
                 11
         );
-        CreatedUserResponse createdRes = membershipService.createUser(request);
+        CreatedUserResponse createdRes = createUser(request);
         java.util.UUID userId = createdRes.user().id();
 
         AppUser beforeReset = userRepository.findById(userId).orElseThrow();

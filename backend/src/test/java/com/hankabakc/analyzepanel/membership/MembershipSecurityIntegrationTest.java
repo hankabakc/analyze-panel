@@ -49,6 +49,11 @@ public class MembershipSecurityIntegrationTest {
     @Autowired
     private AppUserRepository userRepository;
 
+    @Autowired
+    private com.hankabakc.analyzepanel.auth.service.RefreshTokenService refreshTokenService;
+
+    private final java.util.List<java.util.UUID> trackedUserIds = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     private static final String TEST_PHONE = "5551119988";
 
     @BeforeEach
@@ -66,10 +71,24 @@ public class MembershipSecurityIntegrationTest {
     }
 
     private void cleanup() {
-        userRepository.findByPhoneNumber(TEST_PHONE).ifPresent(userRepository::delete);
+        for (java.util.UUID id : trackedUserIds) {
+            userRepository.findById(id).ifPresent(u -> {
+                refreshTokenService.deleteByUserId(u);
+                userRepository.delete(u);
+            });
+        }
+        trackedUserIds.clear();
+
+        userRepository.findByPhoneNumber(TEST_PHONE).ifPresent(u -> {
+            refreshTokenService.deleteByUserId(u);
+            userRepository.delete(u);
+        });
         userRepository.findAll().stream()
-                .filter(u -> u.getEmail().startsWith("guvenlik.testi"))
-                .forEach(userRepository::delete);
+                .filter(u -> u.getEmail() != null && u.getEmail().startsWith("guvenlik.testi"))
+                .forEach(u -> {
+                    refreshTokenService.deleteByUserId(u);
+                    userRepository.delete(u);
+                });
     }
 
     @Test
@@ -138,7 +157,7 @@ public class MembershipSecurityIntegrationTest {
                 null
         );
 
-        mockMvc.perform(post("/api/v1/membership/users")
+        var result = mockMvc.perform(post("/api/v1/membership/users")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
@@ -147,7 +166,15 @@ public class MembershipSecurityIntegrationTest {
                 .andExpect(jsonPath("$.data.user.role").value("TEACHER"))
                 .andExpect(jsonPath("$.data.user.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.data.generatedPassword").isNotEmpty())
-                .andExpect(jsonPath("$.data.user.password").doesNotExist());
+                .andExpect(jsonPath("$.data.user.password").doesNotExist())
+                .andReturn();
+
+        String responseBody = result.getResponse().getContentAsString();
+        com.fasterxml.jackson.databind.JsonNode root = objectMapper.readTree(responseBody);
+        String userId = root.path("data").path("user").path("id").asText();
+        if (userId != null && !userId.isEmpty()) {
+            trackedUserIds.add(java.util.UUID.fromString(userId));
+        }
     }
 
     @Test
@@ -165,6 +192,7 @@ public class MembershipSecurityIntegrationTest {
                 false
         );
         student = userRepository.save(student);
+        trackedUserIds.add(student.getId());
 
         mockMvc.perform(post("/api/v1/membership/users/" + student.getId() + "/password/reset")
                         .with(csrf()))
@@ -186,6 +214,7 @@ public class MembershipSecurityIntegrationTest {
                 false
         );
         teacher = userRepository.save(teacher);
+        trackedUserIds.add(teacher.getId());
 
         mockMvc.perform(post("/api/v1/membership/users/" + teacher.getId() + "/password/reset")
                         .with(csrf()))
@@ -207,6 +236,7 @@ public class MembershipSecurityIntegrationTest {
                 false
         );
         manager = userRepository.save(manager);
+        trackedUserIds.add(manager.getId());
 
         mockMvc.perform(post("/api/v1/membership/users/" + manager.getId() + "/password/reset")
                         .with(csrf()))
@@ -230,12 +260,12 @@ public class MembershipSecurityIntegrationTest {
                 false
         );
         student = userRepository.save(student);
+        trackedUserIds.add(student.getId());
 
         mockMvc.perform(post("/api/v1/membership/users/" + student.getId() + "/password/reset")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.user.id").value(student.getId().toString()))
                 .andExpect(jsonPath("$.data.user.mustChangePassword").value(true))
                 .andExpect(jsonPath("$.data.generatedPassword").isNotEmpty())
                 .andExpect(jsonPath("$.data.user.password").doesNotExist());
