@@ -33,7 +33,7 @@
  */
 
 import puppeteer from 'puppeteer-core';
-import { execSync } from 'child_process';
+import { execSync, spawnSync } from 'child_process';
 import fs from 'fs';
 
 // -------------------------------------------------------------
@@ -285,10 +285,33 @@ async function run() {
   console.log("⚠️ Hedef Veritabanı   : analyzepanel_db");
   console.log("⚠️ ==================================================================\n");
 
-  // 0. Temizlik ve Yönetici Şifresini Dinamik Olarak Güncelleme (K2)
+  // 0. Temizlik ve Yönetici Şifresini Parametreli Güvenli Şekilde Güncelleme (T-012, B-30, ENG-12 §1.1)
   try {
-    const escapedPass = ADMIN_PASSWORD.replace(/'/g, "''");
-    execSync(`docker exec analyzepanel-db psql -U postgres -d analyzepanel_db -c "CREATE EXTENSION IF NOT EXISTS pgcrypto; DELETE FROM otp_codes; DELETE FROM refresh_tokens; DELETE FROM app_users WHERE role != 'MANAGER'; UPDATE app_users SET must_change_password = false, password = crypt('${escapedPass}', gen_salt('bf', 12)) WHERE role = 'MANAGER';"`);
+    const resetSql = `
+      CREATE EXTENSION IF NOT EXISTS pgcrypto;
+      DELETE FROM otp_codes;
+      DELETE FROM refresh_tokens;
+      DELETE FROM app_users WHERE role != 'MANAGER';
+      UPDATE app_users SET must_change_password = false, password = crypt(:'pass', gen_salt('bf', 12)) WHERE role = 'MANAGER';
+    `;
+
+    const resetResult = spawnSync('docker', [
+      'exec',
+      '-i',
+      '-e',
+      `ADMIN_PASS=${ADMIN_PASSWORD}`,
+      'analyzepanel-db',
+      'sh',
+      '-c',
+      'psql -U postgres -d analyzepanel_db -v pass="$ADMIN_PASS" -v ON_ERROR_STOP=1'
+    ], {
+      input: resetSql,
+      encoding: 'utf8'
+    });
+
+    if (resetResult.status !== 0) {
+      throw new Error(resetResult.stderr || resetResult.stdout || `Sıfırlama işlemi ${resetResult.status} koduyla başarısız oldu.`);
+    }
     console.log("-> Veritabanı başarıyla sıfırlandı ve yönetici şifresi güncellendi.");
   } catch (err) {
     console.error("❌ Veritabanı sıfırlama hatası:", err.message);
