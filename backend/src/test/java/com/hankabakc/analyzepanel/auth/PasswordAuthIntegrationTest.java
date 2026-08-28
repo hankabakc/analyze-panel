@@ -432,7 +432,7 @@ public class PasswordAuthIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-014 / B-36: OTP hız sınırı aşıldığında GlobalExceptionHandler HTTP 429 ve Retry-After başlığı döner")
+    @DisplayName("T-014 / B-36 & B-39: OTP hız sınırı aşıldığında GlobalExceptionHandler HTTP 429 ve CORS ile Expose edilen Retry-After başlığı döner")
     void testOtpRequest_RateLimitExceeded_Returns429WithRetryAfterHeader() throws Exception {
         String testPhone = "5551112233";
 
@@ -441,14 +441,16 @@ public class PasswordAuthIntegrationTest {
         existingOtp.setCreatedAt(LocalDateTime.now().minusSeconds(10));
         otpCodeRepository.save(existingOtp);
 
-        // 2. MockMvc ile POST /api/v1/auth/otp/request çağrısı yap ve gerçek HTTP yanıtını doğrula
+        // 2. MockMvc ile POST /api/v1/auth/otp/request çağrısı yap (Origin: http://localhost:5174 ile) ve gerçek HTTP yanıtını doğrula
         mockMvc.perform(post("/api/v1/auth/otp/request")
+                        .header("Origin", "http://localhost:5174")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"phoneNumber\":\"" + testPhone + "\"}"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("Retry-After"))
                 .andExpect(header().string("Retry-After", org.hamcrest.Matchers.matchesPattern("^[0-9]+$")))
+                .andExpect(header().string("Access-Control-Expose-Headers", org.hamcrest.Matchers.containsString("Retry-After")))
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("bekleyin")));
     }

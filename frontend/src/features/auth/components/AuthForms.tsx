@@ -87,13 +87,13 @@ export function AuthController() {
       setStep("code");
       setCooldown(60); // 60 saniyelik taban sayacı başlat
     } catch (err: unknown) {
-      // T-014B / B-37: Hız sınırı (429) durumunda Retry-After başlığından gelen süreyi sayaca bağla
+      // T-014C / B-38 & B-40: Hız sınırı (429) durumunda adım DEĞİŞTİRİLMEZ (telefon adımında kalınır),
+      // sayaç doğrudan sunucunun Retry-After başlığından beslenir.
       if (axios.isAxiosError(err) && err.response?.status === 429) {
-        const retryHeader = err.response.headers["retry-after"] || err.response.headers["Retry-After"];
+        const retryHeader = err.response.headers["retry-after"];
         const retrySec = retryHeader ? parseInt(retryHeader, 10) : 60;
         if (!isNaN(retrySec) && retrySec > 0) {
           setCooldown(retrySec);
-          setStep("code");
         }
       }
     } finally {
@@ -114,9 +114,9 @@ export function AuthController() {
       setCooldown(60);
       setCode("");
     } catch (err: unknown) {
-      // T-014B / B-37: Hız sınırı (429) durumunda Retry-After başlığından gelen süreyi sayaca bağla
+      // T-014C / B-40: Hız sınırı (429) durumunda Retry-After başlığından gelen süreyi sayaca bağla
       if (axios.isAxiosError(err) && err.response?.status === 429) {
-        const retryHeader = err.response.headers["retry-after"] || err.response.headers["Retry-After"];
+        const retryHeader = err.response.headers["retry-after"];
         const retrySec = retryHeader ? parseInt(retryHeader, 10) : 60;
         if (!isNaN(retrySec) && retrySec > 0) {
           setCooldown(retrySec);
