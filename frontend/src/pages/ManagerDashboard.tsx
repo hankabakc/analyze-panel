@@ -613,9 +613,13 @@ export default function ManagerDashboard() {
           <div className="space-y-8 animate-in slide-in-from-right-10 duration-500">
              <div className="flex items-center justify-between">
                 <h2 className="text-4xl font-black text-slate-900 tracking-tighter">Onay <span className="text-cyan-500 italic">Bekleyenler</span></h2>
-                <div className="bg-white px-6 py-3 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-3">
-                   <Search className="h-4 w-4 text-slate-400" />
-                   <input type="text" placeholder="Hızlı ara..." className="bg-transparent border-0 text-xs font-bold focus:ring-0 outline-none w-40" />
+                <div className="relative flex items-center">
+                   <Search className="absolute left-4 h-4 w-4 text-slate-400 pointer-events-none" />
+                   <input
+                      type="text"
+                      placeholder="Hızlı ara..."
+                      className="bg-white pl-11 pr-4 py-3 rounded-2xl shadow-sm border border-slate-100 text-xs font-bold text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 transition-all w-48"
+                   />
                 </div>
              </div>
 
