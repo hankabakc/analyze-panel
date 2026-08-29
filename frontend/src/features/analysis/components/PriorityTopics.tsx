@@ -29,15 +29,26 @@ interface PriorityTopicsProps {
   topics: PriorityTopic[];
   /** Satıra tıklandığında o konunun ders listesindeki kartına atlar. */
   onSelect?: (lessonName: string, topicName: string) => void;
+  /**
+   * Ortada gösterilecek analiz verisi var mı? Boş liste iki farklı şey anlatabilir:
+   * "veri var, eksik konu yok" ile "hiç veri yok". İkisine aynı mesajı vermek
+   * kullanıcıya yalan söyler (T-025 denetiminde çıktı: gelişim dosyasında onaylı
+   * rapor yokken ekran "her konuda tam başarı var" diyordu).
+   */
+  hasData?: boolean;
 }
 
-export function PriorityTopics({ topics, onSelect }: PriorityTopicsProps) {
+export function PriorityTopics({ topics, onSelect, hasData = true }: PriorityTopicsProps) {
   if (!topics || topics.length === 0) {
     return (
       <div className="rounded-[2rem] bg-slate-50 border border-slate-100 p-10 text-center">
-        <p className="text-sm font-black text-slate-700">Eksik konu çıkmadı.</p>
+        <p className="text-sm font-black text-slate-700">
+          {hasData ? "Eksik konu çıkmadı." : "Gösterilecek analiz yok."}
+        </p>
         <p className="text-[11px] font-bold text-slate-400 mt-2">
-          Bu karnede her konuda tam başarı var. Bir sonraki denemeye geçebilirsiniz.
+          {hasData
+            ? "Bu karnede her konuda tam başarı var. Bir sonraki denemeye geçebilirsiniz."
+            : "Onaylanmış bir karne olduğunda öncelikli konular burada sıralanır."}
         </p>
       </div>
     );

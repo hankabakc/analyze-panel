@@ -269,7 +269,7 @@ export default function AnalysisDetail() {
                       Karnedeki sayılardan çıkarıldı. Üstteki konu en çok net kaybettiriyor.
                     </p>
                   </div>
-                  <PriorityTopics topics={data.priorityTopics ?? []} onSelect={navigateToTopicByName} />
+                  <PriorityTopics topics={data.priorityTopics ?? []} onSelect={navigateToTopicByName} hasData={data.consolidatedResult.lessons.length > 0} />
                 </Card>
                 <div className="space-y-6">
                    {data.consolidatedResult.lessons.map(lesson => {
