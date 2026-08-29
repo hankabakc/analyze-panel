@@ -120,6 +120,19 @@ export interface AnalysisData {
   consolidatedResult: ConsolidatedResult;
   globalFeedback: string;
   topicTrendData?: TopicTrendData;
+  /** Öncelik sırasına dizilmiş eksik konular. Sıralamayı sunucu yapar (APP-01 §2.1). */
+  priorityTopics?: PriorityTopic[];
+}
+
+/** PriorityTopic: Öncelikle çalışılacak bir konu ve karneden gelen kanıtı (T-023). */
+export interface PriorityTopic {
+  lessonName: string;
+  topicName: string;
+  totalQuestions: number;
+  correctCount: number;
+  wrongCount: number;
+  emptyCount: number;
+  successRate: number;
 }
 
 export interface TopicTrendData {

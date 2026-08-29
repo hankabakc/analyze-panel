@@ -320,7 +320,7 @@ public class AnalysisService {
 
         AnalysisResponse.TopicTrendDataDto trendData = new AnalysisResponse.TopicTrendDataDto(heatmap, chronic, improved, inconsistent);
 
-        return new AnalysisResponse(null, null, "GENEL GELİŞİM DOSYASI", java.time.LocalDateTime.now(), "APPROVED", examList.size(), null, "SUMMARY", null, null, null, null, targetName, targetScore, examList, new AnalysisResponse.ConsolidatedResultDto(lessonDtos), "Öğrencinin tüm zamanlardaki performans özetidir.", trendData);
+        return new AnalysisResponse(null, null, "GENEL GELİŞİM DOSYASI", java.time.LocalDateTime.now(), "APPROVED", examList.size(), null, "SUMMARY", null, null, null, null, targetName, targetScore, examList, new AnalysisResponse.ConsolidatedResultDto(lessonDtos), "Öğrencinin tüm zamanlardaki performans özetidir.", trendData, TopicPriority.of(lessonDtos));
     }
 
     @Transactional
@@ -448,6 +448,8 @@ public class AnalysisService {
             ReferenceSchool school = schoolRepository.findById(profile.getTargetSchoolId()).orElse(null);
             if (school != null) { targetName = school.getSchoolName(); targetScore = school.getBaseScore(); }
         }
-        return new AnalysisResponse(report.getId(), report.getFileName(), report.getExamTitle(), report.getProcessedAt(), report.getStatus(), report.getIntendedExamCount(), report.getValidationErrors(), report.getReportType(), report.getMentorFeedback(), report.getFutureProjection(), report.getStrategicPriority(), report.getTeacherActionPlan(), targetName, targetScore, examList, new AnalysisResponse.ConsolidatedResultDto(lessonDtos), globalFeedback, null);
+        // T-023: Öncelikli konular okuma anında ders/konu satırlarından yeniden türetilir.
+        // Ayrı bir sütunda saklanmıyor; böylece veri ile özet asla ayrışamaz.
+        return new AnalysisResponse(report.getId(), report.getFileName(), report.getExamTitle(), report.getProcessedAt(), report.getStatus(), report.getIntendedExamCount(), report.getValidationErrors(), report.getReportType(), report.getMentorFeedback(), report.getFutureProjection(), report.getStrategicPriority(), report.getTeacherActionPlan(), targetName, targetScore, examList, new AnalysisResponse.ConsolidatedResultDto(lessonDtos), globalFeedback, null, TopicPriority.of(lessonDtos));
     }
 }

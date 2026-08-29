@@ -32,9 +32,30 @@ public record AnalysisResponse(
     
     String globalFeedback,
 
-    // Yeni: Kümülatif Trend Analizi Verileri
-    TopicTrendDataDto topicTrendData
+    // Kümülatif Trend Analizi Verileri
+    TopicTrendDataDto topicTrendData,
+
+    /**
+     * Öncelik sırasına dizilmiş eksik konular (T-023). Sıralama sunucuda yapılır;
+     * istemci yalnızca gösterir (APP-01 §2.1). globalFeedback bu listenin düz metin hâlidir.
+     */
+    List<PriorityTopicDto> priorityTopics
 ) {
+
+    /**
+     * PriorityTopicDto: Öğrencinin öncelikle çalışması gereken bir konu ve kanıtı.
+     * Yüzde tek başına yanıltıcıdır; soru sayısı da taşınır ki 2 soruluk bir konu
+     * 10 soruluk bir konuyla aynı ağırlıkta görünmesin.
+     */
+    public record PriorityTopicDto(
+        String lessonName,
+        String topicName,
+        int totalQuestions,
+        int correctCount,
+        int wrongCount,
+        int emptyCount,
+        double successRate
+    ) {}
     public record TopicTrendDataDto(
         List<TopicHistoryDto> heatmap,
         List<String> chronicTopics,

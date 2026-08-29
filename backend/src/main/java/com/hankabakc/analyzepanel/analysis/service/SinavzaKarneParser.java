@@ -106,6 +106,11 @@ public class SinavzaKarneParser {
                 ? (fallbackExamCount != null ? fallbackExamCount : 1)
                 : exams.size();
 
+        // T-023: Öncelik sırası tek bir yerde (TopicPriority) hesaplanır; metin özeti de
+        // aynı listeden türetilir. Kural iki yerde yaşasaydı zamanla ayrışırdı (ENG-01 §1.2).
+        List<AnalysisResponse.LessonDto> lessonDtos = toLessonDtos(lessons);
+        List<AnalysisResponse.PriorityTopicDto> priorityTopics = TopicPriority.of(lessonDtos);
+
         return new AnalysisResponse(
                 null, null,
                 "Birleştirilmiş Karne (" + examCount + " Deneme)",
@@ -118,9 +123,10 @@ public class SinavzaKarneParser {
                 weakestLessonSummary(lessons),   // strategicPriority
                 null, null, null,                // teacherActionPlan, hedef okul, hedef puan
                 exams,
-                new AnalysisResponse.ConsolidatedResultDto(toLessonDtos(lessons)),
-                weakestTopicsSummary(lessons),
-                null
+                new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
+                TopicPriority.asText(priorityTopics),
+                null,
+                priorityTopics
         );
     }
 
@@ -481,45 +487,6 @@ public class SinavzaKarneParser {
                     topics));
         }
         return out;
-    }
-
-    /**
-     * weakestTopicsSummary: En düşük başarılı konuları sıralayan kısa bir özet üretir.
-     *
-     * <p>ponytail: kural tabanlı, ücretsiz ve deterministik. Öneri metni zaten verinin
-     * kendisinden çıkıyor. Daha akıcı bir koçluk metni istenirse burası kendi sunucuda
-     * çalışan bir dil modeline (ör. Ollama) verilecek yerdir - modele PDF değil yalnızca
-     * bu tablo gider, yani dışarıya hiçbir öğrenci verisi çıkmaz.</p>
-     */
-    private String weakestTopicsSummary(List<Lesson> lessons) {
-        record Weak(String lesson, String topic, int total, int correct) {
-            double rate() { return correct * 100.0 / total; }
-        }
-        List<Weak> weak = new ArrayList<>();
-        for (Lesson l : lessons) {
-            for (Row t : l.topics()) {
-                int total = value(t.values(), "SS");
-                int correct = value(t.values(), "D");
-                // Tek soruluk konular gürültü yapar; anlamlı bir eğilim için en az 2 soru aranır.
-                if (total >= 2 && correct < total) {
-                    weak.add(new Weak(l.name(), t.name(), total, correct));
-                }
-            }
-        }
-        if (weak.isEmpty()) {
-            return "Bu karnede net bir eksik konu görünmüyor; tüm konularda tam başarı sağlanmış.";
-        }
-        weak.sort((a, b) -> {
-            int byRate = Double.compare(a.rate(), b.rate());
-            return byRate != 0 ? byRate : Integer.compare(b.total(), a.total());
-        });
-
-        StringBuilder sb = new StringBuilder("Öncelik verilmesi gereken konular:\n");
-        for (Weak w : weak.subList(0, Math.min(5, weak.size()))) {
-            sb.append(String.format("• %s — %s (%d soruda %d doğru, %%%.0f)%n",
-                    w.lesson(), w.topic(), w.total(), w.correct(), w.rate()));
-        }
-        return sb.toString().trim();
     }
 
     /**

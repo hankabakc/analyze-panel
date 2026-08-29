@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { analysisApi } from "@/lib/api";
-import { useAuth } from "@/lib/auth-context"; 
+import { useAuth } from "@/lib/auth-context";
+import { PriorityTopics } from "@/features/analysis/components/PriorityTopics"; 
 import { toast } from "sonner";
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, 
@@ -101,32 +102,16 @@ export default function AnalysisDetail() {
     }, 150);
   };
 
-  const renderInteractiveFeedback = (text: string) => {
-    if (!data) return text;
-    let elements: any[] = [text];
-    
-    const allTopicsWithLesson = data.consolidatedResult.lessons.flatMap(l => 
-      l.topics.map(t => ({ 
-        ...t, 
-        lessonId: l.id, 
-        cleanName: t.topicName.includes(" - ") ? t.topicName.split(" - ").pop()?.trim() || t.topicName : t.topicName 
-      }))
-    ).sort((a, b) => b.cleanName.length - a.cleanName.length);
-
-    allTopicsWithLesson.forEach(topic => {
-      if (topic.cleanName.length < 3) return;
-      const topicRegex = new RegExp(`(${topic.cleanName})`, 'gi');
-      elements = elements.flatMap(el => {
-        if (typeof el !== 'string') return el;
-        const parts = el.split(topicRegex);
-        return parts.map((part, i) => 
-          part.toLowerCase() === topic.cleanName.toLowerCase() 
-          ? <button key={`t-${topic.id}-${i}`} onClick={() => navigateToTopic(topic.lessonId, topic.id)} className="text-cyan-600 font-black hover:text-blue-700 transition-colors cursor-pointer border-b-2 border-cyan-200 hover:border-blue-500 mx-1">{part}</button> 
-          : part
-        );
-      });
-    });
-    return elements;
+  /**
+   * navigateToTopicByName: Öncelik listesindeki bir satırdan ders/konu adıyla o konunun
+   * kartına atlar. Eskiden bu iş, düz metin bloğunda konu adlarını regex ile arayarak
+   * yapılıyordu; veri yapısallaşınca ad eşleşmesi tek yerde ve okunur hâle geldi (T-023).
+   */
+  const navigateToTopicByName = (lessonName: string, topicName: string) => {
+    if (!data) return;
+    const lesson = data.consolidatedResult.lessons.find(l => l.lessonName === lessonName);
+    const topic = lesson?.topics.find(t => t.topicName === topicName);
+    if (lesson && topic) navigateToTopic(lesson.id, topic.id);
   };
 
   const getStatusUI = (topic: TopicDetail) => {
@@ -277,7 +262,15 @@ export default function AnalysisDetail() {
              )}
 
              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-                <Card className="rounded-[3rem] border-0 shadow-xl bg-white p-12 space-y-8 lg:sticky lg:top-8"><div className="flex items-center gap-4"><div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center"><Sparkles className="h-6 w-6" /></div><h4 className="font-black text-sm uppercase tracking-widest text-slate-900">Mentor Tavsiyeleri</h4></div><div className="text-slate-600 font-bold leading-loose text-lg whitespace-pre-line italic">{renderInteractiveFeedback(data.mentorFeedback || data.globalFeedback)}</div><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-t border-slate-50 pt-6 italic">* Mavi renkli konulara tıklayarak listedeki yerini görebilirsin.</p></Card>
+                <Card className="rounded-[3rem] border-0 shadow-xl bg-white p-10 space-y-7 lg:sticky lg:top-8">
+                  <div className="space-y-1">
+                    <h4 className="font-black text-sm uppercase tracking-widest text-slate-900">Önce Şu Konular</h4>
+                    <p className="text-[11px] font-bold text-slate-400 leading-relaxed">
+                      Karnedeki sayılardan çıkarıldı. Üstteki konu en çok net kaybettiriyor.
+                    </p>
+                  </div>
+                  <PriorityTopics topics={data.priorityTopics ?? []} onSelect={navigateToTopicByName} />
+                </Card>
                 <div className="space-y-6">
                    {data.consolidatedResult.lessons.map(lesson => {
                       const { groups, standalone } = getGroupedTopics(lesson.topics);
