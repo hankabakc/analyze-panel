@@ -4,11 +4,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hankabakc.analyzepanel.analysis.dto.AnalysisResponse;
 import com.hankabakc.analyzepanel.analysis.entity.*;
 import com.hankabakc.analyzepanel.analysis.repository.*;
+import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.infrastructure.storage.StorageService;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -63,24 +66,40 @@ public class AnalysisService {
     }
 
     /**
-     * validateAccess: IDOR/BOLA koruması için merkezi yetki kontrolü.
+     * validateAccess: IDOR/BOLA koruması için merkezi yetki ve veri sahipliği kontrolü (T-024 / B-54).
+     * 
+     * <p>Mühendislik Standartları:</p>
+     * <ul>
+     *   <li>ENG-11 §3.1: İstemciden gelen hedef kimlik oturumdaki kullanıcının yetki sınırlarıyla doğrulanır.</li>
+     *   <li>APP-01 §2.1 & §2.2: Yetki kararı sunucuda verilir; dize yerine enum karşılaştırması kullanılır.</li>
+     *   <li>ENG-07 §2: Yetkisiz erişim denemeleri 403 Forbidden, oturumsuz çağrılar 401 Unauthorized döner.</li>
+     * </ul>
      */
     private void validateAccess(UUID targetStudentId) {
         var currentUser = securityUtils.getCurrentUser();
-        if (currentUser.getRole().name().equals("ROLE_MANAGER")) return;
-        
-        if (currentUser.getRole().name().equals("ROLE_TEACHER")) {
+        if (currentUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
+        }
+
+        if (currentUser.getRole() == UserRole.MANAGER) {
+            return;
+        }
+
+        if (currentUser.getRole() == UserRole.TEACHER) {
             if (!membershipService.isTeacherOfStudent(currentUser.getId(), targetStudentId)) {
-                throw new RuntimeException("Bu öğrencinin verilerine erişim yetkiniz yok.");
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu öğrencinin verilerine erişim yetkiniz yok.");
             }
             return;
         }
 
-        if (currentUser.getRole().name().equals("ROLE_STUDENT")) {
+        if (currentUser.getRole() == UserRole.STUDENT) {
             if (!currentUser.getId().equals(targetStudentId)) {
-                throw new RuntimeException("Sadece kendi verilerinize erişebilirsiniz.");
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sadece kendi verilerinize erişebilirsiniz.");
             }
+            return;
         }
+
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu işlem için yetkiniz bulunmamaktadır.");
     }
 
     @Transactional
@@ -140,7 +159,10 @@ public class AnalysisService {
 
     @Transactional
     public void removeReport(UUID reportId) {
-        reportRepository.deleteById(reportId);
+        AnalysisReport report = reportRepository.findById(reportId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rapor bulunamadı."));
+        validateAccess(report.getStudentId()); // T-024: Rapor silme öncesinde sahiplik/eşleşme doğrulaması
+        reportRepository.delete(report);
     }
 
 
@@ -214,10 +236,10 @@ public class AnalysisService {
     }
 
     @Transactional(readOnly = true)
-    public List<AnalysisReport> getStudentReports(UUID studentId) { return reportRepository.findAllByStudentIdOrderByProcessedAtDesc(studentId); }
-
-    @Transactional(readOnly = true)
-    public List<AnalysisReport> getStudentReportsForTeacher(UUID studentId) { return reportRepository.findAllByStudentIdOrderByProcessedAtDesc(studentId); }
+    public List<AnalysisReport> getStudentReportsForTeacher(UUID studentId) {
+        validateAccess(studentId); // T-024: Öğretmen-öğrenci eşleşmesi doğrulanır
+        return reportRepository.findAllByStudentIdOrderByProcessedAtDesc(studentId);
+    }
 
     @Transactional(readOnly = true)
     public List<AnalysisReport> getStudentReportsForStudent(UUID studentId) { 
@@ -325,7 +347,8 @@ public class AnalysisService {
 
     @Transactional
     public void approveReport(UUID reportId) {
-        AnalysisReport report = reportRepository.findById(reportId).orElseThrow();
+        AnalysisReport report = reportRepository.findById(reportId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rapor bulunamadı."));
         validateAccess(report.getStudentId()); // IDOR Kontrolü
         report.setStatus("APPROVED");
         reportRepository.save(report);
@@ -333,7 +356,8 @@ public class AnalysisService {
 
     @Transactional
     public void rejectReport(UUID reportId) {
-        AnalysisReport report = reportRepository.findById(reportId).orElseThrow();
+        AnalysisReport report = reportRepository.findById(reportId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rapor bulunamadı."));
         validateAccess(report.getStudentId()); // IDOR Kontrolü
         report.setStatus("REJECTED");
         reportRepository.save(report);
@@ -414,7 +438,8 @@ public class AnalysisService {
 
     @Transactional(readOnly = true)
     public AnalysisResponse getAnalysisDetail(UUID reportId, boolean cumulative) {
-        AnalysisReport report = reportRepository.findById(reportId).orElseThrow();
+        AnalysisReport report = reportRepository.findById(reportId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rapor bulunamadı."));
         validateAccess(report.getStudentId()); // IDOR Kontrolü
         
         UUID studentId = report.getStudentId();

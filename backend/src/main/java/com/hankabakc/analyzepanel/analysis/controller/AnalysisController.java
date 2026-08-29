@@ -7,9 +7,11 @@ import com.hankabakc.analyzepanel.analysis.entity.StudentProfile;
 import com.hankabakc.analyzepanel.analysis.service.AnalysisService;
 import com.hankabakc.analyzepanel.core.audit.annotation.AuditAction;
 import com.hankabakc.analyzepanel.core.model.ApiResponse;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -76,10 +78,10 @@ public class AnalysisController {
         
         // Başka birinin raporunu isteyen ancak öğretmen veya yönetici olmayan (YETKİSİZ ERİŞİM DENEMESİ)
         if (!"TEACHER".equals(role) && !"MANAGER".equals(role)) {
-            throw new RuntimeException("Bu işlem için yetkiniz bulunmamaktadır.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu işlem için yetkiniz bulunmamaktadır.");
         }
 
-        // Yetkili personel (Öğretmen veya Müdür) için raporları getir
+        // Yetkili personel (Öğretmen veya Müdür) için raporları getir (validateAccess içinde eşleşme doğrulanır)
         return ApiResponse.success(analysisService.getStudentReportsForTeacher(studentId), "Öğrenci raporları listelendi.");
     }
 

@@ -1,6 +1,7 @@
 package com.hankabakc.analyzepanel.core.security;
 
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
+import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -54,8 +55,8 @@ public class SecurityUtils {
         AppUser currentUser = getCurrentUser();
         if (currentUser == null) return false;
 
-        // MANAGER her şeyi görebilir
-        if (currentUser.getRole().name().equals("ROLE_MANAGER")) {
+        // MANAGER her şeyi görebilir (T-024: Enum bazlı güvenli rol karşılaştırması)
+        if (currentUser.getRole() == UserRole.MANAGER) {
             return true;
         }
 
