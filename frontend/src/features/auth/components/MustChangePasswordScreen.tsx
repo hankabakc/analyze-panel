@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/lib/auth-context";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,7 @@ import {
  */
 export function MustChangePasswordScreen() {
   const { user, changePassword, logout } = useAuth();
+  const navigate = useNavigate();
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -47,8 +49,9 @@ export function MustChangePasswordScreen() {
     setIsLoading(true);
     try {
       await changePassword(newPassword);
-      // Başarılı olduğunda auth-context içindeki user güncellenir (mustChangePassword: false)
-      // ve App.tsx otomatik olarak dashboard'a geçiş yapar.
+      // T-022: Zorunlu şifre değişikliği başarılı olduğunda kullanıcı adres çubuğundaki
+      // önceki rotadan bağımsız olarak doğrudan ana sayfaya (Dashboard '/') yönlendirilir (IST-01 §3.2, ENG-04).
+      navigate("/", { replace: true });
     } catch (err: unknown) {
       const errorObj = err as { response?: { data?: { message?: string } } };
       const serverMessage = errorObj.response?.data?.message;
