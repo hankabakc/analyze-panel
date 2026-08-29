@@ -1,13 +1,10 @@
 package com.hankabakc.analyzepanel.core.security;
 
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
-import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
-
-import java.util.UUID;
 
 /**
  * SecurityUtils: Mevcut oturumdaki kullanıcı bilgilerine erişim sağlayan yardımcı sınıftır.
@@ -44,23 +41,5 @@ public class SecurityUtils {
             return null;
         }
         return userRepository.findByEmail(email).orElse(null);
-    }
-
-    /**
-     * isUserAuthorized: Veri sahipliğini kontrol eder.
-     * @param ownerId Verinin sahibi olan kullanıcı ID'si
-     * @return Mevcut kullanıcı bu veriye erişebilir mi?
-     */
-    public boolean isUserAuthorized(UUID ownerId) {
-        AppUser currentUser = getCurrentUser();
-        if (currentUser == null) return false;
-
-        // MANAGER her şeyi görebilir (T-024: Enum bazlı güvenli rol karşılaştırması)
-        if (currentUser.getRole() == UserRole.MANAGER) {
-            return true;
-        }
-
-        // Kullanıcı kendi verisine erişebilir
-        return currentUser.getId().equals(ownerId);
     }
 }

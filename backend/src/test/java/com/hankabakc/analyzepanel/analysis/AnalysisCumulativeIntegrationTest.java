@@ -1,0 +1,205 @@
+package com.hankabakc.analyzepanel.analysis;
+
+import com.hankabakc.analyzepanel.analysis.entity.AnalysisReport;
+import com.hankabakc.analyzepanel.analysis.entity.LessonAnalysis;
+import com.hankabakc.analyzepanel.analysis.entity.TopicDetail;
+import com.hankabakc.analyzepanel.analysis.repository.AnalysisReportRepository;
+import com.hankabakc.analyzepanel.analysis.repository.LessonAnalysisRepository;
+import com.hankabakc.analyzepanel.analysis.repository.TopicDetailRepository;
+import com.hankabakc.analyzepanel.auth.entity.AppUser;
+import com.hankabakc.analyzepanel.auth.enums.UserRole;
+import com.hankabakc.analyzepanel.auth.enums.UserStatus;
+import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * AnalysisCumulativeIntegrationTest: T-025 bulguları (B-55, B-56) kapsamında
+ * gelişim dosyası (kümülatif analiz) motorunu ve ders/konu bütünlüğünü test eder.
+ */
+@SpringBootTest
+public class AnalysisCumulativeIntegrationTest {
+
+    @Autowired
+    private WebApplicationContext context;
+
+    private MockMvc mockMvc;
+
+    @Autowired
+    private AppUserRepository userRepository;
+
+    @Autowired
+    private AnalysisReportRepository reportRepository;
+
+    @Autowired
+    private LessonAnalysisRepository lessonRepository;
+
+    @Autowired
+    private TopicDetailRepository topicRepository;
+
+    @Autowired
+    private com.hankabakc.analyzepanel.auth.service.RefreshTokenService refreshTokenService;
+
+    private AppUser student;
+    private final java.util.List<UUID> createdUserIds = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final java.util.List<UUID> createdReportIds = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    private static final String STUDENT_EMAIL = "cumul.test.student@analyzepanel.local";
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders
+                .webAppContextSetup(context)
+                .apply(springSecurity())
+                .build();
+
+        cleanup();
+
+        student = new AppUser(STUDENT_EMAIL, null, "Kümülatif Test Öğrenci", UserRole.STUDENT, UserStatus.ACTIVE, 8, "$2a$12$...", false);
+        student = userRepository.save(student);
+        createdUserIds.add(student.getId());
+    }
+
+    @AfterEach
+    void tearDown() {
+        cleanup();
+    }
+
+    private void cleanup() {
+        for (UUID reportId : createdReportIds) {
+            for (LessonAnalysis lesson : lessonRepository.findAllByReportId(reportId)) {
+                topicRepository.deleteAll(topicRepository.findAllByLessonAnalysisId(lesson.getId()));
+            }
+            lessonRepository.deleteAll(lessonRepository.findAllByReportId(reportId));
+            reportRepository.findById(reportId).ifPresent(reportRepository::delete);
+        }
+        createdReportIds.clear();
+
+        for (UUID userId : createdUserIds) {
+            userRepository.findById(userId).ifPresent(u -> {
+                refreshTokenService.deleteByUserId(u);
+                userRepository.delete(u);
+            });
+        }
+        createdUserIds.clear();
+
+        userRepository.findByEmail(STUDENT_EMAIL).ifPresent(u -> {
+            refreshTokenService.deleteByUserId(u);
+            userRepository.delete(u);
+        });
+    }
+
+    @Test
+    @DisplayName("B-55: Onaylı rapor yokken kümülatif görünüm tekil karne sayılarına geri düşmez, boş/bilgilendirici durum döner")
+    @WithMockUser(username = STUDENT_EMAIL, roles = "STUDENT")
+    void testGetAnalysisDetail_Cumulative_WhenNoApprovedReports_ReturnsEmptyInformative() throws Exception {
+        // Öğrencinin yalnızca PENDING_APPROVAL durumunda 1 raporu var
+        AnalysisReport pendingReport = new AnalysisReport(UUID.randomUUID(), student.getId(), "deneme1.pdf", "1. LGS Deneme", 1);
+        pendingReport.setStatus("PENDING_APPROVAL");
+        pendingReport = reportRepository.save(pendingReport);
+        createdReportIds.add(pendingReport.getId());
+
+        LessonAnalysis lesson = new LessonAnalysis(UUID.randomUUID(), pendingReport.getId(), "Matematik", 10, 2, 0, BigDecimal.valueOf(83.33));
+        lesson = lessonRepository.save(lesson);
+
+        TopicDetail topic = new TopicDetail(UUID.randomUUID(), lesson.getId(), "Üslü İfadeler", "WRONG", null, 6, 5, 1);
+        topicRepository.save(topic);
+
+        mockMvc.perform(get("/api/v1/analysis/details/" + pendingReport.getId() + "?cumulative=true")
+                        .requestAttr("userId", student.getId().toString())
+                        .requestAttr("role", "STUDENT")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons", hasSize(0)))
+                .andExpect(jsonPath("$.data.examList", hasSize(0)))
+                .andExpect(jsonPath("$.data.strategicPriority", containsString("Henüz onaylanmış")));
+    }
+
+    @Test
+    @DisplayName("B-56: 2 onaylı raporda kümülatif ders toplamı ile altındaki konu toplamları tam tutarlı ve birleşik gelir")
+    @WithMockUser(username = STUDENT_EMAIL, roles = "STUDENT")
+    void testGetAnalysisDetail_Cumulative_WithTwoApprovedReports_AggregatesBothLessonsAndTopics() throws Exception {
+        // 1. Onaylı Rapor
+        AnalysisReport report1 = new AnalysisReport(UUID.randomUUID(), student.getId(), "deneme1.pdf", "1. LGS Deneme", 1);
+        report1.setStatus("APPROVED");
+        report1 = reportRepository.save(report1);
+        createdReportIds.add(report1.getId());
+
+        LessonAnalysis l1 = lessonRepository.save(new LessonAnalysis(UUID.randomUUID(), report1.getId(), "Matematik", 10, 2, 0, BigDecimal.valueOf(83.33)));
+        topicRepository.save(new TopicDetail(UUID.randomUUID(), l1.getId(), "Üslü İfadeler", "WRONG", null, 6, 5, 1));
+        topicRepository.save(new TopicDetail(UUID.randomUUID(), l1.getId(), "Köklü İfadeler", "WRONG", null, 6, 5, 1));
+
+        // 2. Onaylı Rapor
+        AnalysisReport report2 = new AnalysisReport(UUID.randomUUID(), student.getId(), "deneme2.pdf", "2. LGS Deneme", 1);
+        report2.setStatus("APPROVED");
+        report2 = reportRepository.save(report2);
+        createdReportIds.add(report2.getId());
+
+        LessonAnalysis l2 = lessonRepository.save(new LessonAnalysis(UUID.randomUUID(), report2.getId(), "Matematik", 8, 4, 0, BigDecimal.valueOf(66.67)));
+        topicRepository.save(new TopicDetail(UUID.randomUUID(), l2.getId(), "Üslü İfadeler", "WRONG", null, 6, 4, 2));
+        topicRepository.save(new TopicDetail(UUID.randomUUID(), l2.getId(), "Köklü İfadeler", "WRONG", null, 6, 4, 2));
+
+        mockMvc.perform(get("/api/v1/analysis/details/" + report1.getId() + "?cumulative=true")
+                        .requestAttr("userId", student.getId().toString())
+                        .requestAttr("role", "STUDENT")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons", hasSize(1)))
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].lessonName", is("Matematik")))
+                // Kümülatif Ders Toplamı: 10 + 8 = 18 Doğru, 2 + 4 = 6 Yanlış
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].correct", is(18)))
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].wrong", is(6)))
+                // Kümülatif Konu Toplamı (B-56 Düzeltmesi): Konular da 6 değil 12 soru olmalı!
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics", hasSize(2)))
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics[0].totalQuestions", is(12)))
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics[0].correctCount", is(9)))
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics[0].wrongCount", is(3)))
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics[1].totalQuestions", is(12)))
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics[1].correctCount", is(9)))
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics[1].wrongCount", is(3)))
+                // Öncelikli Konular da kümülatif toplamlar üzerinden 12 soruluk konuları görmeli
+                .andExpect(jsonPath("$.data.priorityTopics", hasSize(2)))
+                .andExpect(jsonPath("$.data.priorityTopics[0].totalQuestions", is(12)))
+                .andExpect(jsonPath("$.data.priorityTopics[0].wrongCount", is(3)));
+    }
+
+    @Test
+    @DisplayName("Regresyon: Tekil karne modunda (cumulative=false) yalnızca ilgili raporun tekil sayıları döner")
+    @WithMockUser(username = STUDENT_EMAIL, roles = "STUDENT")
+    void testGetAnalysisDetail_SingleReportMode_ReturnsOnlySingleReportData() throws Exception {
+        AnalysisReport report = new AnalysisReport(UUID.randomUUID(), student.getId(), "deneme1.pdf", "1. LGS Deneme", 1);
+        report.setStatus("APPROVED");
+        report = reportRepository.save(report);
+        createdReportIds.add(report.getId());
+
+        LessonAnalysis l = lessonRepository.save(new LessonAnalysis(UUID.randomUUID(), report.getId(), "Matematik", 10, 2, 0, BigDecimal.valueOf(83.33)));
+        topicRepository.save(new TopicDetail(UUID.randomUUID(), l.getId(), "Üslü İfadeler", "WRONG", null, 6, 5, 1));
+
+        mockMvc.perform(get("/api/v1/analysis/details/" + report.getId() + "?cumulative=false")
+                        .requestAttr("userId", student.getId().toString())
+                        .requestAttr("role", "STUDENT")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].correct", is(10)))
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].wrong", is(2)))
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics[0].totalQuestions", is(6)));
+    }
+}

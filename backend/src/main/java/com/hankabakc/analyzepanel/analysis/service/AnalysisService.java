@@ -263,16 +263,35 @@ public class AnalysisService {
     @Transactional(readOnly = true)
     public AnalysisResponse getStudentCumulativeProfile(UUID studentId) {
         validateAccess(studentId); // IDOR Kontrolü
+
+        StudentProfile profile = profileRepository.findByUserId(studentId).orElse(null);
+        String targetName = null; java.math.BigDecimal targetScore = null;
+        if (profile != null && profile.getTargetSchoolId() != null) {
+            ReferenceSchool school = schoolRepository.findById(profile.getTargetSchoolId()).orElse(null);
+            if (school != null) { targetName = school.getSchoolName(); targetScore = school.getBaseScore(); }
+        }
+
+        @SuppressWarnings("unchecked")
+        List<Object[]> approvedReports = entityManager.createNativeQuery(
+            "SELECT ar.id FROM analysis_reports ar WHERE ar.student_id = :sid AND ar.status = 'APPROVED'")
+            .setParameter("sid", studentId).getResultList();
+
+        if (approvedReports.isEmpty()) {
+            return new AnalysisResponse(null, null, "GENEL GELİŞİM DOSYASI", java.time.LocalDateTime.now(), "APPROVED", 0, null, "SUMMARY", "Henüz onaylanmış bir analiz raporu bulunmuyor.", null, "Henüz onaylanmış rapor bulunmuyor.", null, targetName, targetScore, List.of(), new AnalysisResponse.ConsolidatedResultDto(List.of()), "Henüz onaylanmış bir analiz raporu bulunmuyor.", new AnalysisResponse.TopicTrendDataDto(List.of(), List.of(), List.of(), List.of()), List.of());
+        }
+
+        @SuppressWarnings("unchecked")
         List<Object[]> allExamsRows = entityManager.createNativeQuery(
             "SELECT es.exam_name, es.exam_date, es.total_score FROM exam_summaries es " +
-            "JOIN analysis_reports ar ON es.report_id = ar.id WHERE ar.student_id = :sid ORDER BY es.exam_date ASC")
+            "JOIN analysis_reports ar ON es.report_id = ar.id WHERE ar.student_id = :sid AND ar.status = 'APPROVED' ORDER BY es.exam_date ASC")
             .setParameter("sid", studentId).getResultList();
 
         List<AnalysisResponse.ExamSummaryDto> examList = allExamsRows.stream()
             .map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], (String) row[1], (java.math.BigDecimal) row[2])).toList();
 
+        @SuppressWarnings("unchecked")
         List<String> lessonNames = entityManager.createNativeQuery(
-            "SELECT DISTINCT la.lesson_name FROM lesson_analyses la JOIN analysis_reports ar ON la.report_id = ar.id WHERE ar.student_id = :sid")
+            "SELECT DISTINCT la.lesson_name FROM lesson_analyses la JOIN analysis_reports ar ON la.report_id = ar.id WHERE ar.student_id = :sid AND ar.status = 'APPROVED'")
             .setParameter("sid", studentId).getResultList();
 
         List<AnalysisResponse.LessonDto> lessonDtos = lessonNames.stream().map(lname -> {
@@ -282,22 +301,39 @@ public class AnalysisService {
                 "WHERE ar.student_id = :sid AND la.lesson_name = :lname AND ar.status = 'APPROVED'")
                 .setParameter("sid", studentId).setParameter("lname", lname).getSingleResult();
 
-            return new AnalysisResponse.LessonDto(UUID.randomUUID(), lname, 
-                stats[0] != null ? ((Number) stats[0]).intValue() : 0, 
-                stats[1] != null ? ((Number) stats[1]).intValue() : 0, 
-                stats[2] != null ? ((Number) stats[2]).intValue() : 0, 
-                stats[3] != null ? java.math.BigDecimal.valueOf(((Number) stats[3]).doubleValue()) : java.math.BigDecimal.ZERO, 
-                List.of());
+            int correct = stats[0] != null ? ((Number) stats[0]).intValue() : 0;
+            int wrong = stats[1] != null ? ((Number) stats[1]).intValue() : 0;
+            int empty = stats[2] != null ? ((Number) stats[2]).intValue() : 0;
+            java.math.BigDecimal success = stats[3] != null ? java.math.BigDecimal.valueOf(((Number) stats[3]).doubleValue()) : java.math.BigDecimal.ZERO;
+
+            @SuppressWarnings("unchecked")
+            List<Object[]> topicAggRows = entityManager.createNativeQuery(
+                "SELECT td.topic_name, " +
+                "       COALESCE(SUM(td.total_questions), 0), " +
+                "       COALESCE(SUM(td.correct_count), 0), " +
+                "       COALESCE(SUM(td.wrong_count), 0) " +
+                "FROM topic_details td " +
+                "JOIN lesson_analyses la ON td.lesson_analysis_id = la.id " +
+                "JOIN analysis_reports ar ON la.report_id = ar.id " +
+                "WHERE ar.student_id = :sid AND la.lesson_name = :lname AND ar.status = 'APPROVED' " +
+                "GROUP BY td.topic_name " +
+                "ORDER BY td.topic_name ASC")
+                .setParameter("sid", studentId).setParameter("lname", lname).getResultList();
+
+            List<AnalysisResponse.TopicDto> topicDtos = topicAggRows.stream().map(tRow -> {
+                String tName = (String) tRow[0];
+                int tTotal = ((Number) tRow[1]).intValue();
+                int tCorrect = ((Number) tRow[2]).intValue();
+                int tWrong = ((Number) tRow[3]).intValue();
+                String status = statusOf(tTotal, tCorrect, tWrong);
+                return new AnalysisResponse.TopicDto(UUID.randomUUID(), tName, status, null, tTotal, tCorrect, tWrong);
+            }).toList();
+
+            return new AnalysisResponse.LessonDto(UUID.randomUUID(), lname, correct, wrong, empty, success, topicDtos);
         }).toList();
 
-        StudentProfile profile = profileRepository.findByUserId(studentId).orElse(null);
-        String targetName = null; java.math.BigDecimal targetScore = null;
-        if (profile != null && profile.getTargetSchoolId() != null) {
-            ReferenceSchool school = schoolRepository.findById(profile.getTargetSchoolId()).orElse(null);
-            if (school != null) { targetName = school.getSchoolName(); targetScore = school.getBaseScore(); }
-        }
-
         // 4. KONU BAZLI TREND ANALİZİ (KRONİK MOTORU)
+        @SuppressWarnings("unchecked")
         List<Object[]> topicRows = entityManager.createNativeQuery(
             "SELECT la.lesson_name, td.topic_name, td.status, ar.processed_at " +
             "FROM topic_details td " +
@@ -436,6 +472,12 @@ public class AnalysisService {
         return value == null ? 0 : ((Number) value).intValue();
     }
 
+    private String statusOf(int total, int correct, int wrong) {
+        if (wrong > 0) return "WRONG";
+        if (correct == 0 && total > 0) return "EMPTY";
+        return "CORRECT";
+    }
+
     @Transactional(readOnly = true)
     public AnalysisResponse getAnalysisDetail(UUID reportId, boolean cumulative) {
         AnalysisReport report = reportRepository.findById(reportId)
@@ -443,38 +485,188 @@ public class AnalysisService {
         validateAccess(report.getStudentId()); // IDOR Kontrolü
         
         UUID studentId = report.getStudentId();
-        String queryStr = cumulative 
-            ? "SELECT es.exam_name, es.exam_date, es.total_score FROM exam_summaries es JOIN analysis_reports ar ON es.report_id = ar.id WHERE ar.student_id = :sid ORDER BY es.exam_date ASC"
-            : "SELECT exam_name, exam_date, total_score FROM exam_summaries WHERE report_id = :rid";
-        var query = entityManager.createNativeQuery(queryStr);
-        if (cumulative) query.setParameter("sid", studentId); else query.setParameter("rid", reportId);
-        List<Object[]> examRows = query.getResultList();
-        List<AnalysisResponse.ExamSummaryDto> examList = examRows.stream().map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], (String) row[1], (java.math.BigDecimal) row[2])).toList();
-        List<LessonAnalysis> currentLessons = lessonRepository.findAllByReportId(reportId);
-        List<AnalysisResponse.LessonDto> lessonDtos = currentLessons.stream().map(lesson -> {
-            int correct, wrong, empty; java.math.BigDecimal success;
-            if (cumulative) {
-                Object[] stats = (Object[]) entityManager.createNativeQuery("SELECT SUM(la.correct_count), SUM(la.wrong_count), SUM(la.empty_count), AVG(la.success_rate) FROM lesson_analyses la JOIN analysis_reports ar ON la.report_id = ar.id WHERE ar.student_id = :sid AND la.lesson_name = :lname AND ar.status = 'APPROVED'").setParameter("sid", studentId).setParameter("lname", lesson.getLessonName()).getSingleResult();
-                correct = stats[0] != null ? ((Number) stats[0]).intValue() : lesson.getCorrectCount();
-                wrong = stats[1] != null ? ((Number) stats[1]).intValue() : lesson.getWrongCount();
-                empty = stats[2] != null ? ((Number) stats[2]).intValue() : lesson.getEmptyCount();
-                success = stats[3] != null ? java.math.BigDecimal.valueOf(((Number) stats[3]).doubleValue()) : lesson.getSuccessRate();
-            } else {
-                correct = lesson.getCorrectCount(); wrong = lesson.getWrongCount(); empty = lesson.getEmptyCount(); success = lesson.getSuccessRate();
-            }
-            List<TopicDetail> topics = topicRepository.findAllByLessonAnalysisId(lesson.getId());
-            List<AnalysisResponse.TopicDto> topicDtos = topics.stream().map(topic -> new AnalysisResponse.TopicDto(topic.getId(), topic.getTopicName(), topic.getStatus(), topic.getAiSuggestion(), topic.getTotalQuestions(), topic.getCorrectCount(), topic.getWrongCount())).toList();
-            return new AnalysisResponse.LessonDto(lesson.getId(), lesson.getLessonName(), correct, wrong, empty, success, topicDtos);
-        }).toList();
-        String globalFeedback = feedbackRepository.findByReportId(reportId).map(AiGlobalFeedback::getContent).orElse("Hazırlanıyor...");
         StudentProfile profile = profileRepository.findByUserId(studentId).orElse(null);
         String targetName = null; java.math.BigDecimal targetScore = null;
         if (profile != null && profile.getTargetSchoolId() != null) {
             ReferenceSchool school = schoolRepository.findById(profile.getTargetSchoolId()).orElse(null);
             if (school != null) { targetName = school.getSchoolName(); targetScore = school.getBaseScore(); }
         }
-        // T-023: Öncelikli konular okuma anında ders/konu satırlarından yeniden türetilir.
-        // Ayrı bir sütunda saklanmıyor; böylece veri ile özet asla ayrışamaz.
-        return new AnalysisResponse(report.getId(), report.getFileName(), report.getExamTitle(), report.getProcessedAt(), report.getStatus(), report.getIntendedExamCount(), report.getValidationErrors(), report.getReportType(), report.getMentorFeedback(), report.getFutureProjection(), report.getStrategicPriority(), report.getTeacherActionPlan(), targetName, targetScore, examList, new AnalysisResponse.ConsolidatedResultDto(lessonDtos), globalFeedback, null, TopicPriority.of(lessonDtos));
+
+        if (cumulative) {
+            // T-025 / B-55 & B-56: Kümülatif mod yalnızca ONAYLI ('APPROVED') raporları toplar.
+            // Onaylı rapor yoksa tekil raporun sayılarına geri düşülmez (B-55); boş ve bilgilendirici durum dönülür.
+            @SuppressWarnings("unchecked")
+            List<Object[]> approvedReports = entityManager.createNativeQuery(
+                "SELECT ar.id FROM analysis_reports ar WHERE ar.student_id = :sid AND ar.status = 'APPROVED'")
+                .setParameter("sid", studentId).getResultList();
+
+            if (approvedReports.isEmpty()) {
+                // Onaylı rapor yok durumu (B-55)
+                return new AnalysisResponse(
+                    report.getId(),
+                    report.getFileName(),
+                    "GELİŞİM DOSYASI (Onaylı Rapor Bulunmuyor)",
+                    report.getProcessedAt(),
+                    report.getStatus(),
+                    0,
+                    null,
+                    "SUMMARY",
+                    "Henüz onaylanmış bir analiz raporu bulunmuyor.",
+                    null,
+                    "Henüz onaylanmış rapor bulunmuyor.",
+                    "Öğrenciye ait onaylanmış analiz raporu bulunmadığı için gelişim dosyası oluşturulamadı.",
+                    targetName,
+                    targetScore,
+                    List.of(),
+                    new AnalysisResponse.ConsolidatedResultDto(List.of()),
+                    "Henüz onaylanmış bir analiz raporu bulunmuyor.",
+                    null,
+                    List.of()
+                );
+            }
+
+            @SuppressWarnings("unchecked")
+            List<Object[]> approvedExamsRows = entityManager.createNativeQuery(
+                "SELECT es.exam_name, es.exam_date, es.total_score " +
+                "FROM exam_summaries es " +
+                "JOIN analysis_reports ar ON es.report_id = ar.id " +
+                "WHERE ar.student_id = :sid AND ar.status = 'APPROVED' " +
+                "ORDER BY es.exam_date ASC")
+                .setParameter("sid", studentId).getResultList();
+
+            List<AnalysisResponse.ExamSummaryDto> examList = approvedExamsRows.stream()
+                .map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], (String) row[1], (java.math.BigDecimal) row[2]))
+                .toList();
+
+            @SuppressWarnings("unchecked")
+            List<String> distinctLessons = entityManager.createNativeQuery(
+                "SELECT DISTINCT la.lesson_name " +
+                "FROM lesson_analyses la " +
+                "JOIN analysis_reports ar ON la.report_id = ar.id " +
+                "WHERE ar.student_id = :sid AND ar.status = 'APPROVED' " +
+                "ORDER BY la.lesson_name ASC")
+                .setParameter("sid", studentId).getResultList();
+
+            List<AnalysisResponse.LessonDto> lessonDtos = distinctLessons.stream().map(lname -> {
+                Object[] stats = (Object[]) entityManager.createNativeQuery(
+                    "SELECT SUM(la.correct_count), SUM(la.wrong_count), SUM(la.empty_count), AVG(la.success_rate) " +
+                    "FROM lesson_analyses la JOIN analysis_reports ar ON la.report_id = ar.id " +
+                    "WHERE ar.student_id = :sid AND la.lesson_name = :lname AND ar.status = 'APPROVED'")
+                    .setParameter("sid", studentId).setParameter("lname", lname).getSingleResult();
+
+                int correct = stats[0] != null ? ((Number) stats[0]).intValue() : 0;
+                int wrong = stats[1] != null ? ((Number) stats[1]).intValue() : 0;
+                int empty = stats[2] != null ? ((Number) stats[2]).intValue() : 0;
+                java.math.BigDecimal success = stats[3] != null ? java.math.BigDecimal.valueOf(((Number) stats[3]).doubleValue()) : java.math.BigDecimal.ZERO;
+
+                // T-025 / B-56: Dersin altındaki konular da tek bir rapordan değil, TÜM onaylı raporlardan toplanır.
+                @SuppressWarnings("unchecked")
+                List<Object[]> topicAggRows = entityManager.createNativeQuery(
+                    "SELECT td.topic_name, " +
+                    "       COALESCE(SUM(td.total_questions), 0), " +
+                    "       COALESCE(SUM(td.correct_count), 0), " +
+                    "       COALESCE(SUM(td.wrong_count), 0) " +
+                    "FROM topic_details td " +
+                    "JOIN lesson_analyses la ON td.lesson_analysis_id = la.id " +
+                    "JOIN analysis_reports ar ON la.report_id = ar.id " +
+                    "WHERE ar.student_id = :sid AND la.lesson_name = :lname AND ar.status = 'APPROVED' " +
+                    "GROUP BY td.topic_name " +
+                    "ORDER BY td.topic_name ASC")
+                    .setParameter("sid", studentId).setParameter("lname", lname).getResultList();
+
+                List<AnalysisResponse.TopicDto> topicDtos = topicAggRows.stream().map(tRow -> {
+                    String tName = (String) tRow[0];
+                    int tTotal = ((Number) tRow[1]).intValue();
+                    int tCorrect = ((Number) tRow[2]).intValue();
+                    int tWrong = ((Number) tRow[3]).intValue();
+                    String status = statusOf(tTotal, tCorrect, tWrong);
+                    return new AnalysisResponse.TopicDto(UUID.randomUUID(), tName, status, null, tTotal, tCorrect, tWrong);
+                }).toList();
+
+                return new AnalysisResponse.LessonDto(UUID.randomUUID(), lname, correct, wrong, empty, success, topicDtos);
+            }).toList();
+
+            String globalFeedback = generateGlobalStrategicSummary(studentId);
+            String strategicPriority = "Tüm onaylı denemeler üzerinden kümülatif gelişim analizi.";
+            String teacherActionPlan = "Öğrencinin onaylanmış tüm denemelerdeki birikimli başarı durumu yukarıdaki ders ve konu dağılımında özetlenmiştir.";
+
+            return new AnalysisResponse(
+                report.getId(),
+                report.getFileName(),
+                "GELİŞİM DOSYASI",
+                report.getProcessedAt(),
+                "APPROVED",
+                examList.size(),
+                null,
+                "SUMMARY",
+                globalFeedback,
+                null,
+                strategicPriority,
+                teacherActionPlan,
+                targetName,
+                targetScore,
+                examList,
+                new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
+                globalFeedback,
+                null,
+                TopicPriority.of(lessonDtos)
+            );
+        }
+
+        // Tekil Karne Modu (cumulative == false)
+        @SuppressWarnings("unchecked")
+        List<Object[]> examRows = entityManager.createNativeQuery(
+            "SELECT exam_name, exam_date, total_score FROM exam_summaries WHERE report_id = :rid")
+            .setParameter("rid", reportId).getResultList();
+        List<AnalysisResponse.ExamSummaryDto> examList = examRows.stream()
+            .map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], (String) row[1], (java.math.BigDecimal) row[2]))
+            .toList();
+
+        List<LessonAnalysis> currentLessons = lessonRepository.findAllByReportId(reportId);
+        List<AnalysisResponse.LessonDto> lessonDtos = currentLessons.stream().map(lesson -> {
+            int correct = lesson.getCorrectCount();
+            int wrong = lesson.getWrongCount();
+            int empty = lesson.getEmptyCount();
+            java.math.BigDecimal success = lesson.getSuccessRate();
+
+            List<TopicDetail> topics = topicRepository.findAllByLessonAnalysisId(lesson.getId());
+            List<AnalysisResponse.TopicDto> topicDtos = topics.stream().map(topic ->
+                new AnalysisResponse.TopicDto(
+                    topic.getId(),
+                    topic.getTopicName(),
+                    topic.getStatus(),
+                    topic.getAiSuggestion(),
+                    topic.getTotalQuestions(),
+                    topic.getCorrectCount(),
+                    topic.getWrongCount()
+                )
+            ).toList();
+
+            return new AnalysisResponse.LessonDto(lesson.getId(), lesson.getLessonName(), correct, wrong, empty, success, topicDtos);
+        }).toList();
+
+        String globalFeedback = feedbackRepository.findByReportId(reportId).map(AiGlobalFeedback::getContent).orElse("Hazırlanıyor...");
+
+        return new AnalysisResponse(
+            report.getId(),
+            report.getFileName(),
+            report.getExamTitle(),
+            report.getProcessedAt(),
+            report.getStatus(),
+            report.getIntendedExamCount(),
+            report.getValidationErrors(),
+            report.getReportType(),
+            report.getMentorFeedback(),
+            report.getFutureProjection(),
+            report.getStrategicPriority(),
+            report.getTeacherActionPlan(),
+            targetName,
+            targetScore,
+            examList,
+            new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
+            globalFeedback,
+            null,
+            TopicPriority.of(lessonDtos)
+        );
     }
 }
