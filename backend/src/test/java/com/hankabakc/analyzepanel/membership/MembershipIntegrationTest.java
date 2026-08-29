@@ -119,22 +119,22 @@ public class MembershipIntegrationTest {
     @DisplayName("T-004: Aynı ad soyadla ikinci kullanıcı -> Çakışmasız ...2@analyzepanel.local e-postası üretilir")
     void testCreateUser_EmailCollisionHandling() {
         CreateUserRequest req1 = new CreateUserRequest(
-                "Ayşe Öztürk",
+                "Zeynep Kaya",
                 PHONE_S1,
                 UserRole.STUDENT,
                 12
         );
         CreatedUserResponse res1 = createUser(req1);
-        assertEquals("ayse.ozturk@analyzepanel.local", res1.user().email());
+        assertEquals("zeynep.kaya@analyzepanel.local", res1.user().email());
 
         CreateUserRequest req2 = new CreateUserRequest(
-                "Ayşe Öztürk",
+                "Zeynep Kaya",
                 PHONE_S2,
                 UserRole.STUDENT,
                 11
         );
         CreatedUserResponse res2 = createUser(req2);
-        assertEquals("ayse.ozturk2@analyzepanel.local", res2.user().email());
+        assertEquals("zeynep.kaya2@analyzepanel.local", res2.user().email());
         assertEquals(11, res2.user().grade());
     }
 
@@ -428,5 +428,85 @@ public class MembershipIntegrationTest {
         AppUser afterReset = userRepository.findById(userId).orElseThrow();
         assertNotNull(afterReset.getCredentialsInvalidatedAt());
         assertTrue(afterReset.getCredentialsInvalidatedAt().isAfter(java.time.Instant.now().minusSeconds(10)));
+    }
+
+    @Test
+    @DisplayName("T-021: Bir öğrenci öğretmenle başarıyla eşleştirilir, eşleşmemiş öğrenci listesinden düşer")
+    void testPairStudentWithTeacher_Success() {
+        CreateUserRequest teacherReq = new CreateUserRequest("Eşleşme Öğretmen 1", null, UserRole.TEACHER, null);
+        CreateUserRequest studentReq = new CreateUserRequest("Eşleşme Öğrenci 1", null, UserRole.STUDENT, 8);
+
+        CreatedUserResponse teacherRes = createUser(teacherReq);
+        CreatedUserResponse studentRes = createUser(studentReq);
+
+        java.util.UUID teacherId = teacherRes.user().id();
+        java.util.UUID studentId = studentRes.user().id();
+
+        // 1. Eşleştirme öncesinde öğrenci eşleşmemişler listesinde bulunur
+        java.util.List<UserDto> unpairedBefore = membershipService.getUnpairedStudents();
+        assertTrue(unpairedBefore.stream().anyMatch(u -> u.id().equals(studentId)));
+
+        // 2. Eşleştirme yapılır -> Başarılı
+        com.hankabakc.analyzepanel.membership.dto.PairingRequest pairingReq =
+                new com.hankabakc.analyzepanel.membership.dto.PairingRequest(studentId, teacherId);
+        assertDoesNotThrow(() -> membershipService.pairStudentWithTeacher(pairingReq));
+
+        // 3. Eşleşme durumu doğrulanır
+        assertTrue(membershipService.isTeacherOfStudent(teacherId, studentId));
+        java.util.List<UserDto> teacherStudents = membershipService.getStudentsOfTeacher(teacherId);
+        assertTrue(teacherStudents.stream().anyMatch(u -> u.id().equals(studentId)));
+
+        // 4. Eşleştirme sonrasında öğrenci eşleşmemişler listesinden düşer (T-021)
+        java.util.List<UserDto> unpairedAfter = membershipService.getUnpairedStudents();
+        assertFalse(unpairedAfter.stream().anyMatch(u -> u.id().equals(studentId)));
+    }
+
+    @Test
+    @DisplayName("T-021: Aynı öğrenci aynı öğretmenle tekrar eşleştirilmek istendiğinde 400 Bad Request fırlatılır")
+    void testPairStudentWithTeacher_AlreadyPairedSameTeacher_ThrowsBadRequest() {
+        CreateUserRequest teacherReq = new CreateUserRequest("Eşleşme Öğretmen 2", null, UserRole.TEACHER, null);
+        CreateUserRequest studentReq = new CreateUserRequest("Eşleşme Öğrenci 2", null, UserRole.STUDENT, 7);
+
+        CreatedUserResponse teacherRes = createUser(teacherReq);
+        CreatedUserResponse studentRes = createUser(studentReq);
+
+        java.util.UUID teacherId = teacherRes.user().id();
+        java.util.UUID studentId = studentRes.user().id();
+
+        com.hankabakc.analyzepanel.membership.dto.PairingRequest pairingReq =
+                new com.hankabakc.analyzepanel.membership.dto.PairingRequest(studentId, teacherId);
+
+        // İlk eşleştirme başarılı
+        membershipService.pairStudentWithTeacher(pairingReq);
+
+        // İkinci eşleştirme denemesi 400 fırlatmalı
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> membershipService.pairStudentWithTeacher(pairingReq));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals("Bu öğrenci zaten bir eğitmenle eşleştirilmiş.", ex.getReason());
+    }
+
+    @Test
+    @DisplayName("T-021: Zaten eşleşmiş bir öğrenci farklı bir öğretmenle eşleştirilmek istendiğinde 400 Bad Request fırlatılır")
+    void testPairStudentWithTeacher_AlreadyPairedDifferentTeacher_ThrowsBadRequest() {
+        CreateUserRequest teacher1Req = new CreateUserRequest("Eşleşme Öğretmen A", null, UserRole.TEACHER, null);
+        CreateUserRequest teacher2Req = new CreateUserRequest("Eşleşme Öğretmen B", null, UserRole.TEACHER, null);
+        CreateUserRequest studentReq = new CreateUserRequest("Eşleşme Öğrenci Çoklu Deneme", null, UserRole.STUDENT, 9);
+
+        CreatedUserResponse teacher1Res = createUser(teacher1Req);
+        CreatedUserResponse teacher2Res = createUser(teacher2Req);
+        CreatedUserResponse studentRes = createUser(studentReq);
+
+        java.util.UUID teacher1Id = teacher1Res.user().id();
+        java.util.UUID teacher2Id = teacher2Res.user().id();
+        java.util.UUID studentId = studentRes.user().id();
+
+        // 1. Öğretmen 1 ile eşleştirme -> Başarılı
+        membershipService.pairStudentWithTeacher(new com.hankabakc.analyzepanel.membership.dto.PairingRequest(studentId, teacher1Id));
+
+        // 2. Öğretmen 2 ile eşleştirme denemesi -> 400 Bad Request
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                membershipService.pairStudentWithTeacher(new com.hankabakc.analyzepanel.membership.dto.PairingRequest(studentId, teacher2Id)));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals("Bu öğrenci zaten bir eğitmenle eşleştirilmiş.", ex.getReason());
     }
 }

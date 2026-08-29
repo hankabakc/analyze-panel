@@ -31,6 +31,7 @@ export default function ManagerDashboard() {
   const [pendingUsers, setPendingUsers] = useState<User[]>([]);
   const [activeTeachers, setActiveTeachers] = useState<User[]>([]);
   const [activeStudents, setActiveStudents] = useState<User[]>([]);
+  const [unpairedStudents, setUnpairedStudents] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Eşleştirme Seçimleri
@@ -55,15 +56,17 @@ export default function ManagerDashboard() {
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [pendingRes, teachersRes, studentsRes] = await Promise.all([
+      const [pendingRes, teachersRes, studentsRes, unpairedStudentsRes] = await Promise.all([
         membershipApi.getPendingUsers(),
         membershipApi.getTeachers(),
-        membershipApi.getStudents()
+        membershipApi.getStudents(),
+        membershipApi.getUnpairedStudents()
       ]);
       
       setPendingUsers(pendingRes.data.data);
       setActiveTeachers(teachersRes.data.data);
       setActiveStudents(studentsRes.data.data);
+      setUnpairedStudents(unpairedStudentsRes.data.data);
     } catch {
       toast.error("Veriler yüklenirken bir hata oluştu.");
     } finally {
@@ -106,7 +109,7 @@ export default function ManagerDashboard() {
   };
 
   /**
-   * handlePairing: Seçilen öğretmen ve öğrenciyi eşleştirir.
+   * handlePairing: Seçilen öğretmen ve öğrenciyi eşleştirir (T-021).
    */
   const handlePairing = async () => {
     if (!selectedTeacher || !selectedStudent) {
@@ -116,12 +119,15 @@ export default function ManagerDashboard() {
     try {
       const response = await membershipApi.pairStudentTeacher(selectedStudent, selectedTeacher);
       if (response.data.success) {
-        toast.success("Eşleştirme başarıyla tamamlandı.");
+        toast.success(response.data.message || "Eşleştirme başarıyla tamamlandı.");
         setSelectedTeacher(null);
         setSelectedStudent(null);
+        loadData();
       }
-    } catch {
-      toast.error("Eşleştirme sırasında bir hata oluştu.");
+    } catch (error) {
+      const axiosError = error as { response?: { data?: { message?: string } } };
+      const errorMsg = axiosError.response?.data?.message || "Eşleştirme sırasında bir hata oluştu.";
+      toast.error(errorMsg);
     }
   };
 
@@ -685,14 +691,14 @@ export default function ManagerDashboard() {
                    </div>
                 </div>
 
-                {/* Öğrenci Seçim Alanı */}
+                {/* Öğrenci Seçim Alanı (T-021: Yalnızca eşleşmemiş öğrenciler) */}
                 <div className="space-y-4">
-                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">2. Öğrenci Seçin ({activeStudents.length})</p>
+                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">2. Öğrenci Seçin ({unpairedStudents.length})</p>
                    <div className="bg-white rounded-[3rem] p-6 shadow-xl border border-slate-50 min-h-[500px] max-h-[500px] overflow-y-auto space-y-3 custom-scrollbar">
-                      {activeStudents.length === 0 ? (
-                        <p className="text-center text-slate-300 text-[10px] font-bold py-20">Aktif öğrenci bulunmuyor.</p>
+                      {unpairedStudents.length === 0 ? (
+                        <p className="text-center text-slate-300 text-[10px] font-bold py-20">Eşleşmeye uygun öğrenci bulunmuyor.</p>
                       ) : (
-                        activeStudents.map(student => (
+                        unpairedStudents.map(student => (
                           <div 
                             key={student.id} 
                             onClick={() => setSelectedStudent(student.id)}

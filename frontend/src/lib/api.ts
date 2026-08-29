@@ -156,6 +156,10 @@ export const membershipApi = {
   getStudents: () => 
     api.get<ApiResponse<User[]>>('/membership/students'),
 
+  // Sistemde henüz hiçbir eğitmenle eşleştirilmemiş aktif öğrencileri getirir (T-021)
+  getUnpairedStudents: () => 
+    api.get<ApiResponse<User[]>>('/membership/unpaired-students'),
+
   // Belirli bir kullanıcıyı onaylayarak ACTIVE statüsüne çeker
   approveUser: (userId: string) => 
     api.post<ApiResponse<void>>(`/membership/approve/${userId}`),

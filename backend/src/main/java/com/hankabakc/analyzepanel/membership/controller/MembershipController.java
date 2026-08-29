@@ -73,6 +73,17 @@ public class MembershipController {
     }
 
     /**
+     * getUnpairedStudents: Sistemde henüz hiçbir eğitmenle eşleştirilmemiş aktif öğrencileri listeler (T-021).
+     */
+    @GetMapping("/unpaired-students")
+    @PreAuthorize("hasRole('MANAGER')")
+    public ApiResponse<List<UserDto>> getUnpairedStudents() {
+        List<UserDto> students = membershipService.getUnpairedStudents();
+        if (students.size() > 100) students = students.subList(0, 100);
+        return ApiResponse.success(students, "Eşleşmemiş öğrenciler listesi getirildi.");
+    }
+
+    /**
      * getMyStudents: Giriş yapan öğretmenin kendi öğrencilerini listelemesini sağlar.
      */
     @GetMapping("/my-students")

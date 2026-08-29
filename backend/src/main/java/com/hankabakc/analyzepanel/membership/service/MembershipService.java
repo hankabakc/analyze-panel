@@ -155,11 +155,29 @@ public class MembershipService {
 
     /**
      * getActiveStudents: Sistemdeki onaylanmış (ACTIVE) tüm öğrencileri getirir.
-     * Eşleştirme merkezinde seçim yapmak için kullanılır.
+     * Genel bakışta ve kullanıcı yönetiminde kullanılır.
      */
     @Transactional(readOnly = true)
     public List<UserDto> getActiveStudents() {
         return userRepository.findAllByRoleAndStatus(UserRole.STUDENT, UserStatus.ACTIVE).stream()
+                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getGrade(), u.isMustChangePassword()))
+                .toList();
+    }
+
+    /**
+     * getUnpairedStudents: Sistemde kayıtlı olan ve henüz hiçbir eğitmenle eşleştirilmemiş aktif öğrencileri getirir (T-021).
+     * Eşleştirme merkezinde yalnızca eşleşmeye uygun öğrencileri listelemek için kullanılır.
+     */
+    @Transactional(readOnly = true)
+    @SuppressWarnings("unchecked")
+    public List<UserDto> getUnpairedStudents() {
+        List<AppUser> users = entityManager.createNativeQuery(
+                "SELECT u.* FROM app_users u " +
+                "WHERE u.role = 'STUDENT' AND u.status = 'ACTIVE' " +
+                "AND u.id NOT IN (SELECT student_id FROM student_teacher_pairings)", AppUser.class)
+                .getResultList();
+
+        return users.stream()
                 .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getGrade(), u.isMustChangePassword()))
                 .toList();
     }
@@ -170,7 +188,7 @@ public class MembershipService {
     @Transactional
     public void updateUserStatus(UUID userId, UserStatus newStatus) {
         AppUser user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("Kullanıcı bulunamadı."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kullanıcı bulunamadı."));
         
         user.setStatus(newStatus);
         userRepository.save(user);
@@ -214,20 +232,47 @@ public class MembershipService {
     }
 
     /**
-     * pairStudentWithTeacher: Bir öğrenciyi bir öğretmenle eşleştirir.
-     * Native Query kullanılarak 'student_teacher_pairings' tablosuna kayıt atılır.
+     * pairStudentWithTeacher: Bir öğrenciyi bir öğretmenle eşleştirir (T-021).
+     * 
+     * <p>İş ve Güvenlik Kuralları (APP-01 §2.1, ENG-03 §1.1):</p>
+     * <ul>
+     *   <li>1. Girdi kimliklerinin varlığı doğrulanır (404 NOT_FOUND).</li>
+     *   <li>2. Kullanıcıların rolleri denetlenir (öğrenci STUDENT, eğitmen TEACHER olmalıdır; 400 BAD_REQUEST).</li>
+     *   <li>3. Öğrencinin zaten bir eşleşmesi varsa işlem reddedilir (400 BAD_REQUEST, "Bu öğrenci zaten bir eğitmenle eşleştirilmiş.").</li>
+     *   <li>4. ON CONFLICT DO NOTHING kaldırılarak doğrudan INSERT yapılır; veritabanındaki UNIQUE kısıtı ile de çift katmanlı korunur.</li>
+     * </ul>
      */
     @Transactional
     public void pairStudentWithTeacher(PairingRequest request) {
+        if (request == null || request.studentId() == null || request.teacherId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Öğrenci ve eğitmen kimliği zorunludur.");
+        }
+
         AppUser student = userRepository.findById(request.studentId())
-                .orElseThrow(() -> new RuntimeException("Öğrenci bulunamadı."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Öğrenci bulunamadı."));
         
         AppUser teacher = userRepository.findById(request.teacherId())
-                .orElseThrow(() -> new RuntimeException("Öğretmen bulunamadı."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Öğretmen bulunamadı."));
+
+        if (student.getRole() != UserRole.STUDENT) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Eşleştirilecek kullanıcı bir öğrenci olmalıdır.");
+        }
+        if (teacher.getRole() != UserRole.TEACHER) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Eşleştirilecek hedef kullanıcı bir öğretmen olmalıdır.");
+        }
+
+        // T-021: Öğrenci zaten bir eğitmenle eşleşmiş mi kontrol edilir (öğrenci başına tek öğretmen)
+        Number count = (Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM student_teacher_pairings WHERE student_id = :sId")
+                .setParameter("sId", student.getId())
+                .getSingleResult();
+
+        if (count.longValue() > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu öğrenci zaten bir eğitmenle eşleştirilmiş.");
+        }
 
         entityManager.createNativeQuery(
-                "INSERT INTO student_teacher_pairings (student_id, teacher_id) VALUES (:sId, :tId) " +
-                "ON CONFLICT DO NOTHING")
+                "INSERT INTO student_teacher_pairings (student_id, teacher_id) VALUES (:sId, :tId)")
                 .setParameter("sId", student.getId())
                 .setParameter("tId", teacher.getId())
                 .executeUpdate();
