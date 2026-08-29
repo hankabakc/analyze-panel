@@ -133,6 +133,8 @@ export interface PriorityTopic {
   wrongCount: number;
   emptyCount: number;
   successRate: number;
+  lostPoints: number;
+  chronic?: boolean;
 }
 
 export interface TopicTrendData {

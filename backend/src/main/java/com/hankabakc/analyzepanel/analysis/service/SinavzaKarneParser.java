@@ -32,6 +32,16 @@ import java.util.regex.Pattern;
 @Service
 public class SinavzaKarneParser {
 
+    private final double puanPerNet;
+
+    public SinavzaKarneParser() {
+        this(4.44);
+    }
+
+    public SinavzaKarneParser(@org.springframework.beans.factory.annotation.Value("${analysis.lgs.puan-per-net:4.44}") double puanPerNet) {
+        this.puanPerNet = puanPerNet;
+    }
+
     /** Kolon başlıklarındaki sayısal alanlar. "BAS" = Baş.(%) sütunu. */
     private static final List<String> NUM_COLS = List.of("SS", "D", "Y", "B", "BAS");
 
@@ -109,7 +119,7 @@ public class SinavzaKarneParser {
         // T-023: Öncelik sırası tek bir yerde (TopicPriority) hesaplanır; metin özeti de
         // aynı listeden türetilir. Kural iki yerde yaşasaydı zamanla ayrışırdı (ENG-01 §1.2).
         List<AnalysisResponse.LessonDto> lessonDtos = toLessonDtos(lessons);
-        List<AnalysisResponse.PriorityTopicDto> priorityTopics = TopicPriority.of(lessonDtos);
+        List<AnalysisResponse.PriorityTopicDto> priorityTopics = TopicPriority.of(lessonDtos, puanPerNet);
 
         return new AnalysisResponse(
                 null, null,

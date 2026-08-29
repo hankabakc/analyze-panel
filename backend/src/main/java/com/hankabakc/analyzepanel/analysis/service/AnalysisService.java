@@ -36,6 +36,7 @@ public class AnalysisService {
     private final TransactionTemplate transactionTemplate;
     private final com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils;
     private final com.hankabakc.analyzepanel.membership.service.MembershipService membershipService;
+    private final double puanPerNet;
 
     public AnalysisService(AnalysisReportRepository reportRepository, 
                            LessonAnalysisRepository lessonRepository,
@@ -49,7 +50,8 @@ public class AnalysisService {
                            jakarta.persistence.EntityManager entityManager,
                            TransactionTemplate transactionTemplate,
                            com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils,
-                           com.hankabakc.analyzepanel.membership.service.MembershipService membershipService) {
+                           com.hankabakc.analyzepanel.membership.service.MembershipService membershipService,
+                           @org.springframework.beans.factory.annotation.Value("${analysis.lgs.puan-per-net:4.44}") double puanPerNet) {
         this.reportRepository = reportRepository;
         this.lessonRepository = lessonRepository;
         this.topicRepository = topicRepository;
@@ -63,6 +65,7 @@ public class AnalysisService {
         this.transactionTemplate = transactionTemplate;
         this.securityUtils = securityUtils;
         this.membershipService = membershipService;
+        this.puanPerNet = puanPerNet;
     }
 
     /**
@@ -333,6 +336,13 @@ public class AnalysisService {
         }).toList();
 
         // 4. KONU BAZLI TREND ANALİZİ (KRONİK MOTORU)
+        AnalysisResponse.TopicTrendDataDto trendData = calculateTopicTrendData(studentId);
+        java.util.Set<String> chronicSet = new java.util.HashSet<>(trendData.chronicTopics());
+
+        return new AnalysisResponse(null, null, "GENEL GELİŞİM DOSYASI", java.time.LocalDateTime.now(), "APPROVED", examList.size(), null, "SUMMARY", null, null, null, null, targetName, targetScore, examList, new AnalysisResponse.ConsolidatedResultDto(lessonDtos), "Öğrencinin tüm zamanlardaki performans özetidir.", trendData, TopicPriority.of(lessonDtos, puanPerNet, chronicSet));
+    }
+
+    private AnalysisResponse.TopicTrendDataDto calculateTopicTrendData(UUID studentId) {
         @SuppressWarnings("unchecked")
         List<Object[]> topicRows = entityManager.createNativeQuery(
             "SELECT la.lesson_name, td.topic_name, td.status, ar.processed_at " +
@@ -366,9 +376,9 @@ public class AnalysisService {
                 String last = history.get(history.size() - 1);
                 String prev = history.get(history.size() - 2);
 
-                if (last.equals("WRONG") && prev.equals("WRONG")) {
+                if ("WRONG".equals(last) && "WRONG".equals(prev)) {
                     chronic.add(topic);
-                } else if (last.equals("CORRECT") && prev.equals("WRONG")) {
+                } else if ("CORRECT".equals(last) && "WRONG".equals(prev)) {
                     improved.add(topic);
                 } else if (history.contains("WRONG") && history.contains("CORRECT")) {
                     inconsistent.add(topic);
@@ -376,9 +386,7 @@ public class AnalysisService {
             }
         });
 
-        AnalysisResponse.TopicTrendDataDto trendData = new AnalysisResponse.TopicTrendDataDto(heatmap, chronic, improved, inconsistent);
-
-        return new AnalysisResponse(null, null, "GENEL GELİŞİM DOSYASI", java.time.LocalDateTime.now(), "APPROVED", examList.size(), null, "SUMMARY", null, null, null, null, targetName, targetScore, examList, new AnalysisResponse.ConsolidatedResultDto(lessonDtos), "Öğrencinin tüm zamanlardaki performans özetidir.", trendData, TopicPriority.of(lessonDtos));
+        return new AnalysisResponse.TopicTrendDataDto(heatmap, chronic, improved, inconsistent);
     }
 
     @Transactional
@@ -586,6 +594,8 @@ public class AnalysisService {
                 return new AnalysisResponse.LessonDto(UUID.randomUUID(), lname, correct, wrong, empty, success, topicDtos);
             }).toList();
 
+            AnalysisResponse.TopicTrendDataDto trendData = calculateTopicTrendData(studentId);
+            java.util.Set<String> chronicSet = new java.util.HashSet<>(trendData.chronicTopics());
             String globalFeedback = generateGlobalStrategicSummary(studentId);
             String strategicPriority = "Tüm onaylı denemeler üzerinden kümülatif gelişim analizi.";
             String teacherActionPlan = "Öğrencinin onaylanmış tüm denemelerdeki birikimli başarı durumu yukarıdaki ders ve konu dağılımında özetlenmiştir.";
@@ -608,8 +618,8 @@ public class AnalysisService {
                 examList,
                 new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
                 globalFeedback,
-                null,
-                TopicPriority.of(lessonDtos)
+                trendData,
+                TopicPriority.of(lessonDtos, puanPerNet, chronicSet)
             );
         }
 
@@ -666,7 +676,7 @@ public class AnalysisService {
             new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
             globalFeedback,
             null,
-            TopicPriority.of(lessonDtos)
+            TopicPriority.of(lessonDtos, puanPerNet)
         );
     }
 }

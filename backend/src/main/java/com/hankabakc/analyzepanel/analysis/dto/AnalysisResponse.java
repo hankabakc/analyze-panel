@@ -54,7 +54,9 @@ public record AnalysisResponse(
         int correctCount,
         int wrongCount,
         int emptyCount,
-        double successRate
+        double successRate,
+        double lostPoints,
+        boolean chronic
     ) {}
     public record TopicTrendDataDto(
         List<TopicHistoryDto> heatmap,

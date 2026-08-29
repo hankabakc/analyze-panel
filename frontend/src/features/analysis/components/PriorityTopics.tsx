@@ -80,14 +80,26 @@ export function PriorityTopics({ topics, onSelect, hasData = true }: PriorityTop
               </span>
 
               <div className="min-w-0 flex-1 space-y-2.5">
-                <div className="flex items-baseline justify-between gap-4">
-                  <div className="min-w-0">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 space-y-1">
                     <p className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-400 truncate">
                       {t.lessonName}
                     </p>
-                    <p className="font-black text-sm text-slate-900 leading-snug">{t.topicName}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-black text-sm text-slate-900 leading-snug">{t.topicName}</p>
+                      {t.chronic && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200">
+                          Son 2 denemede de yanlış
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <span className="shrink-0 text-sm font-black tabular-nums text-slate-900">%{oran}</span>
+                  <div className="shrink-0 text-right space-y-0.5">
+                    <span className="block text-sm font-black tabular-nums text-slate-900">%{oran}</span>
+                    <span className="block text-[11px] font-black tabular-nums text-rose-600">
+                      ≈{t.lostPoints != null ? t.lostPoints.toFixed(1) : ((t.totalQuestions - t.correctCount) * 4.44).toFixed(1)} puan
+                    </span>
+                  </div>
                 </div>
 
                 {/* Kanıt barı: uzunluk = soru sayısı, segmentler = doğru / yanlış / boş */}
