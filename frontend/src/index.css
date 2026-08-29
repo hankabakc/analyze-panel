@@ -3,6 +3,7 @@
 @theme {
   --color-primary: var(--color-cyan-500);
   --color-secondary: var(--color-blue-600);
+  --color-ring: var(--color-cyan-500);
 }
 
 @layer base {

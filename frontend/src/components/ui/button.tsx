@@ -8,7 +8,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'default', size = 'default', ...props }, ref) => {
-    const baseStyles = "inline-flex items-center justify-center whitespace-nowrap rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-95 active:translate-y-0.5 hover:-translate-y-0.5";
+    const baseStyles = "inline-flex items-center justify-center whitespace-nowrap rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:shadow-none disabled:pointer-events-none disabled:opacity-50 active:scale-95 active:translate-y-0.5 hover:-translate-y-0.5";
     
     const variants = {
       default: "bg-slate-900 text-white hover:bg-slate-800 shadow-[0_20px_40px_-10px_rgba(0,0,0,0.2)]",

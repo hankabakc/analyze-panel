@@ -198,12 +198,10 @@ export function ChangePasswordScreen() {
                 </div>
               </div>
 
-              {/* shadow-* yardimcilari box-shadow'u tumuyle yeniden yazdigi icin odak halkasini
-                  gorunmez kiliyor; odak aninda golge kapatilir ki halka cizilebilsin (IST-02 3.3). */}
               <Button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-xl active:scale-98 mt-2 focus-visible:shadow-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2"
+                className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-xl active:scale-98 mt-2"
               >
                 {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : "Şifreyi Güncelle"}
               </Button>
