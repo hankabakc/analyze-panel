@@ -1,7 +1,8 @@
+import { useState, useMemo } from "react";
 import type { PriorityTopic } from "@/lib/types";
 
 /**
- * PriorityTopics: Öğrencinin önce çalışması gereken konuları, kanıtıyla birlikte sıralar (T-023).
+ * PriorityTopics: Öğrencinin önce çalışması gereken konuları, kanıtıyla birlikte sıralar (T-023 / T-029).
  *
  * <p>Tasarım kararı: bu liste eskiden sunucudan gelen düz metin bloğu olarak basılıyordu
  * ("Mentor Tavsiyeleri"). Oysa içeriği aritmetik — ders, konu, soru sayısı, doğru sayısı.
@@ -9,13 +10,17 @@ import type { PriorityTopic } from "@/lib/types";
  *
  * <p>Numaralandırma burada süs değil: liste gerçek bir öncelik sırasıdır, sıra bilgi taşır.</p>
  *
+ * <p>T-029: Öğretmen listeyi hem "Puana Göre" (en çok puan kazandıracak kaçırılan sorular)
+ * hem de "Orana Göre" (başarı yüzdesi en düşük konular) görebilir. Sunucu tüm aday havuzunu
+ * iletir; istemci seçilen sıralamaya göre ilk 5'i görüntüler.</p>
+ *
  * <p>Her satırın barı <b>soru sayısı kadar uzundur</b>. Yüzde tek başına yanıltıcıdır:
  * 2 soruda 1 doğru da %50'dir, 10 soruda 5 doğru da. İkincisi beş kat fazla net kaybettirir
  * ve bar bunu tek bakışta gösterir.</p>
  *
  * <p>Erişilebilirlik (IST-02 §3.3): doğru/yanlış/boş ayrımı yalnızca renge bırakılmaz;
- * her segmentin sayısı ayrıca yazıyla verilir. Renkler CVD doğrulayıcısından geçirilmiştir
- * (doğru↔yanlış ayrımı ΔE 17.1, deuteranopi altında ayırt edilebilir).</p>
+ * her segmentin sayısı ayrıca yazıyla verilir. Sıralama seçici klavyeyle kullanılabilir ve
+ * görünür odak göstergesi taşır (focus-visible:ring-2 focus-visible:ring-cyan-500).</p>
  */
 
 /** Doğrulanmış durum renkleri — kırmızı/yeşil çakışmasını önlemek için doğru cyan'dır. */
@@ -24,6 +29,8 @@ const RENK = {
   yanlis: "#be123c",
   bos: "#94a3b8",
 } as const;
+
+export type SortMode = "points" | "rate";
 
 interface PriorityTopicsProps {
   topics: PriorityTopic[];
@@ -39,6 +46,36 @@ interface PriorityTopicsProps {
 }
 
 export function PriorityTopics({ topics, onSelect, hasData = true }: PriorityTopicsProps) {
+  const [sortMode, setSortMode] = useState<SortMode>("points");
+
+  // T-029: Sunucudan gelen tüm aday havuzu, seçilen ölçüte göre istemcide sıralanır ve ilk 5'i alınır
+  const sortedTopics = useMemo(() => {
+    if (!topics || topics.length === 0) return [];
+    const list = [...topics];
+    if (sortMode === "points") {
+      // Puana göre sıralama:
+      // 1. Kaçırılan soru sayısı (lostQuestions = total - correct) / puan kaybı azalan
+      // 2. Toplam soru sayısı azalan
+      // 3. Başarı oranı artan
+      list.sort((a, b) => {
+        const lostA = a.totalQuestions - a.correctCount;
+        const lostB = b.totalQuestions - b.correctCount;
+        if (lostB !== lostA) return lostB - lostA;
+        if (b.totalQuestions !== a.totalQuestions) return b.totalQuestions - a.totalQuestions;
+        return a.successRate - b.successRate;
+      });
+    } else {
+      // Orana göre sıralama:
+      // 1. Başarı oranı artan (en düşük başarı en başa)
+      // 2. Toplam soru sayısı azalan
+      list.sort((a, b) => {
+        if (a.successRate !== b.successRate) return a.successRate - b.successRate;
+        return b.totalQuestions - a.totalQuestions;
+      });
+    }
+    return list.slice(0, 5);
+  }, [topics, sortMode]);
+
   if (!topics || topics.length === 0) {
     return (
       <div className="rounded-[2rem] bg-slate-50 border border-slate-100 p-10 text-center">
@@ -54,13 +91,48 @@ export function PriorityTopics({ topics, onSelect, hasData = true }: PriorityTop
     );
   }
 
-  // Barlar birbiriyle karşılaştırılabilir olsun diye en geniş konu ölçek referansıdır.
-  const enFazlaSoru = Math.max(...topics.map((t) => t.totalQuestions));
+  // Barlar birbiriyle karşılaştırılabilir olsun diye görüntülenen konulardaki en geniş konu ölçek referansıdır.
+  const enFazlaSoru = sortedTopics.length > 0 ? Math.max(...sortedTopics.map((t) => t.totalQuestions)) : 1;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      {/* T-029: Sıralama Seçici (Puana Göre / Orana Göre) */}
+      <div className="flex items-center justify-between gap-3 pb-1">
+        <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+          {sortMode === "points" ? "Öncelik: Puan Kaybı" : "Öncelik: Başarı Oranı"}
+        </span>
+        <div
+          className="flex bg-slate-100 p-1 rounded-xl border border-slate-200"
+          role="group"
+          aria-label="Öncelik sıralama ölçütü"
+        >
+          <button
+            type="button"
+            onClick={() => setSortMode("points")}
+            className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-1 ${
+              sortMode === "points"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            Puana Göre
+          </button>
+          <button
+            type="button"
+            onClick={() => setSortMode("rate")}
+            className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-1 ${
+              sortMode === "rate"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            Orana Göre
+          </button>
+        </div>
+      </div>
+
       <ol className="space-y-3">
-        {topics.map((t, i) => {
+        {sortedTopics.map((t, i) => {
           const oran = Math.round(t.successRate);
           const genislik = (t.totalQuestions / enFazlaSoru) * 100;
           return (
@@ -96,9 +168,12 @@ export function PriorityTopics({ topics, onSelect, hasData = true }: PriorityTop
                   </div>
                   <div className="shrink-0 text-right space-y-0.5">
                     <span className="block text-sm font-black tabular-nums text-slate-900">%{oran}</span>
-                    <span className="block text-[11px] font-black tabular-nums text-rose-600">
-                      ≈{t.lostPoints != null ? t.lostPoints.toFixed(1) : ((t.totalQuestions - t.correctCount) * 4.44).toFixed(1)} puan
-                    </span>
+                    {/* B-60: İstemcideki gömülü sabit hesap yedeği kaldırıldı; puan sunucudan geliyorsa gösterilir (IST-02 §2) */}
+                    {t.lostPoints != null && (
+                      <span className="block text-[11px] font-black tabular-nums text-rose-600">
+                        ≈{t.lostPoints.toFixed(1)} puan
+                      </span>
+                    )}
                   </div>
                 </div>
 

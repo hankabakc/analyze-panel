@@ -93,7 +93,8 @@ public final class TopicPriority {
                 .thenComparing(Comparator.comparingInt(AnalysisResponse.PriorityTopicDto::totalQuestions).reversed())
                 .thenComparingDouble(AnalysisResponse.PriorityTopicDto::successRate));
 
-        return List.copyOf(weak.subList(0, Math.min(MAX_ITEMS, weak.size())));
+        // T-029: Sunucu tüm aday havuzunu döndürür (APP-01 §2.1). İstemci sıralama tercihine göre ilk 5'i filtreler.
+        return List.copyOf(weak);
     }
 
     /**
@@ -107,13 +108,18 @@ public final class TopicPriority {
 
     /**
      * asText: Aynı listenin düz metin karşılığı. Veritabanında saklanan özet alanı için kullanılır.
+     *
+     * <p>T-029: Metin özeti tek bir sıralamaya bağlanır; en çok puan/net kazandıracak varsayılan
+     * sıralamadaki ilk {@value #MAX_ITEMS} konuyu özetler.</p>
      */
     public static String asText(List<AnalysisResponse.PriorityTopicDto> topics) {
         if (topics == null || topics.isEmpty()) {
             return "Bu karnede net bir eksik konu görünmüyor; tüm konularda tam başarı sağlanmış.";
         }
         StringBuilder sb = new StringBuilder("Öncelik verilmesi gereken konular:\n");
+        int count = 0;
         for (AnalysisResponse.PriorityTopicDto t : topics) {
+            if (count++ >= MAX_ITEMS) break;
             String chronicText = t.chronic() ? " [Son 2 denemede de yanlış]" : "";
             sb.append(String.format("• %s — %s (%d soruda %d doğru, %%%.0f, ≈%.1f puan)%s%n",
                     t.lessonName(), t.topicName(), t.totalQuestions(), t.correctCount(), t.successRate(), t.lostPoints(), chronicText));

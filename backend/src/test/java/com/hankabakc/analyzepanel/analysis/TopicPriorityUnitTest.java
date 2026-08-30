@@ -85,4 +85,38 @@ class TopicPriorityUnitTest {
         assertTrue(text.contains("≈8,9 puan") || text.contains("≈8.9 puan"), "Puan bilgisi metinde yer almalıdır.");
         assertTrue(text.contains("Son 2 denemede de yanlış"), "Kronik bilgisi metinde yer almalıdır.");
     }
+
+    @Test
+    @DisplayName("T-029: of metodu aday havuzunu 5 ile kesmez, tüm adayları döndürür (APP-01 §2.1)")
+    void testOf_ReturnsAllCandidatesWithoutCuttingAtFive() {
+        List<AnalysisResponse.TopicDto> topics = new java.util.ArrayList<>();
+        for (int i = 1; i <= 8; i++) {
+            topics.add(new AnalysisResponse.TopicDto(
+                    UUID.randomUUID(), "Konu " + i, "WRONG", null, 4, 2, 2));
+        }
+
+        AnalysisResponse.LessonDto lesson = new AnalysisResponse.LessonDto(
+                UUID.randomUUID(), "Matematik", 16, 16, 0, BigDecimal.valueOf(50.0), topics);
+
+        List<AnalysisResponse.PriorityTopicDto> result = TopicPriority.of(List.of(lesson), PUAN_PER_NET);
+
+        assertEquals(8, result.size(), "of metodu 8 aday konunun tamamını döndürmelidir (5 ile kesilmemelidir).");
+    }
+
+    @Test
+    @DisplayName("T-029: asText metodu metin özetini en fazla 5 konu ile sınırlar")
+    void testAsText_LimitsSummaryToFiveItems() {
+        List<AnalysisResponse.PriorityTopicDto> dtos = new java.util.ArrayList<>();
+        for (int i = 1; i <= 8; i++) {
+            dtos.add(new AnalysisResponse.PriorityTopicDto(
+                    "Matematik", "Konu " + i, 4, 2, 2, 0, 50.0, 8.9, false));
+        }
+
+        String text = TopicPriority.asText(dtos);
+
+        assertTrue(text.contains("Konu 1"));
+        assertTrue(text.contains("Konu 5"));
+        assertFalse(text.contains("Konu 6"), "asText 6. konuyu içermemelidir (en fazla 5 satır özetlenir).");
+        assertFalse(text.contains("Konu 8"), "asText 8. konuyu içermemelidir.");
+    }
 }

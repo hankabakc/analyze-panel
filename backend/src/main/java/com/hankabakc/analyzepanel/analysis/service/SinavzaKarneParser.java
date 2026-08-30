@@ -34,10 +34,6 @@ public class SinavzaKarneParser {
 
     private final double puanPerNet;
 
-    public SinavzaKarneParser() {
-        this(4.44);
-    }
-
     public SinavzaKarneParser(@org.springframework.beans.factory.annotation.Value("${analysis.lgs.puan-per-net:4.44}") double puanPerNet) {
         this.puanPerNet = puanPerNet;
     }

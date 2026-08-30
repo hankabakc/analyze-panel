@@ -28,7 +28,7 @@ class SinavzaKarneParserTest {
 
     private static final Path UPLOADS = Path.of("uploads", "analysis");
 
-    private final SinavzaKarneParser parser = new SinavzaKarneParser();
+    private final SinavzaKarneParser parser = new SinavzaKarneParser(4.44);
 
     @Test
     void yuklenmisKarnelerTutarliAyristirilir() throws IOException {
