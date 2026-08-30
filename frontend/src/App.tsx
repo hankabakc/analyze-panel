@@ -89,7 +89,7 @@ function AppContent() {
                     type="button"
                     onClick={() => { if (item.path) navigate(item.path); }}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex items-center gap-2.5 font-black text-[10px] uppercase tracking-[0.2em] transition-all hover:text-cyan-600 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 ${active ? 'text-cyan-600 border-b-2 border-cyan-500 pb-2' : 'text-slate-400 pb-2'}`}
+                    className={`tap-44 flex items-center gap-2.5 font-black text-[10px] uppercase tracking-[0.2em] transition-all hover:text-cyan-600 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 ${active ? 'text-cyan-600 border-b-2 border-cyan-500 pb-2' : 'text-slate-400 pb-2'}`}
                   >
                     <item.icon className="h-4 w-4" /> {item.label}
                   </button>

@@ -174,14 +174,14 @@ export default function AnalysisDetail() {
       {/* ÜST NAVİGASYON */}
       <div className="flex flex-col md:flex-row items-center justify-between gap-8">
         <div className="flex items-center gap-6">
-          <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-900 transition-colors"><ChevronLeft className="h-4 w-4" /> Geri Dön</button>
+          <button onClick={() => navigate(-1)} className="tap-44 flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-900 transition-colors"><ChevronLeft className="h-4 w-4" /> Geri Dön</button>
           {(user?.role === 'TEACHER' || user?.role === 'MANAGER') && <button onClick={handleDelete} className="p-3 text-red-300 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all active:scale-90"><Trash2 className="h-5 w-5" /></button>}
         </div>
         <div className="flex items-center gap-8">
            {/* GÖRÜNÜM MODU ANAHTARI */}
            <div className="flex bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner">
-              <button onClick={() => setIsCumulative(false)} className={`px-6 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${!isCumulative ? 'bg-white text-slate-900 shadow-md scale-105' : 'text-slate-400 hover:text-slate-600'}`}>Sınav Karnesi</button>
-              <button onClick={() => setIsCumulative(true)} className={`px-6 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${isCumulative ? 'bg-cyan-500 text-white shadow-lg shadow-cyan-500/30 scale-105' : 'text-slate-400 hover:text-slate-600'}`}><Layers className="h-3.5 w-3.5" /> Gelişim Dosyası</button>
+              <button onClick={() => setIsCumulative(false)} className={`tap-44 px-6 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${!isCumulative ? 'bg-white text-slate-900 shadow-md scale-105' : 'text-slate-400 hover:text-slate-600'}`}>Sınav Karnesi</button>
+              <button onClick={() => setIsCumulative(true)} className={`tap-44 px-6 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${isCumulative ? 'bg-cyan-500 text-white shadow-lg shadow-cyan-500/30 scale-105' : 'text-slate-400 hover:text-slate-600'}`}><Layers className="h-3.5 w-3.5" /> Gelişim Dosyası</button>
            </div>
 
            {user?.role === 'TEACHER' && data.status === 'PENDING_APPROVAL' && (
@@ -209,8 +209,8 @@ export default function AnalysisDetail() {
                 <div className="flex flex-col md:flex-row items-center justify-between mb-10 gap-6">
                    <h4 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3"><BarChart3 className="h-6 w-6 text-blue-500" /> {performanceView === 'NET' ? 'Ders Başarı Analizi' : 'Sınav Net Gelişimi'}</h4>
                    <div className="flex bg-slate-50 p-1.5 rounded-2xl border border-slate-100">
-                      <button onClick={() => setPerformanceView('DATE')} className={`px-6 py-2.5 rounded-xl text-[9px] font-black uppercase flex items-center gap-2 transition-all ${performanceView === 'DATE' ? 'bg-white text-blue-600 shadow-md' : 'text-slate-400 hover:text-slate-600'}`}><Calendar className="h-3.5 w-3.5" /> Tarihe Göre</button>
-                      <button onClick={() => setPerformanceView('NET')} className={`px-6 py-2.5 rounded-xl text-[9px] font-black uppercase flex items-center gap-2 transition-all ${performanceView === 'NET' ? 'bg-white text-blue-600 shadow-md' : 'text-slate-400 hover:text-slate-600'}`}><TrendingUp className="h-3.5 w-3.5" /> Nete Göre</button>
+                      <button onClick={() => setPerformanceView('DATE')} className={`tap-44 px-6 py-2.5 rounded-xl text-[9px] font-black uppercase flex items-center gap-2 transition-all ${performanceView === 'DATE' ? 'bg-white text-blue-600 shadow-md' : 'text-slate-400 hover:text-slate-600'}`}><Calendar className="h-3.5 w-3.5" /> Tarihe Göre</button>
+                      <button onClick={() => setPerformanceView('NET')} className={`tap-44 px-6 py-2.5 rounded-xl text-[9px] font-black uppercase flex items-center gap-2 transition-all ${performanceView === 'NET' ? 'bg-white text-blue-600 shadow-md' : 'text-slate-400 hover:text-slate-600'}`}><TrendingUp className="h-3.5 w-3.5" /> Nete Göre</button>
                    </div>
                 </div>
                 <div className="h-[400px] w-full">

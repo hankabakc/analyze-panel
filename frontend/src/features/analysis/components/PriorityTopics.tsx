@@ -96,7 +96,7 @@ export function PriorityTopics({ priorityLists, onSelect, hasData = true }: Prio
             type="button"
             onClick={() => setSortMode("points")}
             aria-pressed={sortMode === "points"}
-            className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-1 ${
+            className={`tap-44 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-1 ${
               sortMode === "points"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-500 hover:text-slate-800"
@@ -108,7 +108,7 @@ export function PriorityTopics({ priorityLists, onSelect, hasData = true }: Prio
             type="button"
             onClick={() => setSortMode("rate")}
             aria-pressed={sortMode === "rate"}
-            className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-1 ${
+            className={`tap-44 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-1 ${
               sortMode === "rate"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-500 hover:text-slate-800"

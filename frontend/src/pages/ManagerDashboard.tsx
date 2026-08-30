@@ -408,7 +408,7 @@ export default function ManagerDashboard() {
                             <button
                               type="button"
                               onClick={() => handleResetPassword(t)}
-                              className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-50 hover:text-amber-700 text-slate-600 border border-slate-200 hover:border-amber-200 transition-all flex items-center gap-1 text-[9px] font-black uppercase tracking-wider"
+                              className="tap-44 px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-50 hover:text-amber-700 text-slate-600 border border-slate-200 hover:border-amber-200 transition-all flex items-center gap-1 text-[9px] font-black uppercase tracking-wider"
                               title="Yeni Geçici Şifre Üret"
                             >
                               <KeyRound className="h-3.5 w-3.5 text-amber-600" />
@@ -444,7 +444,7 @@ export default function ManagerDashboard() {
                             <button
                               type="button"
                               onClick={() => handleResetPassword(s)}
-                              className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-50 hover:text-amber-700 text-slate-600 border border-slate-200 hover:border-amber-200 transition-all flex items-center gap-1 text-[9px] font-black uppercase tracking-wider"
+                              className="tap-44 px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-50 hover:text-amber-700 text-slate-600 border border-slate-200 hover:border-amber-200 transition-all flex items-center gap-1 text-[9px] font-black uppercase tracking-wider"
                               title="Yeni Geçici Şifre Üret"
                             >
                               <KeyRound className="h-3.5 w-3.5 text-amber-600" />
@@ -624,7 +624,7 @@ export default function ManagerDashboard() {
                    <input
                       type="text"
                       placeholder="Hızlı ara..."
-                      className="bg-white pl-11 pr-4 py-3 rounded-2xl shadow-sm border border-slate-100 text-xs font-bold text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 transition-all w-48"
+                      className="bg-white pl-11 pr-4 py-3 min-h-[44px] rounded-2xl shadow-sm border border-slate-100 text-xs font-bold text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 transition-all w-48"
                    />
                 </div>
              </div>

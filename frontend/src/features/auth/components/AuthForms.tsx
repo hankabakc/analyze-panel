@@ -192,7 +192,7 @@ export function AuthController() {
           <button
             type="button"
             onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition-colors p-1"
+            className="absolute right-2 top-1/2 -translate-y-1/2 h-11 w-11 flex items-center justify-center text-slate-400 hover:text-slate-700 transition-colors"
             tabIndex={-1}
           >
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -201,7 +201,10 @@ export function AuthController() {
       </div>
 
       {/* Beni Hatırla (30 gün) */}
-      <div className="flex items-start space-x-3 text-left p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80">
+      {/* T-032: Onay kutusu 16x16; etkileşim alanı satırın tamamıdır (IST-02 §3.1).
+          Kapsayıcı <label> olduğu için satırın herhangi bir yerine tıklamak kutuyu değiştirir;
+          kutunun görsel boyutu büyütülmedi. */}
+      <label htmlFor="emailRememberMe" className="flex items-start space-x-3 text-left p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80 cursor-pointer">
         <input
           id="emailRememberMe"
           type="checkbox"
@@ -210,13 +213,13 @@ export function AuthController() {
           disabled={isLoading}
           className="mt-0.5 h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900 cursor-pointer"
         />
-        <label htmlFor="emailRememberMe" className="text-xs text-slate-600 cursor-pointer select-none">
+        <span className="text-xs text-slate-600 select-none">
           <span className="font-bold text-slate-800">Beni hatırla (30 gün)</span>
           <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">
             Ortak kullanılan veya halka açık cihazlarda işaretlemeyiniz.
           </p>
-        </label>
-      </div>
+        </span>
+      </label>
 
       <Button 
         type="submit" 
@@ -311,7 +314,10 @@ export function AuthController() {
             </div>
 
             {/* T-007 / K6: Beni Hatırla (30 gün) Onay Kutusu */}
-            <div className="flex items-start space-x-3 text-left p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80">
+            {/* T-032: Onay kutusu 16x16; etkileşim alanı satırın tamamıdır (IST-02 §3.1).
+                Kapsayıcı <label> olduğu için satırın herhangi bir yerine tıklamak kutuyu değiştirir;
+                kutunun görsel boyutu büyütülmedi. */}
+            <label htmlFor="phoneRememberMe" className="flex items-start space-x-3 text-left p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80 cursor-pointer">
               <input
                 id="phoneRememberMe"
                 type="checkbox"
@@ -320,13 +326,13 @@ export function AuthController() {
                 disabled={isLoading}
                 className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
               />
-              <label htmlFor="phoneRememberMe" className="text-xs text-slate-600 cursor-pointer select-none">
+              <span className="text-xs text-slate-600 select-none">
                 <span className="font-bold text-slate-800">Beni hatırla (30 gün)</span>
                 <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">
                   Ortak kullanılan veya halka açık cihazlarda işaretlemeyiniz.
                 </p>
-              </label>
-            </div>
+              </span>
+            </label>
 
             <Button 
               type="submit" 
@@ -439,7 +445,7 @@ export function AuthController() {
                 type="button"
                 onClick={() => setAuthChannel("EMAIL")}
                 disabled={isLoading}
-                className={`py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 ${
+                className={`tap-44 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 ${
                   authChannel === "EMAIL"
                     ? "bg-white text-slate-900 shadow-sm"
                     : "text-slate-500 hover:text-slate-900"
@@ -451,7 +457,7 @@ export function AuthController() {
                 type="button"
                 onClick={() => setAuthChannel("PHONE")}
                 disabled={isLoading}
-                className={`py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 ${
+                className={`tap-44 py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 ${
                   authChannel === "PHONE"
                     ? "bg-white text-slate-900 shadow-sm"
                     : "text-slate-500 hover:text-slate-900"

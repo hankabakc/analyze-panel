@@ -38,3 +38,27 @@
 .animate-float {
   animation: float 6s ease-in-out infinite;
 }
+
+/**
+ * tap-44: Görsel eleman küçük kalır, dokunma/tıklama alanı en az 44 px olur (IST-02 §3.1 / T-032).
+ *
+ * Kural görsel elemanın daha küçük olmasına izin verir, etkileşim alanının olmasına izin vermez.
+ * Alan görünmez bir ::after ile büyütülür; böylece düzen, hizalama ve görünüm hiç değişmez —
+ * padding eklemek bu ekranlardaki yoğun yerleşimi bozardı.
+ *
+ * Yalnızca YÜKSEKLİK büyütülür: bu sınıfın kullanıldığı düğmelerin genişliği zaten 44 px üzerinde
+ * (en darı 81 px). Yatayda da büyütmek yan yana duran düğmelerin tıklama alanlarını çakıştırırdı.
+ */
+.tap-44 {
+  position: relative;
+}
+
+.tap-44::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: max(44px, 100%);
+}
