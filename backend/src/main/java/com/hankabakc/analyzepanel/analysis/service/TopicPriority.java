@@ -24,10 +24,10 @@ import java.util.Set;
 public final class TopicPriority {
 
     /** Tek soruluk konular gürültü yapar; anlamlı bir eğilim için en az bu kadar soru aranır. */
-    public static final int MIN_QUESTIONS = 2;
+    private static final int MIN_QUESTIONS = 2;
 
     /** Öğretmene tek ekranda gösterilebilecek makul üst sınır (her iki liste için de geçerli). */
-    public static final int MAX_ITEMS = 5;
+    private static final int MAX_ITEMS = 5;
 
     private TopicPriority() {
     }

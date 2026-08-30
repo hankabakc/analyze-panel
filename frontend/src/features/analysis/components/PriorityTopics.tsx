@@ -19,7 +19,9 @@ import type { PriorityLists, PriorityTopic } from "@/lib/types";
  * 2 soruda 1 doğru da %50'dir, 10 soruda 5 doğru da. İkincisi beş kat fazla net kaybettirir
  * ve bar bunu tek bakışta gösterir.</p>
  *
- * <p>Erişilebilirlik (IST-02 §3.3): doğru/yanlış/boş ayrımı yalnızca renge bırakılmaz;
+ * <p>Erişilebilirlik (IST-02 §3.2, §3.3): sıralama düğmeleri `aria-pressed` ile hangi sıralamanın
+ * etkin olduğunu ekran okuyucuya bildirir; bilgi yalnızca renge bırakılmaz.
+ * Doğru/yanlış/boş ayrımı da yalnızca renge bırakılmaz;
  * her segmentin sayısı ayrıca yazıyla verilir. Sıralama seçici klavyeyle kullanılabilir ve
  * görünür odak göstergesi taşır (focus-visible:ring-2 focus-visible:ring-cyan-500).</p>
  */
@@ -72,8 +74,11 @@ export function PriorityTopics({ priorityLists, onSelect, hasData = true }: Prio
     );
   }
 
-  // Barlar birbiriyle karşılaştırılabilir olsun diye görüntülenen konulardaki en geniş konu ölçek referansıdır.
-  const enFazlaSoru = currentTopics.length > 0 ? Math.max(...currentTopics.map((t) => t.totalQuestions)) : 1;
+  // Bar ölçeği İKİ listenin birden en geniş konusuna göre alınır (T-030D / B-70). Yalnızca
+  // görüntülenen listeye bakılsaydı aynı konu iki listede farklı genişlikte çizilirdi ve
+  // sıralamayı değiştirmek barları karşılaştırılamaz hale getirirdi.
+  const tumKonular = [...(priorityLists?.byPoints ?? []), ...(priorityLists?.byRate ?? [])];
+  const enFazlaSoru = tumKonular.length > 0 ? Math.max(...tumKonular.map((t) => t.totalQuestions)) : 1;
 
   return (
     <div className="space-y-4">
@@ -90,6 +95,7 @@ export function PriorityTopics({ priorityLists, onSelect, hasData = true }: Prio
           <button
             type="button"
             onClick={() => setSortMode("points")}
+            aria-pressed={sortMode === "points"}
             className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-1 ${
               sortMode === "points"
                 ? "bg-white text-slate-900 shadow-sm"
@@ -101,6 +107,7 @@ export function PriorityTopics({ priorityLists, onSelect, hasData = true }: Prio
           <button
             type="button"
             onClick={() => setSortMode("rate")}
+            aria-pressed={sortMode === "rate"}
             className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-1 ${
               sortMode === "rate"
                 ? "bg-white text-slate-900 shadow-sm"
