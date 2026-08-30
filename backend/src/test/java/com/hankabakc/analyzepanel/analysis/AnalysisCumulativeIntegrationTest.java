@@ -6,6 +6,7 @@ import com.hankabakc.analyzepanel.analysis.entity.TopicDetail;
 import com.hankabakc.analyzepanel.analysis.repository.AnalysisReportRepository;
 import com.hankabakc.analyzepanel.analysis.repository.LessonAnalysisRepository;
 import com.hankabakc.analyzepanel.analysis.repository.TopicDetailRepository;
+import com.hankabakc.analyzepanel.analysis.service.ExamDate;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
@@ -57,6 +58,12 @@ public class AnalysisCumulativeIntegrationTest {
 
     @Autowired
     private com.hankabakc.analyzepanel.auth.service.RefreshTokenService refreshTokenService;
+
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
+    @Autowired
+    private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
 
     private AppUser student;
     private final java.util.List<UUID> createdUserIds = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -205,5 +212,50 @@ public class AnalysisCumulativeIntegrationTest {
                 .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics[0].totalQuestions", is(6)))
                 .andExpect(jsonPath("$.data.priorityLists.byPoints[0].lostPoints", is(4.4)))
                 .andExpect(jsonPath("$.data.priorityLists.byPoints[0].chronic", is(false)));
+    }
+
+    /**
+     * T-030E: exam_date metin sütunuyken "ORDER BY exam_date" metin sıralaması yapıyordu ve
+     * 09.02 satırı 11.01'den önce geliyordu. Sütun artık `date`; sıra gerçekten kronolojik.
+     *
+     * <p>Tarihler bilerek karışık eklenir: metin sıralaması ile kronolojik sıralamanın
+     * ayrıştığı gün/ay kombinasyonları seçilmiştir. Sütun metne geri dönerse bu test kırılır.</p>
+     */
+    @Test
+    @DisplayName("T-030E: Sınav listesi metin sırasına göre değil gerçek tarihe göre kronolojik döner")
+    @WithMockUser(username = STUDENT_EMAIL, roles = "STUDENT")
+    void testExamList_IsOrderedChronologicallyNotLexicographically() throws Exception {
+        AnalysisReport report = new AnalysisReport(UUID.randomUUID(), student.getId(), "deneme1.pdf", "1. LGS Deneme", 3);
+        report.setStatus("APPROVED");
+        report = reportRepository.save(report);
+        createdReportIds.add(report.getId());
+
+        // Metin sıralaması: 09.02 -> 11.01 -> 24.01   |   Kronolojik: 11.01 -> 24.01 -> 09.02
+        insertExam(report.getId(), "Şubat Denemesi", "09.02.2026", 85.33);
+        insertExam(report.getId(), "Ocak Denemesi", "11.01.2026", 84.67);
+        insertExam(report.getId(), "Ocak Sonu Denemesi", "24.01.2026", 74.34);
+
+        mockMvc.perform(get("/api/v1/analysis/details/" + report.getId() + "?cumulative=false")
+                        .requestAttr("userId", student.getId().toString())
+                        .requestAttr("role", "STUDENT")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.examList", hasSize(3)))
+                .andExpect(jsonPath("$.data.examList[0].examDate", is("11.01.2026")))
+                .andExpect(jsonPath("$.data.examList[1].examDate", is("24.01.2026")))
+                .andExpect(jsonPath("$.data.examList[2].examDate", is("09.02.2026")));
+    }
+
+    /** Sınav satırını doğrudan ekler; exam_summaries için repository yok, native sorgu kullanılır. */
+    private void insertExam(UUID reportId, String name, String date, double score) {
+        transactionTemplate.execute(status -> entityManager.createNativeQuery(
+                "INSERT INTO exam_summaries (id, report_id, exam_name, exam_date, total_score) "
+                        + "VALUES (:id, :rid, :name, :date, :score)")
+                .setParameter("id", UUID.randomUUID())
+                .setParameter("rid", reportId)
+                .setParameter("name", name)
+                .setParameter("date", ExamDate.parse(date))
+                .setParameter("score", BigDecimal.valueOf(score))
+                .executeUpdate());
     }
 }

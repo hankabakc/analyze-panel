@@ -193,7 +193,7 @@ public class AnalysisService {
                 entityManager.createNativeQuery(
                     "INSERT INTO exam_summaries (id, report_id, exam_name, exam_date, total_score) VALUES (:id, :rid, :name, :date, :score)")
                     .setParameter("id", UUID.randomUUID()).setParameter("rid", reportId)
-                    .setParameter("name", exam.examName()).setParameter("date", exam.examDate()).setParameter("score", exam.totalScore()).executeUpdate();
+                    .setParameter("name", exam.examName()).setParameter("date", ExamDate.parse(exam.examDate())).setParameter("score", exam.totalScore()).executeUpdate();
             }
         }
 
@@ -295,7 +295,7 @@ public class AnalysisService {
             .setParameter("sid", studentId).getResultList();
 
         List<AnalysisResponse.ExamSummaryDto> examList = allExamsRows.stream()
-            .map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], (String) row[1], (java.math.BigDecimal) row[2])).toList();
+            .map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], ExamDate.format(row[1]), (java.math.BigDecimal) row[2])).toList();
 
         @SuppressWarnings("unchecked")
         List<String> lessonNames = entityManager.createNativeQuery(
@@ -570,7 +570,7 @@ public class AnalysisService {
                 .setParameter("sid", studentId).getResultList();
 
             List<AnalysisResponse.ExamSummaryDto> examList = approvedExamsRows.stream()
-                .map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], (String) row[1], (java.math.BigDecimal) row[2]))
+                .map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], ExamDate.format(row[1]), (java.math.BigDecimal) row[2]))
                 .toList();
 
             @SuppressWarnings("unchecked")
@@ -662,7 +662,7 @@ public class AnalysisService {
             "SELECT exam_name, exam_date, total_score FROM exam_summaries WHERE report_id = :rid ORDER BY exam_date ASC")
             .setParameter("rid", reportId).getResultList();
         List<AnalysisResponse.ExamSummaryDto> examList = examRows.stream()
-            .map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], (String) row[1], (java.math.BigDecimal) row[2]))
+            .map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], ExamDate.format(row[1]), (java.math.BigDecimal) row[2]))
             .toList();
 
         List<LessonAnalysis> currentLessons = lessonRepository.findAllByReportId(reportId);
