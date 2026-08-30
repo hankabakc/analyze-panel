@@ -10,6 +10,8 @@ import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LgsScoreCalculatorUnitTest {
 
@@ -74,6 +76,16 @@ class LgsScoreCalculatorUnitTest {
         assertEquals(904.0, result.predictedLgsScore());
         assertEquals(100, result.compatibilityPercent(), "Tahmini puan hedefi aştığında uyum %100 tavanına oturur.");
         assertEquals(-404.0, result.scoreGap());
+    }
+
+    @Test
+    @DisplayName("T-028B: Sıfır veya negatif puan katsayısı açılışta reddedilir (netGap bölmesi Infinity üretmez)")
+    void testConstructor_RejectsNonPositivePuanPerNet() {
+        IllegalArgumentException sifir = assertThrows(IllegalArgumentException.class,
+                () -> new LgsScoreCalculator(0.0, 100.0));
+        assertTrue(sifir.getMessage().contains("puan-per-net"), "Hata mesajı hangi ayarın hatalı olduğunu söylemelidir.");
+
+        assertThrows(IllegalArgumentException.class, () -> new LgsScoreCalculator(-1.0, 100.0));
     }
 
     @Test

@@ -26,6 +26,13 @@ public class LgsScoreCalculator {
     public LgsScoreCalculator(
             @Value("${analysis.lgs.puan-per-net:4.44}") double puanPerNet,
             @Value("${analysis.lgs.taban-puan:100.0}") double tabanPuan) {
+        // T-028B: netGap hesabı puanPerNet'e böler. Sıfır veya negatif katsayı yapılandırma
+        // hatasıdır; sessizce Infinity üretip istemciye geçersiz JSON göndermek yerine
+        // uygulama açılışta durur (ENG-03 §2).
+        if (puanPerNet <= 0) {
+            throw new IllegalArgumentException(
+                    "analysis.lgs.puan-per-net sıfırdan büyük olmalıdır, verilen: " + puanPerNet);
+        }
         this.puanPerNet = puanPerNet;
         this.tabanPuan = tabanPuan;
     }

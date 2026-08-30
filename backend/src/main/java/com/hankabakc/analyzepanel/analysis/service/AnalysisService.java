@@ -361,11 +361,28 @@ public class AnalysisService {
         if (targetName == null || targetScore == null || examList == null || examList.isEmpty()) {
             return null;
         }
-        double sum = examList.stream()
-                .mapToDouble(e -> e.totalScore() != null ? e.totalScore().doubleValue() : 0.0)
-                .sum();
-        double averageNet = sum / examList.size();
-        return lgsCalculator.compareWithTarget(targetName, targetScore, averageNet);
+        java.util.OptionalDouble averageNet = averageNet(examList);
+        if (averageNet.isEmpty()) {
+            return null;
+        }
+        return lgsCalculator.compareWithTarget(targetName, targetScore, averageNet.getAsDouble());
+    }
+
+    /**
+     * averageNet: Sınav listesinin net ortalamasını verir (T-028B).
+     *
+     * <p>Puanı okunamamış (null) sınav ortalamaya <b>katılmaz</b>. Eskiden 0 net sayılıp katılıyordu;
+     * tek bir okunamayan sınav öğrencinin tahmini LGS puanını sessizce aşağı çekiyordu (IST-02 §2).
+     * Hiç geçerli puan yoksa boş döner ve çağıran hedef karşılaştırması üretmez.</p>
+     */
+    static java.util.OptionalDouble averageNet(List<AnalysisResponse.ExamSummaryDto> examList) {
+        if (examList == null) {
+            return java.util.OptionalDouble.empty();
+        }
+        return examList.stream()
+                .filter(e -> e.totalScore() != null)
+                .mapToDouble(e -> e.totalScore().doubleValue())
+                .average();
     }
 
     private AnalysisResponse.TopicTrendDataDto calculateTopicTrendData(UUID studentId) {

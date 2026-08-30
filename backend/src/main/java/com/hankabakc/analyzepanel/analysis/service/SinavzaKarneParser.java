@@ -33,22 +33,18 @@ import java.util.regex.Pattern;
 @Service
 public class SinavzaKarneParser {
 
-    private final double puanPerNet;
+    private final LgsScoreCalculator lgsCalculator;
     private final PerformanceBandCalculator bandCalculator;
 
-    public SinavzaKarneParser(
-            @org.springframework.beans.factory.annotation.Value("${analysis.lgs.puan-per-net:4.44}") double puanPerNet,
-            PerformanceBandCalculator bandCalculator) {
-        this.puanPerNet = puanPerNet;
+    /**
+     * T-028B: Ayrıştırıcı katsayıyı kendi {@code @Value} satırından okumaz. Katsayının varsayılanı
+     * yalnızca {@link LgsScoreCalculator} içinde, eşiklerin varsayılanı yalnızca
+     * {@link PerformanceBandCalculator} içinde yaşar (ENG-01 §1.2). Kolaylık kurucuları
+     * kaldırıldı; onlar sabitleri üretim koduna geri getiriyordu.
+     */
+    public SinavzaKarneParser(LgsScoreCalculator lgsCalculator, PerformanceBandCalculator bandCalculator) {
+        this.lgsCalculator = lgsCalculator;
         this.bandCalculator = bandCalculator;
-    }
-
-    public SinavzaKarneParser(double puanPerNet) {
-        this(puanPerNet, new PerformanceBandCalculator(85.0, 50.0));
-    }
-
-    public SinavzaKarneParser() {
-        this(4.44, new PerformanceBandCalculator(85.0, 50.0));
     }
 
     /** Kolon başlıklarındaki sayısal alanlar. "BAS" = Baş.(%) sütunu. */
@@ -128,7 +124,7 @@ public class SinavzaKarneParser {
         // T-023: Öncelik sırası tek bir yerde (TopicPriority) hesaplanır; metin özeti de
         // aynı listeden türetilir. Kural iki yerde yaşasaydı zamanla ayrışırdı (ENG-01 §1.2).
         List<AnalysisResponse.LessonDto> lessonDtos = toLessonDtos(lessons);
-        AnalysisResponse.PriorityListsDto priorityLists = TopicPriority.of(lessonDtos, puanPerNet);
+        AnalysisResponse.PriorityListsDto priorityLists = TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet());
 
         return new AnalysisResponse(
                 null, null,

@@ -28,7 +28,9 @@ class SinavzaKarneParserTest {
 
     private static final Path UPLOADS = Path.of("uploads", "analysis");
 
-    private final SinavzaKarneParser parser = new SinavzaKarneParser(4.44);
+    // T-028B: Katsayı ve eşikler artık üretim kurucusunda gömülü değil; test kendi değerlerini açıkça verir.
+    private final SinavzaKarneParser parser = new SinavzaKarneParser(
+            new LgsScoreCalculator(4.44, 100.0), new PerformanceBandCalculator(85.0, 50.0));
 
     @Test
     void yuklenmisKarnelerTutarliAyristirilir() throws IOException {
