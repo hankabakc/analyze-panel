@@ -98,7 +98,7 @@ public class AuthService {
         validateUserActiveStatus(user);
 
         String accessToken = jwtService.generateToken(user.getEmail());
-        String refreshToken = refreshTokenService.createRefreshToken(user, request.rememberMe());
+        String refreshToken = refreshTokenService.createRefreshToken(user, request.isRememberMe());
         UserDto userDto = new UserDto(
                 user.getId(),
                 user.getEmail(),
@@ -112,7 +112,7 @@ public class AuthService {
         return Map.of(
                 "accessToken", accessToken,
                 "refreshToken", refreshToken,
-                "rememberMe", request.rememberMe(),
+                "rememberMe", request.isRememberMe(),
                 "user", userDto
         );
     }

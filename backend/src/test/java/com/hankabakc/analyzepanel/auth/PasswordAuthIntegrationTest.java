@@ -172,6 +172,38 @@ public class PasswordAuthIntegrationTest {
         otpCodeRepository.deleteAll();
     }
 
+    /**
+     * T-033: `rememberMe` alanı eskiden ilkel `boolean` idi ve gövdede `null` gelen istek
+     * Jackson'da eşlenemeyip HTTP 400 ile reddediliyordu. SMS OTP kanalı bu tuzağı T-007'de
+     * kapatmıştı; iki kanalın sözleşmesi artık aynı: alan gelmese de null gelse de false sayılır.
+     */
+    @Test
+    @DisplayName("T-033: rememberMe null gönderilirse istek 400 almaz, false sayılır")
+    void testLogin_NullRememberMe_IsTreatedAsFalseNotRejected() throws Exception {
+        String body = "{\"email\":\"" + TEST_EMAIL + "\",\"password\":\"" + RAW_PASSWORD + "\",\"rememberMe\":null}";
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .with(uniqueIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.email").value(TEST_EMAIL));
+    }
+
+    @Test
+    @DisplayName("T-033: rememberMe alanı hiç gönderilmezse de giriş çalışır")
+    void testLogin_MissingRememberMe_IsTreatedAsFalse() throws Exception {
+        String body = "{\"email\":\"" + TEST_EMAIL + "\",\"password\":\"" + RAW_PASSWORD + "\"}";
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .with(uniqueIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+    }
+
     @Test
     @DisplayName("T-009 / K1: Doğru e-posta ve şifre ile giriş başarılı olur, JWT çerezleri yazılır")
     void testLogin_Success() throws Exception {
