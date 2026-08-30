@@ -115,16 +115,17 @@ export default function AnalysisDetail() {
   };
 
   const getStatusUI = (topic: TopicDetail) => {
-    const total = topic.totalQuestions || 0;
-    const correct = topic.correctCount || 0;
-    const percentage = total > 0 ? (correct / total) * 100 : 0;
-    if (percentage >= 85) return { color: "text-emerald-500", bg: "bg-emerald-50", icon: <CheckCircle2 className="h-4 w-4" /> };
-    if (percentage >= 50) return { color: "text-amber-500", bg: "bg-amber-50", icon: <HelpCircle className="h-4 w-4" /> };
+    if (topic.performanceBand === "STRONG") {
+      return { color: "text-emerald-500", bg: "bg-emerald-50", icon: <CheckCircle2 className="h-4 w-4" /> };
+    }
+    if (topic.performanceBand === "MEDIUM") {
+      return { color: "text-amber-500", bg: "bg-amber-50", icon: <HelpCircle className="h-4 w-4" /> };
+    }
     return { color: "text-red-500", bg: "bg-red-50", icon: <AlertCircle className="h-4 w-4" /> };
   };
 
   const getGroupedTopics = (topics: TopicDetail[]) => {
-    const displayTopics = showOnlyProblems ? topics.filter(t => (t.totalQuestions ? (t.correctCount || 0) / t.totalQuestions * 100 : 0) < 85) : topics;
+    const displayTopics = showOnlyProblems ? topics.filter(t => t.performanceBand !== "STRONG") : topics;
     const groups: { [key: string]: TopicDetail[] } = {};
     const allMainTitles = new Set<string>();
     displayTopics.forEach(t => { if (t.topicName.includes(" - ")) allMainTitles.add(t.topicName.split(" - ")[0]); });
@@ -146,17 +147,12 @@ export default function AnalysisDetail() {
       const multiplier = scope === 10 && data.intendedExamCount === 5 ? 2 : 0.5;
       lessons = lessons.map(l => ({ ...l, correct: Math.round(l.correct * multiplier), wrong: Math.round(l.wrong * multiplier), empty: Math.round(l.empty * multiplier) }));
     }
-    if (performanceView === 'NET') lessons.sort((a, b) => b.successRate - a.successRate);
     return lessons;
   };
 
   const getExamHistoryData = () => {
     if (!data || !data.examList) return [];
-    return [...data.examList].sort((a, b) => {
-        const dateA = a.examDate.split('.').reverse().join('-');
-        const dateB = b.examDate.split('.').reverse().join('-');
-        return dateA.localeCompare(dateB);
-    });
+    return data.examList;
   };
 
   const handleApprove = async () => { if (!reportId) return; try { const res = await analysisApi.approveReport(reportId); if (res.data.success) { toast.success("Onaylandı."); if (data) setData({ ...data, status: 'APPROVED' }); } } catch (e) { toast.error("Hata"); } };

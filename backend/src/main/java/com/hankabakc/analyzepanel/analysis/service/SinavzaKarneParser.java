@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,9 +34,21 @@ import java.util.regex.Pattern;
 public class SinavzaKarneParser {
 
     private final double puanPerNet;
+    private final PerformanceBandCalculator bandCalculator;
 
-    public SinavzaKarneParser(@org.springframework.beans.factory.annotation.Value("${analysis.lgs.puan-per-net:4.44}") double puanPerNet) {
+    public SinavzaKarneParser(
+            @org.springframework.beans.factory.annotation.Value("${analysis.lgs.puan-per-net:4.44}") double puanPerNet,
+            PerformanceBandCalculator bandCalculator) {
         this.puanPerNet = puanPerNet;
+        this.bandCalculator = bandCalculator;
+    }
+
+    public SinavzaKarneParser(double puanPerNet) {
+        this(puanPerNet, new PerformanceBandCalculator(85.0, 50.0));
+    }
+
+    public SinavzaKarneParser() {
+        this(4.44, new PerformanceBandCalculator(85.0, 50.0));
     }
 
     /** Kolon başlıklarındaki sayısal alanlar. "BAS" = Baş.(%) sütunu. */
@@ -481,8 +494,9 @@ public class SinavzaKarneParser {
                 int total = value(t.values(), "SS");
                 int correct = value(t.values(), "D");
                 int wrong = value(t.values(), "Y");
+                String band = bandCalculator != null ? bandCalculator.calculateBand(total, correct) : "WEAK";
                 topics.add(new AnalysisResponse.TopicDto(
-                        null, t.name(), statusOf(total, correct, wrong), null, total, correct, wrong));
+                        null, t.name(), statusOf(total, correct, wrong), null, total, correct, wrong, band));
             }
             out.add(new AnalysisResponse.LessonDto(
                     null,
@@ -493,6 +507,10 @@ public class SinavzaKarneParser {
                     BigDecimal.valueOf(value(l.values(), "BAS")),
                     topics));
         }
+        // T-030C: Dersler başarı oranına göre azalan, eşitlikte ders adına göre artan deterministik sırada sunulur
+        out.sort(Comparator
+                .comparing((AnalysisResponse.LessonDto l) -> l.successRate() != null ? l.successRate() : BigDecimal.ZERO, Comparator.reverseOrder())
+                .thenComparing(AnalysisResponse.LessonDto::lessonName, String.CASE_INSENSITIVE_ORDER));
         return out;
     }
 

@@ -13,6 +13,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,6 +39,7 @@ public class AnalysisService {
     private final com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils;
     private final com.hankabakc.analyzepanel.membership.service.MembershipService membershipService;
     private final LgsScoreCalculator lgsCalculator;
+    private final PerformanceBandCalculator bandCalculator;
 
     public AnalysisService(AnalysisReportRepository reportRepository, 
                            LessonAnalysisRepository lessonRepository,
@@ -51,7 +54,8 @@ public class AnalysisService {
                            TransactionTemplate transactionTemplate,
                            com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils,
                            com.hankabakc.analyzepanel.membership.service.MembershipService membershipService,
-                           LgsScoreCalculator lgsCalculator) {
+                           LgsScoreCalculator lgsCalculator,
+                           PerformanceBandCalculator bandCalculator) {
         this.reportRepository = reportRepository;
         this.lessonRepository = lessonRepository;
         this.topicRepository = topicRepository;
@@ -66,6 +70,7 @@ public class AnalysisService {
         this.securityUtils = securityUtils;
         this.membershipService = membershipService;
         this.lgsCalculator = lgsCalculator;
+        this.bandCalculator = bandCalculator;
     }
 
     /**
@@ -329,11 +334,15 @@ public class AnalysisService {
                 int tCorrect = ((Number) tRow[2]).intValue();
                 int tWrong = ((Number) tRow[3]).intValue();
                 String status = statusOf(tTotal, tCorrect, tWrong);
-                return new AnalysisResponse.TopicDto(UUID.randomUUID(), tName, status, null, tTotal, tCorrect, tWrong);
+                String band = bandCalculator.calculateBand(tTotal, tCorrect);
+                return new AnalysisResponse.TopicDto(UUID.randomUUID(), tName, status, null, tTotal, tCorrect, tWrong, band);
             }).toList();
 
             return new AnalysisResponse.LessonDto(UUID.randomUUID(), lname, correct, wrong, empty, success, topicDtos);
-        }).toList();
+        }).sorted(Comparator
+                .comparing((AnalysisResponse.LessonDto l) -> l.successRate() != null ? l.successRate() : BigDecimal.ZERO, Comparator.reverseOrder())
+                .thenComparing(AnalysisResponse.LessonDto::lessonName, String.CASE_INSENSITIVE_ORDER)
+        ).toList();
 
         // 4. KONU BAZLI TREND ANALİZİ (KRONİK MOTORU)
         AnalysisResponse.TopicTrendDataDto trendData = calculateTopicTrendData(studentId);
@@ -606,11 +615,15 @@ public class AnalysisService {
                     int tCorrect = ((Number) tRow[2]).intValue();
                     int tWrong = ((Number) tRow[3]).intValue();
                     String status = statusOf(tTotal, tCorrect, tWrong);
-                    return new AnalysisResponse.TopicDto(UUID.randomUUID(), tName, status, null, tTotal, tCorrect, tWrong);
+                    String band = bandCalculator.calculateBand(tTotal, tCorrect);
+                    return new AnalysisResponse.TopicDto(UUID.randomUUID(), tName, status, null, tTotal, tCorrect, tWrong, band);
                 }).toList();
 
                 return new AnalysisResponse.LessonDto(UUID.randomUUID(), lname, correct, wrong, empty, success, topicDtos);
-            }).toList();
+            }).sorted(Comparator
+                    .comparing((AnalysisResponse.LessonDto l) -> l.successRate() != null ? l.successRate() : BigDecimal.ZERO, Comparator.reverseOrder())
+                    .thenComparing(AnalysisResponse.LessonDto::lessonName, String.CASE_INSENSITIVE_ORDER)
+            ).toList();
 
             AnalysisResponse.TopicTrendDataDto trendData = calculateTopicTrendData(studentId);
             java.util.Set<String> chronicSet = new java.util.HashSet<>(trendData.chronicTopics());
@@ -646,7 +659,7 @@ public class AnalysisService {
         // Tekil Karne Modu (cumulative == false)
         @SuppressWarnings("unchecked")
         List<Object[]> examRows = entityManager.createNativeQuery(
-            "SELECT exam_name, exam_date, total_score FROM exam_summaries WHERE report_id = :rid")
+            "SELECT exam_name, exam_date, total_score FROM exam_summaries WHERE report_id = :rid ORDER BY exam_date ASC")
             .setParameter("rid", reportId).getResultList();
         List<AnalysisResponse.ExamSummaryDto> examList = examRows.stream()
             .map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], (String) row[1], (java.math.BigDecimal) row[2]))
@@ -668,12 +681,16 @@ public class AnalysisService {
                     topic.getAiSuggestion(),
                     topic.getTotalQuestions(),
                     topic.getCorrectCount(),
-                    topic.getWrongCount()
+                    topic.getWrongCount(),
+                    bandCalculator.calculateBand(topic.getTotalQuestions(), topic.getCorrectCount())
                 )
             ).toList();
 
             return new AnalysisResponse.LessonDto(lesson.getId(), lesson.getLessonName(), correct, wrong, empty, success, topicDtos);
-        }).toList();
+        }).sorted(Comparator
+                .comparing((AnalysisResponse.LessonDto l) -> l.successRate() != null ? l.successRate() : BigDecimal.ZERO, Comparator.reverseOrder())
+                .thenComparing(AnalysisResponse.LessonDto::lessonName, String.CASE_INSENSITIVE_ORDER)
+        ).toList();
 
         String globalFeedback = feedbackRepository.findByReportId(reportId).map(AiGlobalFeedback::getContent).orElse("Hazırlanıyor...");
         AnalysisResponse.TargetComparisonDto targetComparison = calculateTargetComparison(targetName, targetScore, examList);

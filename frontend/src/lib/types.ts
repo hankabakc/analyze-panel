@@ -197,4 +197,6 @@ export interface TopicDetail {
   totalQuestions?: number;
   correctCount?: number;
   wrongCount?: number;
+  /** Konu başarı bandı: STRONG (>= %85), MEDIUM (>= %50), WEAK (< %50) (T-030C). */
+  performanceBand?: 'STRONG' | 'MEDIUM' | 'WEAK';
 }

@@ -125,6 +125,11 @@ public record AnalysisResponse(
         List<TopicDto> topics
     ) {}
 
+    /**
+     * TopicDto: Bir konuya ait karneden türetilmiş başarı ve performans bandı bilgisi (T-030C).
+     *
+     * @param performanceBand "STRONG" (>= %85), "MEDIUM" (>= %50), "WEAK" (< %50)
+     */
     public record TopicDto(
         UUID id,
         String topicName,
@@ -132,6 +137,14 @@ public record AnalysisResponse(
         String aiSuggestion,
         Integer totalQuestions,
         Integer correctCount,
-        Integer wrongCount
-    ) {}
+        Integer wrongCount,
+        String performanceBand
+    ) {
+        public TopicDto(UUID id, String topicName, String status, String aiSuggestion, Integer totalQuestions, Integer correctCount, Integer wrongCount) {
+            this(id, topicName, status, aiSuggestion, totalQuestions, correctCount, wrongCount,
+                 (totalQuestions != null && totalQuestions > 0 && correctCount != null)
+                     ? ((correctCount * 100.0 / totalQuestions >= 85.0) ? "STRONG" : (correctCount * 100.0 / totalQuestions >= 50.0) ? "MEDIUM" : "WEAK")
+                     : "WEAK");
+        }
+    }
 }
