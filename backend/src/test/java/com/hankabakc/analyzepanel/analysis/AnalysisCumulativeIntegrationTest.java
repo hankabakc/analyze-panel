@@ -30,6 +30,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -64,6 +65,9 @@ public class AnalysisCumulativeIntegrationTest {
 
     @Autowired
     private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private jakarta.persistence.EntityManagerFactory entityManagerFactory;
 
     private AppUser student;
     private final java.util.List<UUID> createdUserIds = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -257,5 +261,55 @@ public class AnalysisCumulativeIntegrationTest {
                 .setParameter("date", ExamDate.parse(date))
                 .setParameter("score", BigDecimal.valueOf(score))
                 .executeUpdate());
+    }
+
+    /**
+     * T-027 (B-59): Kümülatif toplama eskiden ders başına iki ayrı sorgu açıyordu; istek başına
+     * sorgu sayısı ders sayısıyla birlikte büyüyordu. Artık ders toplamları ve konu toplamları
+     * ikişer düz sorgudan geliyor.
+     *
+     * <p>Eşik yerine <b>büyüme</b> ölçülür: 2 derslik ve 4 derslik senaryoda çalıştırılan sorgu
+     * sayısı <b>aynı</b> olmalıdır. Döngü geri gelirse bu sayı ders başına artar ve test kırılır.</p>
+     */
+    @Test
+    @DisplayName("T-027: Kümülatif sorgu sayısı ders sayısıyla birlikte artmaz (N+1 yok)")
+    @WithMockUser(username = STUDENT_EMAIL, roles = "STUDENT")
+    void testCumulativeQueryCount_DoesNotGrowWithLessonCount() throws Exception {
+        long ikiDers = sorguSayisiOlc(2);
+        cleanup();
+        setUp();
+        long dortDers = sorguSayisiOlc(4);
+
+        assertEquals(ikiDers, dortDers,
+                "Sorgu sayısı ders sayısıyla büyümemeli. 2 ders: " + ikiDers + ", 4 ders: " + dortDers
+                        + ". Artıyorsa ders başına sorgu açan döngü geri gelmiş demektir (N+1).");
+    }
+
+    /** Verilen sayıda derse sahip onaylı bir rapor kurar, kümülatif çağrıyı yapar ve çalışan sorgu sayısını döndürür. */
+    private long sorguSayisiOlc(int dersSayisi) throws Exception {
+        AnalysisReport report = new AnalysisReport(UUID.randomUUID(), student.getId(), "deneme.pdf", "Deneme", 1);
+        report.setStatus("APPROVED");
+        report = reportRepository.save(report);
+        createdReportIds.add(report.getId());
+
+        for (int i = 1; i <= dersSayisi; i++) {
+            LessonAnalysis lesson = lessonRepository.save(new LessonAnalysis(
+                    UUID.randomUUID(), report.getId(), "Ders " + i, 10, 2, 0, BigDecimal.valueOf(83.33)));
+            topicRepository.save(new TopicDetail(UUID.randomUUID(), lesson.getId(), "Konu " + i, "WRONG", null, 6, 5, 1));
+        }
+
+        org.hibernate.stat.Statistics stats =
+                entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        stats.setStatisticsEnabled(true);
+        stats.clear();
+
+        mockMvc.perform(get("/api/v1/analysis/details/" + report.getId() + "?cumulative=true")
+                        .requestAttr("userId", student.getId().toString())
+                        .requestAttr("role", "STUDENT")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons", hasSize(dersSayisi)));
+
+        return stats.getPrepareStatementCount();
     }
 }

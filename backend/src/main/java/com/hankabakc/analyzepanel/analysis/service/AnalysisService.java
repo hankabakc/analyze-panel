@@ -297,52 +297,7 @@ public class AnalysisService {
         List<AnalysisResponse.ExamSummaryDto> examList = allExamsRows.stream()
             .map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], ExamDate.format(row[1]), (java.math.BigDecimal) row[2])).toList();
 
-        @SuppressWarnings("unchecked")
-        List<String> lessonNames = entityManager.createNativeQuery(
-            "SELECT DISTINCT la.lesson_name FROM lesson_analyses la JOIN analysis_reports ar ON la.report_id = ar.id WHERE ar.student_id = :sid AND ar.status = 'APPROVED'")
-            .setParameter("sid", studentId).getResultList();
-
-        List<AnalysisResponse.LessonDto> lessonDtos = lessonNames.stream().map(lname -> {
-            Object[] stats = (Object[]) entityManager.createNativeQuery(
-                "SELECT SUM(la.correct_count), SUM(la.wrong_count), SUM(la.empty_count), AVG(la.success_rate) " +
-                "FROM lesson_analyses la JOIN analysis_reports ar ON la.report_id = ar.id " +
-                "WHERE ar.student_id = :sid AND la.lesson_name = :lname AND ar.status = 'APPROVED'")
-                .setParameter("sid", studentId).setParameter("lname", lname).getSingleResult();
-
-            int correct = stats[0] != null ? ((Number) stats[0]).intValue() : 0;
-            int wrong = stats[1] != null ? ((Number) stats[1]).intValue() : 0;
-            int empty = stats[2] != null ? ((Number) stats[2]).intValue() : 0;
-            java.math.BigDecimal success = stats[3] != null ? java.math.BigDecimal.valueOf(((Number) stats[3]).doubleValue()) : java.math.BigDecimal.ZERO;
-
-            @SuppressWarnings("unchecked")
-            List<Object[]> topicAggRows = entityManager.createNativeQuery(
-                "SELECT td.topic_name, " +
-                "       COALESCE(SUM(td.total_questions), 0), " +
-                "       COALESCE(SUM(td.correct_count), 0), " +
-                "       COALESCE(SUM(td.wrong_count), 0) " +
-                "FROM topic_details td " +
-                "JOIN lesson_analyses la ON td.lesson_analysis_id = la.id " +
-                "JOIN analysis_reports ar ON la.report_id = ar.id " +
-                "WHERE ar.student_id = :sid AND la.lesson_name = :lname AND ar.status = 'APPROVED' " +
-                "GROUP BY td.topic_name " +
-                "ORDER BY td.topic_name ASC")
-                .setParameter("sid", studentId).setParameter("lname", lname).getResultList();
-
-            List<AnalysisResponse.TopicDto> topicDtos = topicAggRows.stream().map(tRow -> {
-                String tName = (String) tRow[0];
-                int tTotal = ((Number) tRow[1]).intValue();
-                int tCorrect = ((Number) tRow[2]).intValue();
-                int tWrong = ((Number) tRow[3]).intValue();
-                String status = statusOf(tTotal, tCorrect, tWrong);
-                String band = bandCalculator.calculateBand(tTotal, tCorrect);
-                return new AnalysisResponse.TopicDto(UUID.randomUUID(), tName, status, null, tTotal, tCorrect, tWrong, band);
-            }).toList();
-
-            return new AnalysisResponse.LessonDto(UUID.randomUUID(), lname, correct, wrong, empty, success, topicDtos);
-        }).sorted(Comparator
-                .comparing((AnalysisResponse.LessonDto l) -> l.successRate() != null ? l.successRate() : BigDecimal.ZERO, Comparator.reverseOrder())
-                .thenComparing(AnalysisResponse.LessonDto::lessonName, String.CASE_INSENSITIVE_ORDER)
-        ).toList();
+        List<AnalysisResponse.LessonDto> lessonDtos = cumulativeLessonDtos(studentId);
 
         // 4. KONU BAZLI TREND ANALİZİ (KRONİK MOTORU)
         AnalysisResponse.TopicTrendDataDto trendData = calculateTopicTrendData(studentId);
@@ -350,6 +305,72 @@ public class AnalysisService {
         AnalysisResponse.TargetComparisonDto targetComparison = calculateTargetComparison(targetName, targetScore, examList);
 
         return new AnalysisResponse(null, null, "GENEL GELİŞİM DOSYASI", java.time.LocalDateTime.now(), "APPROVED", examList.size(), null, "SUMMARY", null, null, null, null, targetName, targetScore, examList, new AnalysisResponse.ConsolidatedResultDto(lessonDtos), "Öğrencinin tüm zamanlardaki performans özetidir.", trendData, TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet(), chronicSet), targetComparison);
+    }
+
+    /**
+     * cumulativeLessonDtos: Öğrencinin tüm onaylı raporlarındaki ders ve konu toplamlarını üretir (T-027).
+     *
+     * <p><b>B-58/B-59:</b> Bu blok eskiden iki ayrı yerde birebir aynı gövdeyle duruyordu ve her ikisi de
+     * ders başına iki sorgu açıyordu (1 + 2N istek). Artık tek bir yerde ve iki düz sorguda toplanıyor;
+     * gruplama bellekte yapılıyor. Sorgu sayısı ders sayısından bağımsızdır (ENG-01 §1.2, ENG-06 §3).</p>
+     */
+    private List<AnalysisResponse.LessonDto> cumulativeLessonDtos(UUID studentId) {
+        // T-027 (B-59): Kümülatif toplama eskiden ders başına iki ayrı sorgu açıyordu
+        // (ders adları + her ders için özet + her ders için konu kırılımı = 1 + 2N istek).
+        // Artık iki sorgu var: biri ders toplamları, biri konu toplamları. Gruplama bellekte.
+        @SuppressWarnings("unchecked")
+        List<Object[]> lessonRows = entityManager.createNativeQuery(
+            "SELECT la.lesson_name, SUM(la.correct_count), SUM(la.wrong_count), SUM(la.empty_count), AVG(la.success_rate) " +
+            "FROM lesson_analyses la JOIN analysis_reports ar ON la.report_id = ar.id " +
+            "WHERE ar.student_id = :sid AND ar.status = 'APPROVED' " +
+            "GROUP BY la.lesson_name")
+            .setParameter("sid", studentId).getResultList();
+
+        @SuppressWarnings("unchecked")
+        List<Object[]> topicRows = entityManager.createNativeQuery(
+            "SELECT la.lesson_name, td.topic_name, " +
+            "       COALESCE(SUM(td.total_questions), 0), " +
+            "       COALESCE(SUM(td.correct_count), 0), " +
+            "       COALESCE(SUM(td.wrong_count), 0) " +
+            "FROM topic_details td " +
+            "JOIN lesson_analyses la ON td.lesson_analysis_id = la.id " +
+            "JOIN analysis_reports ar ON la.report_id = ar.id " +
+            "WHERE ar.student_id = :sid AND ar.status = 'APPROVED' " +
+            "GROUP BY la.lesson_name, td.topic_name " +
+            "ORDER BY la.lesson_name ASC, td.topic_name ASC")
+            .setParameter("sid", studentId).getResultList();
+
+        // Konular ders adına göre gruplanır; sorgu zaten ders+konu adına göre sıralı geldiği
+        // için eklenme sırası korunur (LinkedHashMap).
+        java.util.Map<String, List<AnalysisResponse.TopicDto>> topicsByLesson = new java.util.LinkedHashMap<>();
+        for (Object[] tRow : topicRows) {
+            String lessonName = (String) tRow[0];
+            String tName = (String) tRow[1];
+            int tTotal = ((Number) tRow[2]).intValue();
+            int tCorrect = ((Number) tRow[3]).intValue();
+            int tWrong = ((Number) tRow[4]).intValue();
+            topicsByLesson.computeIfAbsent(lessonName, k -> new java.util.ArrayList<>())
+                    .add(new AnalysisResponse.TopicDto(
+                            UUID.randomUUID(), tName, TopicStatus.of(tTotal, tCorrect, tWrong), null,
+                            tTotal, tCorrect, tWrong, bandCalculator.calculateBand(tTotal, tCorrect)));
+        }
+
+        List<AnalysisResponse.LessonDto> lessonDtos = lessonRows.stream().map(row -> {
+            String lname = (String) row[0];
+            int correct = toInt(row[1]);
+            int wrong = toInt(row[2]);
+            int empty = toInt(row[3]);
+            java.math.BigDecimal success = row[4] != null
+                    ? java.math.BigDecimal.valueOf(((Number) row[4]).doubleValue())
+                    : java.math.BigDecimal.ZERO;
+
+            return new AnalysisResponse.LessonDto(UUID.randomUUID(), lname, correct, wrong, empty, success,
+                    topicsByLesson.getOrDefault(lname, List.of()));
+        }).sorted(Comparator
+                .comparing((AnalysisResponse.LessonDto l) -> l.successRate() != null ? l.successRate() : BigDecimal.ZERO, Comparator.reverseOrder())
+                .thenComparing(AnalysisResponse.LessonDto::lessonName, String.CASE_INSENSITIVE_ORDER)
+        ).toList();
+        return lessonDtos;
     }
 
     /**
@@ -523,11 +544,6 @@ public class AnalysisService {
         return value == null ? 0 : ((Number) value).intValue();
     }
 
-    private String statusOf(int total, int correct, int wrong) {
-        if (wrong > 0) return "WRONG";
-        if (correct == 0 && total > 0) return "EMPTY";
-        return "CORRECT";
-    }
 
     @Transactional(readOnly = true)
     public AnalysisResponse getAnalysisDetail(UUID reportId, boolean cumulative) {
@@ -590,57 +606,7 @@ public class AnalysisService {
                 .map(row -> new AnalysisResponse.ExamSummaryDto((String) row[0], ExamDate.format(row[1]), (java.math.BigDecimal) row[2]))
                 .toList();
 
-            @SuppressWarnings("unchecked")
-            List<String> distinctLessons = entityManager.createNativeQuery(
-                "SELECT DISTINCT la.lesson_name " +
-                "FROM lesson_analyses la " +
-                "JOIN analysis_reports ar ON la.report_id = ar.id " +
-                "WHERE ar.student_id = :sid AND ar.status = 'APPROVED' " +
-                "ORDER BY la.lesson_name ASC")
-                .setParameter("sid", studentId).getResultList();
-
-            List<AnalysisResponse.LessonDto> lessonDtos = distinctLessons.stream().map(lname -> {
-                Object[] stats = (Object[]) entityManager.createNativeQuery(
-                    "SELECT SUM(la.correct_count), SUM(la.wrong_count), SUM(la.empty_count), AVG(la.success_rate) " +
-                    "FROM lesson_analyses la JOIN analysis_reports ar ON la.report_id = ar.id " +
-                    "WHERE ar.student_id = :sid AND la.lesson_name = :lname AND ar.status = 'APPROVED'")
-                    .setParameter("sid", studentId).setParameter("lname", lname).getSingleResult();
-
-                int correct = stats[0] != null ? ((Number) stats[0]).intValue() : 0;
-                int wrong = stats[1] != null ? ((Number) stats[1]).intValue() : 0;
-                int empty = stats[2] != null ? ((Number) stats[2]).intValue() : 0;
-                java.math.BigDecimal success = stats[3] != null ? java.math.BigDecimal.valueOf(((Number) stats[3]).doubleValue()) : java.math.BigDecimal.ZERO;
-
-                // T-025 / B-56: Dersin altındaki konular da tek bir rapordan değil, TÜM onaylı raporlardan toplanır.
-                @SuppressWarnings("unchecked")
-                List<Object[]> topicAggRows = entityManager.createNativeQuery(
-                    "SELECT td.topic_name, " +
-                    "       COALESCE(SUM(td.total_questions), 0), " +
-                    "       COALESCE(SUM(td.correct_count), 0), " +
-                    "       COALESCE(SUM(td.wrong_count), 0) " +
-                    "FROM topic_details td " +
-                    "JOIN lesson_analyses la ON td.lesson_analysis_id = la.id " +
-                    "JOIN analysis_reports ar ON la.report_id = ar.id " +
-                    "WHERE ar.student_id = :sid AND la.lesson_name = :lname AND ar.status = 'APPROVED' " +
-                    "GROUP BY td.topic_name " +
-                    "ORDER BY td.topic_name ASC")
-                    .setParameter("sid", studentId).setParameter("lname", lname).getResultList();
-
-                List<AnalysisResponse.TopicDto> topicDtos = topicAggRows.stream().map(tRow -> {
-                    String tName = (String) tRow[0];
-                    int tTotal = ((Number) tRow[1]).intValue();
-                    int tCorrect = ((Number) tRow[2]).intValue();
-                    int tWrong = ((Number) tRow[3]).intValue();
-                    String status = statusOf(tTotal, tCorrect, tWrong);
-                    String band = bandCalculator.calculateBand(tTotal, tCorrect);
-                    return new AnalysisResponse.TopicDto(UUID.randomUUID(), tName, status, null, tTotal, tCorrect, tWrong, band);
-                }).toList();
-
-                return new AnalysisResponse.LessonDto(UUID.randomUUID(), lname, correct, wrong, empty, success, topicDtos);
-            }).sorted(Comparator
-                    .comparing((AnalysisResponse.LessonDto l) -> l.successRate() != null ? l.successRate() : BigDecimal.ZERO, Comparator.reverseOrder())
-                    .thenComparing(AnalysisResponse.LessonDto::lessonName, String.CASE_INSENSITIVE_ORDER)
-            ).toList();
+            List<AnalysisResponse.LessonDto> lessonDtos = cumulativeLessonDtos(studentId);
 
             AnalysisResponse.TopicTrendDataDto trendData = calculateTopicTrendData(studentId);
             java.util.Set<String> chronicSet = new java.util.HashSet<>(trendData.chronicTopics());

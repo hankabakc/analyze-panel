@@ -492,7 +492,7 @@ public class SinavzaKarneParser {
                 int wrong = value(t.values(), "Y");
                 String band = bandCalculator != null ? bandCalculator.calculateBand(total, correct) : "WEAK";
                 topics.add(new AnalysisResponse.TopicDto(
-                        null, t.name(), statusOf(total, correct, wrong), null, total, correct, wrong, band));
+                        null, t.name(), TopicStatus.of(total, correct, wrong), null, total, correct, wrong, band));
             }
             out.add(new AnalysisResponse.LessonDto(
                     null,
@@ -532,11 +532,6 @@ public class SinavzaKarneParser {
         return String.format("%s dersine öncelik verilmeli (%%%d başarı).", weakest.name(), weakestRate);
     }
 
-    private String statusOf(int total, int correct, int wrong) {
-        if (wrong > 0) return "WRONG";
-        if (correct == 0 && total > 0) return "EMPTY";
-        return "CORRECT";
-    }
 
     private int value(Map<String, Integer> values, String key) {
         return values.getOrDefault(key, 0);
