@@ -115,7 +115,7 @@ public class SinavzaKarneParser {
         // T-023: Öncelik sırası tek bir yerde (TopicPriority) hesaplanır; metin özeti de
         // aynı listeden türetilir. Kural iki yerde yaşasaydı zamanla ayrışırdı (ENG-01 §1.2).
         List<AnalysisResponse.LessonDto> lessonDtos = toLessonDtos(lessons);
-        List<AnalysisResponse.PriorityTopicDto> priorityTopics = TopicPriority.of(lessonDtos, puanPerNet);
+        AnalysisResponse.PriorityListsDto priorityLists = TopicPriority.of(lessonDtos, puanPerNet);
 
         return new AnalysisResponse(
                 null, null,
@@ -130,9 +130,9 @@ public class SinavzaKarneParser {
                 null, null, null,                // teacherActionPlan, hedef okul, hedef puan
                 exams,
                 new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
-                TopicPriority.asText(priorityTopics),
+                TopicPriority.asText(priorityLists.byPoints()),
                 null,
-                priorityTopics,
+                priorityLists,
                 null
         );
     }

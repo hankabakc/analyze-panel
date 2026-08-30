@@ -120,10 +120,16 @@ export interface AnalysisData {
   consolidatedResult: ConsolidatedResult;
   globalFeedback: string;
   topicTrendData?: TopicTrendData;
-  /** Öncelik sırasına dizilmiş eksik konular. Sıralamayı sunucu yapar (APP-01 §2.1). */
-  priorityTopics?: PriorityTopic[];
+  /** Öncelik sırasına dizilmiş eksik konu listeleri (T-030). Sıralamayı sunucu yapar (APP-01 §2.1). */
+  priorityLists?: PriorityLists;
   /** Hedef okul ile mevcut performansın LGS ölçeğinde karşılaştırması (T-028). */
   targetComparison?: TargetComparison | null;
+}
+
+/** PriorityLists: Puana ve orana göre sunucuda sıralanmış ilk 5 öncelikli konu listeleri (T-030). */
+export interface PriorityLists {
+  byPoints: PriorityTopic[];
+  byRate: PriorityTopic[];
 }
 
 /** TargetComparison: Hedeflenen okul ile performansın LGS ölçeğinde karşılaştırması (T-028). */

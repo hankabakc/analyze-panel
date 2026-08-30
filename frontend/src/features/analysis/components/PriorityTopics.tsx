@@ -1,8 +1,8 @@
-import { useState, useMemo } from "react";
-import type { PriorityTopic } from "@/lib/types";
+import { useState } from "react";
+import type { PriorityLists, PriorityTopic } from "@/lib/types";
 
 /**
- * PriorityTopics: Öğrencinin önce çalışması gereken konuları, kanıtıyla birlikte sıralar (T-023 / T-029).
+ * PriorityTopics: Öğrencinin önce çalışması gereken konuları, kanıtıyla birlikte sıralar (T-023 / T-029 / T-030).
  *
  * <p>Tasarım kararı: bu liste eskiden sunucudan gelen düz metin bloğu olarak basılıyordu
  * ("Mentor Tavsiyeleri"). Oysa içeriği aritmetik — ders, konu, soru sayısı, doğru sayısı.
@@ -10,9 +10,10 @@ import type { PriorityTopic } from "@/lib/types";
  *
  * <p>Numaralandırma burada süs değil: liste gerçek bir öncelik sırasıdır, sıra bilgi taşır.</p>
  *
- * <p>T-029: Öğretmen listeyi hem "Puana Göre" (en çok puan kazandıracak kaçırılan sorular)
- * hem de "Orana Göre" (başarı yüzdesi en düşük konular) görebilir. Sunucu tüm aday havuzunu
- * iletir; istemci seçilen sıralamaya göre ilk 5'i görüntüler.</p>
+ * <p>T-030: Öğretmen listeyi hem "Puana Göre" (en çok puan kazandıracak kaçırılan sorular)
+ * hem de "Orana Göre" (başarı yüzdesi en düşük konular) görebilir. Her iki liste de sunucuda
+ * sıralanıp ilk 5'e kesilmiş olarak gelir (APP-01 §2.1). İstemci yalnızca seçilen listeyi gösterir;
+ * yeni ağ isteği veya yerel sıralama hesabı yapılmaz.</p>
  *
  * <p>Her satırın barı <b>soru sayısı kadar uzundur</b>. Yüzde tek başına yanıltıcıdır:
  * 2 soruda 1 doğru da %50'dir, 10 soruda 5 doğru da. İkincisi beş kat fazla net kaybettirir
@@ -33,7 +34,7 @@ const RENK = {
 export type SortMode = "points" | "rate";
 
 interface PriorityTopicsProps {
-  topics: PriorityTopic[];
+  priorityLists?: PriorityLists;
   /** Satıra tıklandığında o konunun ders listesindeki kartına atlar. */
   onSelect?: (lessonName: string, topicName: string) => void;
   /**
@@ -45,38 +46,18 @@ interface PriorityTopicsProps {
   hasData?: boolean;
 }
 
-export function PriorityTopics({ topics, onSelect, hasData = true }: PriorityTopicsProps) {
+export function PriorityTopics({ priorityLists, onSelect, hasData = true }: PriorityTopicsProps) {
   const [sortMode, setSortMode] = useState<SortMode>("points");
 
-  // T-029: Sunucudan gelen tüm aday havuzu, seçilen ölçüte göre istemcide sıralanır ve ilk 5'i alınır
-  const sortedTopics = useMemo(() => {
-    if (!topics || topics.length === 0) return [];
-    const list = [...topics];
-    if (sortMode === "points") {
-      // Puana göre sıralama:
-      // 1. Kaçırılan soru sayısı (lostQuestions = total - correct) / puan kaybı azalan
-      // 2. Toplam soru sayısı azalan
-      // 3. Başarı oranı artan
-      list.sort((a, b) => {
-        const lostA = a.totalQuestions - a.correctCount;
-        const lostB = b.totalQuestions - b.correctCount;
-        if (lostB !== lostA) return lostB - lostA;
-        if (b.totalQuestions !== a.totalQuestions) return b.totalQuestions - a.totalQuestions;
-        return a.successRate - b.successRate;
-      });
-    } else {
-      // Orana göre sıralama:
-      // 1. Başarı oranı artan (en düşük başarı en başa)
-      // 2. Toplam soru sayısı azalan
-      list.sort((a, b) => {
-        if (a.successRate !== b.successRate) return a.successRate - b.successRate;
-        return b.totalQuestions - a.totalQuestions;
-      });
-    }
-    return list.slice(0, 5);
-  }, [topics, sortMode]);
+  // T-030: Sunucudan hazır sıralanmış ve 5 elemanla kesilmiş gelen liste doğrudan seçilir (APP-01 §2.1)
+  const currentTopics: PriorityTopic[] =
+    (sortMode === "points" ? priorityLists?.byPoints : priorityLists?.byRate) || [];
 
-  if (!topics || topics.length === 0) {
+  const hasAnyTopics =
+    (priorityLists?.byPoints && priorityLists.byPoints.length > 0) ||
+    (priorityLists?.byRate && priorityLists.byRate.length > 0);
+
+  if (!hasAnyTopics) {
     return (
       <div className="rounded-[2rem] bg-slate-50 border border-slate-100 p-10 text-center">
         <p className="text-sm font-black text-slate-700">
@@ -92,11 +73,11 @@ export function PriorityTopics({ topics, onSelect, hasData = true }: PriorityTop
   }
 
   // Barlar birbiriyle karşılaştırılabilir olsun diye görüntülenen konulardaki en geniş konu ölçek referansıdır.
-  const enFazlaSoru = sortedTopics.length > 0 ? Math.max(...sortedTopics.map((t) => t.totalQuestions)) : 1;
+  const enFazlaSoru = currentTopics.length > 0 ? Math.max(...currentTopics.map((t) => t.totalQuestions)) : 1;
 
   return (
     <div className="space-y-4">
-      {/* T-029: Sıralama Seçici (Puana Göre / Orana Göre) */}
+      {/* Sıralama Seçici (Puana Göre / Orana Göre) */}
       <div className="flex items-center justify-between gap-3 pb-1">
         <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
           {sortMode === "points" ? "Öncelik: Puan Kaybı" : "Öncelik: Başarı Oranı"}
@@ -132,7 +113,7 @@ export function PriorityTopics({ topics, onSelect, hasData = true }: PriorityTop
       </div>
 
       <ol className="space-y-3">
-        {sortedTopics.map((t, i) => {
+        {currentTopics.map((t, i) => {
           const oran = Math.round(t.successRate);
           const genislik = (t.totalQuestions / enFazlaSoru) * 100;
           return (

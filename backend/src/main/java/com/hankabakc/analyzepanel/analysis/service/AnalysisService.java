@@ -280,7 +280,7 @@ public class AnalysisService {
             .setParameter("sid", studentId).getResultList();
 
         if (approvedReports.isEmpty()) {
-            return new AnalysisResponse(null, null, "GENEL GELİŞİM DOSYASI", java.time.LocalDateTime.now(), "APPROVED", 0, null, "SUMMARY", "Henüz onaylanmış bir analiz raporu bulunmuyor.", null, "Henüz onaylanmış rapor bulunmuyor.", null, targetName, targetScore, List.of(), new AnalysisResponse.ConsolidatedResultDto(List.of()), "Henüz onaylanmış bir analiz raporu bulunmuyor.", new AnalysisResponse.TopicTrendDataDto(List.of(), List.of(), List.of(), List.of()), List.of(), null);
+            return new AnalysisResponse(null, null, "GENEL GELİŞİM DOSYASI", java.time.LocalDateTime.now(), "APPROVED", 0, null, "SUMMARY", "Henüz onaylanmış bir analiz raporu bulunmuyor.", null, "Henüz onaylanmış rapor bulunmuyor.", null, targetName, targetScore, List.of(), new AnalysisResponse.ConsolidatedResultDto(List.of()), "Henüz onaylanmış bir analiz raporu bulunmuyor.", new AnalysisResponse.TopicTrendDataDto(List.of(), List.of(), List.of(), List.of()), new AnalysisResponse.PriorityListsDto(List.of(), List.of()), null);
         }
 
         @SuppressWarnings("unchecked")
@@ -546,7 +546,7 @@ public class AnalysisService {
                     new AnalysisResponse.ConsolidatedResultDto(List.of()),
                     "Henüz onaylanmış bir analiz raporu bulunmuyor.",
                     null,
-                    List.of(),
+                    new AnalysisResponse.PriorityListsDto(List.of(), List.of()),
                     null
                 );
             }

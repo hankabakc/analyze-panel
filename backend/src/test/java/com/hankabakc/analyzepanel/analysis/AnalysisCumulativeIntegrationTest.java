@@ -176,11 +176,11 @@ public class AnalysisCumulativeIntegrationTest {
                 .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics[1].correctCount", is(9)))
                 .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics[1].wrongCount", is(3)))
                 // Öncelikli Konular da kümülatif toplamlar üzerinden 12 soruluk konuları görmeli
-                .andExpect(jsonPath("$.data.priorityTopics", hasSize(2)))
-                .andExpect(jsonPath("$.data.priorityTopics[0].totalQuestions", is(12)))
-                .andExpect(jsonPath("$.data.priorityTopics[0].wrongCount", is(3)))
-                .andExpect(jsonPath("$.data.priorityTopics[0].lostPoints", is(13.3)))
-                .andExpect(jsonPath("$.data.priorityTopics[0].chronic", is(true)));
+                .andExpect(jsonPath("$.data.priorityLists.byPoints", hasSize(2)))
+                .andExpect(jsonPath("$.data.priorityLists.byPoints[0].totalQuestions", is(12)))
+                .andExpect(jsonPath("$.data.priorityLists.byPoints[0].wrongCount", is(3)))
+                .andExpect(jsonPath("$.data.priorityLists.byPoints[0].lostPoints", is(13.3)))
+                .andExpect(jsonPath("$.data.priorityLists.byPoints[0].chronic", is(true)));
     }
 
     @Test
@@ -203,7 +203,7 @@ public class AnalysisCumulativeIntegrationTest {
                 .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].correct", is(10)))
                 .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].wrong", is(2)))
                 .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics[0].totalQuestions", is(6)))
-                .andExpect(jsonPath("$.data.priorityTopics[0].lostPoints", is(4.4)))
-                .andExpect(jsonPath("$.data.priorityTopics[0].chronic", is(false)));
+                .andExpect(jsonPath("$.data.priorityLists.byPoints[0].lostPoints", is(4.4)))
+                .andExpect(jsonPath("$.data.priorityLists.byPoints[0].chronic", is(false)));
     }
 }

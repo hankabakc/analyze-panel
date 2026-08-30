@@ -36,10 +36,11 @@ public record AnalysisResponse(
     TopicTrendDataDto topicTrendData,
 
     /**
-     * Öncelik sırasına dizilmiş eksik konular (T-023). Sıralama sunucuda yapılır;
-     * istemci yalnızca gösterir (APP-01 §2.1). globalFeedback bu listenin düz metin hâlidir.
+     * Öncelik sırasına dizilmiş eksik konu listeleri (T-030).
+     * İki liste de (puana göre ve orana göre) sunucuda sıralanıp ilk 5 ile sınırlandırılır;
+     * istemci yalnızca gösterir (APP-01 §2.1). globalFeedback puana göre listenin düz metin hâlidir.
      */
-    List<PriorityTopicDto> priorityTopics,
+    PriorityListsDto priorityLists,
 
     /**
      * Hedef okul ile mevcut performansın LGS ölçeğinde karşılaştırması (T-028).
@@ -47,6 +48,14 @@ public record AnalysisResponse(
      */
     TargetComparisonDto targetComparison
 ) {
+
+    /**
+     * PriorityListsDto: Puana ve orana göre sunucuda sıralanmış ilk 5 öncelikli konu listeleri (T-030).
+     */
+    public record PriorityListsDto(
+        List<PriorityTopicDto> byPoints,
+        List<PriorityTopicDto> byRate
+    ) {}
 
     /**
      * TargetComparisonDto: Hedeflenen okul ile performansın LGS ölçeğinde karşılaştırması (T-028).
