@@ -29,7 +29,6 @@ export default function AnalysisDetail() {
 
   const [activeTab, setActiveTab] = useState<'PERFORMANCE' | 'MENTOR' | 'TARGET'>('PERFORMANCE');
   const [performanceView, setPerformanceView] = useState<'DATE' | 'NET'>('NET');
-  const [scope, setScope] = useState<5 | 10>(5);
   
   const [showOnlyProblems, setShowOnlyProblems] = useState(false);
   const [expandedLessons, setExpandedLessons] = useState<string[]>([]);
@@ -48,7 +47,6 @@ export default function AnalysisDetail() {
       if (response.data.success) {
         const reportData = response.data.data;
         setData(reportData);
-        if (reportData.intendedExamCount === 10) setScope(10);
       }
     } catch (error) {
       toast.error("Analiz detayları yüklenirken bir hata oluştu.");
@@ -140,14 +138,20 @@ export default function AnalysisDetail() {
     return { groups, standalone };
   };
 
+  /**
+   * T-030B (S-016 → A): Ekran yalnızca gerçekten var olan veriyi gösterir.
+   *
+   * <p>Burada eskiden bir "kapsam çarpanı" vardı: seçilen kapsam raporun deneme sayısından
+   * farklıysa ders doğru/yanlış/boş sayıları `×2` veya `×0.5` ile yeniden yazılıyordu.
+   * Bu uydurma veriydi (APP-01 §2.1, §2.7 · IST-02 §2) ve arayüzde onu tetikleyecek bir
+   * kapsam seçici hiç olmadığı için sessizce yanlış yerde ateşleniyordu: raporun deneme
+   * sayısı 5 veya 10 dışında herhangi bir değer olduğunda (örn. kümülatif görünümde 3 veya
+   * 7 onaylı deneme) bütün ders sayıları yarıya iniyordu. Çarpan kaldırıldı; sunucudan gelen
+   * sayılar olduğu gibi gösteriliyor.</p>
+   */
   const getFilteredLessons = () => {
     if (!data) return [];
-    let lessons = [...data.consolidatedResult.lessons];
-    if (scope !== data.intendedExamCount) {
-      const multiplier = scope === 10 && data.intendedExamCount === 5 ? 2 : 0.5;
-      lessons = lessons.map(l => ({ ...l, correct: Math.round(l.correct * multiplier), wrong: Math.round(l.wrong * multiplier), empty: Math.round(l.empty * multiplier) }));
-    }
-    return lessons;
+    return data.consolidatedResult.lessons;
   };
 
   const getExamHistoryData = () => {
