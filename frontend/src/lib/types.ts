@@ -122,6 +122,19 @@ export interface AnalysisData {
   topicTrendData?: TopicTrendData;
   /** Öncelik sırasına dizilmiş eksik konular. Sıralamayı sunucu yapar (APP-01 §2.1). */
   priorityTopics?: PriorityTopic[];
+  /** Hedef okul ile mevcut performansın LGS ölçeğinde karşılaştırması (T-028). */
+  targetComparison?: TargetComparison | null;
+}
+
+/** TargetComparison: Hedeflenen okul ile performansın LGS ölçeğinde karşılaştırması (T-028). */
+export interface TargetComparison {
+  schoolName: string;
+  targetScore: number;
+  averageNet: number;
+  predictedLgsScore: number;
+  compatibilityPercent: number;
+  scoreGap: number;
+  netGap: number;
 }
 
 /** PriorityTopic: Öncelikle çalışılacak bir konu ve karneden gelen kanıtı (T-023). */

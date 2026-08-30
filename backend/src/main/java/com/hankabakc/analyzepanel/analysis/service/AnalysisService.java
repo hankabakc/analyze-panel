@@ -36,7 +36,7 @@ public class AnalysisService {
     private final TransactionTemplate transactionTemplate;
     private final com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils;
     private final com.hankabakc.analyzepanel.membership.service.MembershipService membershipService;
-    private final double puanPerNet;
+    private final LgsScoreCalculator lgsCalculator;
 
     public AnalysisService(AnalysisReportRepository reportRepository, 
                            LessonAnalysisRepository lessonRepository,
@@ -51,7 +51,7 @@ public class AnalysisService {
                            TransactionTemplate transactionTemplate,
                            com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils,
                            com.hankabakc.analyzepanel.membership.service.MembershipService membershipService,
-                           @org.springframework.beans.factory.annotation.Value("${analysis.lgs.puan-per-net:4.44}") double puanPerNet) {
+                           LgsScoreCalculator lgsCalculator) {
         this.reportRepository = reportRepository;
         this.lessonRepository = lessonRepository;
         this.topicRepository = topicRepository;
@@ -65,7 +65,7 @@ public class AnalysisService {
         this.transactionTemplate = transactionTemplate;
         this.securityUtils = securityUtils;
         this.membershipService = membershipService;
-        this.puanPerNet = puanPerNet;
+        this.lgsCalculator = lgsCalculator;
     }
 
     /**
@@ -280,7 +280,7 @@ public class AnalysisService {
             .setParameter("sid", studentId).getResultList();
 
         if (approvedReports.isEmpty()) {
-            return new AnalysisResponse(null, null, "GENEL GELİŞİM DOSYASI", java.time.LocalDateTime.now(), "APPROVED", 0, null, "SUMMARY", "Henüz onaylanmış bir analiz raporu bulunmuyor.", null, "Henüz onaylanmış rapor bulunmuyor.", null, targetName, targetScore, List.of(), new AnalysisResponse.ConsolidatedResultDto(List.of()), "Henüz onaylanmış bir analiz raporu bulunmuyor.", new AnalysisResponse.TopicTrendDataDto(List.of(), List.of(), List.of(), List.of()), List.of());
+            return new AnalysisResponse(null, null, "GENEL GELİŞİM DOSYASI", java.time.LocalDateTime.now(), "APPROVED", 0, null, "SUMMARY", "Henüz onaylanmış bir analiz raporu bulunmuyor.", null, "Henüz onaylanmış rapor bulunmuyor.", null, targetName, targetScore, List.of(), new AnalysisResponse.ConsolidatedResultDto(List.of()), "Henüz onaylanmış bir analiz raporu bulunmuyor.", new AnalysisResponse.TopicTrendDataDto(List.of(), List.of(), List.of(), List.of()), List.of(), null);
         }
 
         @SuppressWarnings("unchecked")
@@ -338,8 +338,25 @@ public class AnalysisService {
         // 4. KONU BAZLI TREND ANALİZİ (KRONİK MOTORU)
         AnalysisResponse.TopicTrendDataDto trendData = calculateTopicTrendData(studentId);
         java.util.Set<String> chronicSet = new java.util.HashSet<>(trendData.chronicTopics());
+        AnalysisResponse.TargetComparisonDto targetComparison = calculateTargetComparison(targetName, targetScore, examList);
 
-        return new AnalysisResponse(null, null, "GENEL GELİŞİM DOSYASI", java.time.LocalDateTime.now(), "APPROVED", examList.size(), null, "SUMMARY", null, null, null, null, targetName, targetScore, examList, new AnalysisResponse.ConsolidatedResultDto(lessonDtos), "Öğrencinin tüm zamanlardaki performans özetidir.", trendData, TopicPriority.of(lessonDtos, puanPerNet, chronicSet));
+        return new AnalysisResponse(null, null, "GENEL GELİŞİM DOSYASI", java.time.LocalDateTime.now(), "APPROVED", examList.size(), null, "SUMMARY", null, null, null, null, targetName, targetScore, examList, new AnalysisResponse.ConsolidatedResultDto(lessonDtos), "Öğrencinin tüm zamanlardaki performans özetidir.", trendData, TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet(), chronicSet), targetComparison);
+    }
+
+    /**
+     * calculateTargetComparison: Öğrencinin sınav net ortalamasını LGS ölçeğine çevirip
+     * hedef okul ile karşılaştırır (T-028 / APP-01 §2.1).
+     */
+    private AnalysisResponse.TargetComparisonDto calculateTargetComparison(
+            String targetName, java.math.BigDecimal targetScore, List<AnalysisResponse.ExamSummaryDto> examList) {
+        if (targetName == null || targetScore == null || examList == null || examList.isEmpty()) {
+            return null;
+        }
+        double sum = examList.stream()
+                .mapToDouble(e -> e.totalScore() != null ? e.totalScore().doubleValue() : 0.0)
+                .sum();
+        double averageNet = sum / examList.size();
+        return lgsCalculator.compareWithTarget(targetName, targetScore, averageNet);
     }
 
     private AnalysisResponse.TopicTrendDataDto calculateTopicTrendData(UUID studentId) {
@@ -529,7 +546,8 @@ public class AnalysisService {
                     new AnalysisResponse.ConsolidatedResultDto(List.of()),
                     "Henüz onaylanmış bir analiz raporu bulunmuyor.",
                     null,
-                    List.of()
+                    List.of(),
+                    null
                 );
             }
 
@@ -599,6 +617,7 @@ public class AnalysisService {
             String globalFeedback = generateGlobalStrategicSummary(studentId);
             String strategicPriority = "Tüm onaylı denemeler üzerinden kümülatif gelişim analizi.";
             String teacherActionPlan = "Öğrencinin onaylanmış tüm denemelerdeki birikimli başarı durumu yukarıdaki ders ve konu dağılımında özetlenmiştir.";
+            AnalysisResponse.TargetComparisonDto targetComparison = calculateTargetComparison(targetName, targetScore, examList);
 
             return new AnalysisResponse(
                 report.getId(),
@@ -619,7 +638,8 @@ public class AnalysisService {
                 new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
                 globalFeedback,
                 trendData,
-                TopicPriority.of(lessonDtos, puanPerNet, chronicSet)
+                TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet(), chronicSet),
+                targetComparison
             );
         }
 
@@ -656,6 +676,7 @@ public class AnalysisService {
         }).toList();
 
         String globalFeedback = feedbackRepository.findByReportId(reportId).map(AiGlobalFeedback::getContent).orElse("Hazırlanıyor...");
+        AnalysisResponse.TargetComparisonDto targetComparison = calculateTargetComparison(targetName, targetScore, examList);
 
         return new AnalysisResponse(
             report.getId(),
@@ -676,7 +697,8 @@ public class AnalysisService {
             new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
             globalFeedback,
             null,
-            TopicPriority.of(lessonDtos, puanPerNet)
+            TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet()),
+            targetComparison
         );
     }
 }

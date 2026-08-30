@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { analysisApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -158,15 +158,6 @@ export default function AnalysisDetail() {
         return dateA.localeCompare(dateB);
     });
   };
-
-  const currentScoreAverage = useMemo(() => {
-    if (!data || !data.examList || data.examList.length === 0) return 0;
-    const sum = data.examList.reduce((acc, curr) => acc + Number(curr.totalScore || 0), 0);
-    return sum / data.examList.length;
-  }, [data]);
-
-  const targetGap = data?.targetSchoolScore ? data.targetSchoolScore - currentScoreAverage : 0;
-  const compatibilityPercent = data?.targetSchoolScore ? Math.min(100, Math.max(0, (currentScoreAverage / data.targetSchoolScore) * 100)) : 0;
 
   const handleApprove = async () => { if (!reportId) return; try { const res = await analysisApi.approveReport(reportId); if (res.data.success) { toast.success("Onaylandı."); if (data) setData({ ...data, status: 'APPROVED' }); } } catch (e) { toast.error("Hata"); } };
   const handleReject = async () => { if (!reportId) return; try { const res = await analysisApi.rejectReport(reportId); if (res.data.success) { toast.info("Reddedildi."); navigate(-1); } } catch (e) { toast.error("Hata"); } };
@@ -330,11 +321,12 @@ export default function AnalysisDetail() {
                             <h3 className="text-[10px] font-black uppercase tracking-[0.4em] text-cyan-400">Hedeflenen Kurum</h3>
                             {user?.role === 'STUDENT' && <span className="text-[9px] font-black bg-white/10 px-4 py-2 rounded-xl text-white/60 uppercase tracking-widest group-hover:bg-cyan-500 group-hover:text-white transition-all">Hedefi Değiştir</span>}
                          </div>
-                         <h2 className="text-4xl font-black tracking-tight leading-tight uppercase">{data.targetSchoolName || "Hedef Belirlenmedi"}</h2>
-                         {data.targetSchoolScore && (
-                           <div className="flex items-center gap-6 mt-4">
-                              <div className="flex items-center gap-2 px-4 py-2 bg-white/10 rounded-xl border border-white/10"><Trophy className="h-4 w-4 text-yellow-400" /><span className="text-sm font-bold text-white">Taban Puan: {data.targetSchoolScore}</span></div>
-                              <div className="flex items-center gap-2 px-4 py-2 bg-white/10 rounded-xl border border-white/10"><TrendingUp className="h-4 w-4 text-cyan-400" /><span className="text-sm font-bold text-white">Senin Puan Ortalaman: {currentScoreAverage.toFixed(2)}</span></div>
+                         <h2 className="text-4xl font-black tracking-tight leading-tight uppercase">{data.targetComparison?.schoolName || data.targetSchoolName || "Hedef Belirlenmedi"}</h2>
+                         {data.targetComparison && (
+                           <div className="flex flex-wrap items-center gap-4 mt-4">
+                              <div className="flex items-center gap-2 px-4 py-2 bg-white/10 rounded-xl border border-white/10"><Trophy className="h-4 w-4 text-yellow-400" /><span className="text-sm font-bold text-white">Taban Puan: {data.targetComparison.targetScore}</span></div>
+                              <div className="flex items-center gap-2 px-4 py-2 bg-white/10 rounded-xl border border-white/10"><TrendingUp className="h-4 w-4 text-cyan-400" /><span className="text-sm font-bold text-white">Net Ortalaman: {data.targetComparison.averageNet.toFixed(2)} Net</span></div>
+                              <div className="flex items-center gap-2 px-4 py-2 bg-cyan-500/20 rounded-xl border border-cyan-500/30"><span className="text-sm font-bold text-cyan-300">Tahmini LGS Puanın: ≈{data.targetComparison.predictedLgsScore.toFixed(1)} Puan</span></div>
                            </div>
                          )}
                       </div>
@@ -343,14 +335,15 @@ export default function AnalysisDetail() {
 
                 {/* UYUM SKORU KARTI */}
                 <Card className="rounded-[4rem] border-0 shadow-2xl bg-white p-12 flex flex-col items-center justify-center text-center space-y-6 relative overflow-hidden">
-                   <div className={`w-32 h-32 rounded-full border-[10px] flex items-center justify-center transition-all duration-1000 ${compatibilityPercent > 80 ? 'border-emerald-500 text-emerald-600' : compatibilityPercent > 50 ? 'border-amber-500 text-amber-600' : 'border-red-500 text-red-600'}`}><span className="text-3xl font-black">%{compatibilityPercent.toFixed(0)}</span></div>
+                   <div className={`w-32 h-32 rounded-full border-[10px] flex items-center justify-center transition-all duration-1000 ${data.targetComparison ? (data.targetComparison.compatibilityPercent > 80 ? 'border-emerald-500 text-emerald-600' : data.targetComparison.compatibilityPercent > 50 ? 'border-amber-500 text-amber-600' : 'border-red-500 text-red-600') : 'border-slate-200 text-slate-400'}`}>
+                      <span className="text-3xl font-black">%{data.targetComparison ? data.targetComparison.compatibilityPercent : 0}</span>
+                   </div>
                    <div><h4 className="font-black text-slate-900 text-sm uppercase tracking-widest">Hedef Uyumu</h4><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">LGS Puan Eşleşme Skoru</p></div>
                 </Card>
              </div>
 
              <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-                {/* Projeksiyon yalnızca hesaplanmışsa gösterilir; boşken kalıcı bir
-                    "analiz ediliyor" yazısı kalıyordu, oysa hiçbir zaman dolmuyordu. */}
+                {/* Projeksiyon yalnızca hesaplanmışsa gösterilir */}
                 {data.futureProjection && (
                 <Card className="rounded-[3rem] border-0 shadow-xl bg-emerald-900 text-white p-12 space-y-8 relative overflow-hidden">
                    <div className="absolute bottom-0 left-0 w-64 h-64 bg-emerald-500/20 rounded-full blur-[80px] -ml-20 -mb-20"></div>
@@ -362,10 +355,12 @@ export default function AnalysisDetail() {
                    <Card className="rounded-[3rem] border-0 shadow-xl bg-white p-12 space-y-8">
                       <div className="flex items-center gap-4"><div className="w-12 h-12 bg-red-50 text-red-500 rounded-2xl flex items-center justify-center"><ArrowUpRight className="h-6 w-6" /></div><h4 className="font-black text-sm uppercase tracking-widest text-slate-900">Hedef Mesafesi (Puan)</h4></div>
                       <div className="space-y-6">
-                         {targetGap > 0 ? (
-                           <div className="p-8 bg-red-50 rounded-[2rem] border-2 border-red-100"><p className="text-red-900 font-bold text-lg leading-snug">Hedeflediğin okula ulaşmak için projeksiyonunun <span className="text-2xl font-black">+{targetGap.toFixed(2)}</span> puan daha üzerine çıkmalısın.</p></div>
-                         ) : data.targetSchoolScore ? (
-                           <div className="p-8 bg-emerald-50 rounded-[2rem] border-2 border-emerald-100"><p className="text-emerald-900 font-bold text-lg leading-snug">Tebrikler! Mevcut performansın hedeflediğin okulun <span className="text-2xl font-black">{Math.abs(targetGap).toFixed(2)}</span> puan üzerinde.</p></div>
+                         {data.targetComparison ? (
+                           data.targetComparison.scoreGap > 0 ? (
+                             <div className="p-8 bg-red-50 rounded-[2rem] border-2 border-red-100"><p className="text-red-900 font-bold text-lg leading-snug">Hedeflediğin okula ulaşmak için projeksiyonunun <span className="text-2xl font-black">+{data.targetComparison.scoreGap.toFixed(1)}</span> puan (≈{data.targetComparison.netGap.toFixed(1)} net) daha üzerine çıkmalısın.</p></div>
+                           ) : (
+                             <div className="p-8 bg-emerald-50 rounded-[2rem] border-2 border-emerald-100"><p className="text-emerald-900 font-bold text-lg leading-snug">Tebrikler! Mevcut performansın hedeflediğin okulun <span className="text-2xl font-black">{Math.abs(data.targetComparison.scoreGap).toFixed(1)}</span> puan üzerinde.</p></div>
+                           )
                          ) : (<p className="text-slate-400 font-bold italic">Hedef analizi için lütfen profilinden bir okul seç.</p>)}
                       </div>
                    </Card>

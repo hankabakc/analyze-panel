@@ -39,8 +39,27 @@ public record AnalysisResponse(
      * Öncelik sırasına dizilmiş eksik konular (T-023). Sıralama sunucuda yapılır;
      * istemci yalnızca gösterir (APP-01 §2.1). globalFeedback bu listenin düz metin hâlidir.
      */
-    List<PriorityTopicDto> priorityTopics
+    List<PriorityTopicDto> priorityTopics,
+
+    /**
+     * Hedef okul ile mevcut performansın LGS ölçeğinde karşılaştırması (T-028).
+     * Hedef okul seçili değilse null döner.
+     */
+    TargetComparisonDto targetComparison
 ) {
+
+    /**
+     * TargetComparisonDto: Hedeflenen okul ile performansın LGS ölçeğinde karşılaştırması (T-028).
+     */
+    public record TargetComparisonDto(
+        String schoolName,
+        BigDecimal targetScore,
+        double averageNet,
+        double predictedLgsScore,
+        int compatibilityPercent,
+        double scoreGap,
+        double netGap
+    ) {}
 
     /**
      * PriorityTopicDto: Öğrencinin öncelikle çalışması gereken bir konu ve kanıtı.

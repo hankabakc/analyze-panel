@@ -132,7 +132,8 @@ public class SinavzaKarneParser {
                 new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
                 TopicPriority.asText(priorityTopics),
                 null,
-                priorityTopics
+                priorityTopics,
+                null
         );
     }
 
