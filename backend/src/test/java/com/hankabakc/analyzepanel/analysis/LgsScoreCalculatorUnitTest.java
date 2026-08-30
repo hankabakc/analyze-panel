@@ -64,6 +64,19 @@ class LgsScoreCalculatorUnitTest {
     }
 
     @Test
+    @DisplayName("T-028 Yapılandırma Kanıtı: analysis.lgs.puan-per-net=10 olduğunda tahmini puan 904.0 ve uyum %100 olur")
+    void testConfigProof_PuanPerNet10() {
+        LgsScoreCalculator calc10 = new LgsScoreCalculator(10.0, 100.0);
+        assertEquals(904.0, calc10.calculatePredictedScore(80.40));
+
+        AnalysisResponse.TargetComparisonDto result = calc10.compareWithTarget("Kabataş Erkek Lisesi", BigDecimal.valueOf(500.0), 80.40);
+        assertNotNull(result);
+        assertEquals(904.0, result.predictedLgsScore());
+        assertEquals(100, result.compatibilityPercent(), "Tahmini puan hedefi aştığında uyum %100 tavanına oturur.");
+        assertEquals(-404.0, result.scoreGap());
+    }
+
+    @Test
     @DisplayName("T-028: Hedef okul seçili değilse karşılaştırma null döner")
     void testCompareWithTarget_NullTarget() {
         assertNull(calculator.compareWithTarget(null, BigDecimal.valueOf(500.0), 80.40));
