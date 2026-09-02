@@ -24,6 +24,14 @@ public class TopicDetail {
     private String status; // CORRECT, WRONG, EMPTY
 
     @Column(name = "ai_suggestion", columnDefinition = "TEXT")
+    /**
+     * Konu için öneri metni.
+     *
+     * <p><b>İsim uyarısı (T-039A):</b> Alan adındaki "ai" eki tarihseldir; bu değer bir dış AI
+     * servisinden gelmez (APP-01 §1.1, §2.7). Bugün ayrıştırıcı bu alanı doldurmaz ({@code null}
+     * geçilir); öneriler kural tabanlı olarak {@code TopicPriority} tarafından üretilir.
+     * Sütun adı, mevcut şema ve kayıtlarla uyum bozulmasın diye değiştirilmedi.</p>
+     */
     private String aiSuggestion;
 
     @Column(name = "total_questions")
