@@ -19,6 +19,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -368,5 +369,52 @@ public class MembershipSecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Eşleştirme başarıyla sonlandırıldı."));
+    }
+
+    // ---------------------------------------------------------------- T-040: Sınıf yönetimi rol kapısı
+
+    @Test
+    @DisplayName("T-040 Rol Kapısı: TEACHER rolü ile GET /membership/classes çağrısı 403 alır")
+    @WithMockUser(roles = "TEACHER")
+    void testGetClasses_AsTeacher_ReturnsForbidden() throws Exception {
+        mockMvc.perform(get("/api/v1/membership/classes"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("T-040 Rol Kapısı: STUDENT rolü ile GET /membership/classes çağrısı 403 alır")
+    @WithMockUser(roles = "STUDENT")
+    void testGetClasses_AsStudent_ReturnsForbidden() throws Exception {
+        mockMvc.perform(get("/api/v1/membership/classes"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("T-040 Rol Kapısı: TEACHER rolü sınıf oluşturamaz (403)")
+    @WithMockUser(roles = "TEACHER")
+    void testCreateClass_AsTeacher_ReturnsForbidden() throws Exception {
+        mockMvc.perform(post("/api/v1/membership/classes")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Yetkisiz Sınıf\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("T-040 Rol Kapısı: STUDENT rolü sınıftan öğrenci çıkaramaz (403)")
+    @WithMockUser(roles = "STUDENT")
+    void testRemoveStudentFromClass_AsStudent_ReturnsForbidden() throws Exception {
+        mockMvc.perform(delete("/api/v1/membership/classes/" + java.util.UUID.randomUUID()
+                        + "/students/" + java.util.UUID.randomUUID())
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("T-037 Rol Kapısı: TEACHER rolü aktiflik özetini göremez (403)")
+    @WithMockUser(roles = "TEACHER")
+    void testActivity_AsTeacher_ReturnsForbidden() throws Exception {
+        mockMvc.perform(get("/api/v1/membership/activity"))
+                .andExpect(status().isForbidden());
     }
 }

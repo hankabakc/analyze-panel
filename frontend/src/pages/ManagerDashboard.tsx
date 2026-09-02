@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { membershipApi } from "@/lib/api";
-import type { Activity, Pairing, User } from "@/lib/types";
+import type { Activity, Pairing, SchoolClass, User } from "@/lib/types";
 import { cleanPhone, formatPhone } from "@/lib/phone";
 import { toast } from "sonner";
 import { 
@@ -25,7 +25,7 @@ interface CreatedUserInfo {
  */
 export default function ManagerDashboard() {
   // activeTab: Sol menüdeki aktif sekmeyi takip eder.
-  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY">("OVERVIEW");
+  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY" | "CLASSES">("OVERVIEW");
   
   // State Yönetimi
   const [activeTeachers, setActiveTeachers] = useState<User[]>([]);
@@ -33,6 +33,9 @@ export default function ManagerDashboard() {
   const [unpairedStudents, setUnpairedStudents] = useState<User[]>([]);
   const [pairings, setPairings] = useState<Pairing[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
+  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [newClassName, setNewClassName] = useState("");
+  const [classBusy, setClassBusy] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [unpairingStudentId, setUnpairingStudentId] = useState<string | null>(null);
 
@@ -58,12 +61,13 @@ export default function ManagerDashboard() {
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [teachersRes, studentsRes, unpairedStudentsRes, pairingsRes, activityRes] = await Promise.all([
+      const [teachersRes, studentsRes, unpairedStudentsRes, pairingsRes, activityRes, classesRes] = await Promise.all([
         membershipApi.getTeachers(),
         membershipApi.getStudents(),
         membershipApi.getUnpairedStudents(),
         membershipApi.getPairings(),
-        membershipApi.getActivity()
+        membershipApi.getActivity(),
+        membershipApi.getClasses()
       ]);
       
       setActiveTeachers(teachersRes.data.data);
@@ -71,11 +75,86 @@ export default function ManagerDashboard() {
       setUnpairedStudents(unpairedStudentsRes.data.data);
       setPairings(pairingsRes.data.data);
       setActivity(activityRes.data.data);
+      setClasses(classesRes.data.data);
     } catch {
       toast.error("Veriler yüklenirken bir hata oluştu.");
     } finally {
       setIsLoading(false);
     }
+  };
+
+  /**
+   * T-040: Sınıf işlemleri. Öğrenciyi sınıftan çıkarmak yalnızca sınıf bağını koparır;
+   * karne ve analiz verisi bu alana bağlı değildir, dolayısıyla etkilenmez.
+   */
+  const handleCreateClass = async () => {
+    const ad = newClassName.trim();
+    if (!ad) return;
+    setClassBusy(true);
+    try {
+      await membershipApi.createClass(ad);
+      toast.success(`"${ad}" sınıfı oluşturuldu.`);
+      setNewClassName("");
+      await loadData();
+    } catch (e) {
+      toast.error(axiosMesaji(e, "Sınıf oluşturulamadı."));
+    } finally {
+      setClassBusy(false);
+    }
+  };
+
+  const handleDeleteClass = async (c: SchoolClass) => {
+    const uyari = c.students.length > 0
+      ? `"${c.name}" sınıfını silmek istediğinize emin misiniz?
+
+İçindeki ${c.students.length} öğrenci SİLİNMEZ, yalnızca sınıfsız kalır; karne ve analiz verileri korunur.`
+      : `"${c.name}" sınıfını silmek istediğinize emin misiniz?`;
+    if (!window.confirm(uyari)) return;
+    setClassBusy(true);
+    try {
+      await membershipApi.deleteClass(c.id);
+      toast.success("Sınıf silindi; öğrenciler sınıfsız kaldı.");
+      await loadData();
+    } catch (e) {
+      toast.error(axiosMesaji(e, "Sınıf silinemedi."));
+    } finally {
+      setClassBusy(false);
+    }
+  };
+
+  const handleAddStudentToClass = async (classId: string, studentId: string) => {
+    setClassBusy(true);
+    try {
+      await membershipApi.addStudentToClass(classId, studentId);
+      toast.success("Öğrenci sınıfa eklendi.");
+      await loadData();
+    } catch (e) {
+      toast.error(axiosMesaji(e, "Öğrenci eklenemedi."));
+    } finally {
+      setClassBusy(false);
+    }
+  };
+
+  const handleRemoveStudentFromClass = async (classId: string, s: { id: string; fullName: string }) => {
+    if (!window.confirm(`"${s.fullName}" öğrencisini bu sınıftan çıkarmak istediğinize emin misiniz?
+
+Öğrencinin karne ve analiz verileri korunur; yalnızca sınıf bağı kopar.`)) return;
+    setClassBusy(true);
+    try {
+      await membershipApi.removeStudentFromClass(classId, s.id);
+      toast.success("Öğrenci sınıftan çıkarıldı; verisi korundu.");
+      await loadData();
+    } catch (e) {
+      toast.error(axiosMesaji(e, "Öğrenci çıkarılamadı."));
+    } finally {
+      setClassBusy(false);
+    }
+  };
+
+  /** axiosMesaji: Sunucunun döndürdüğü mesajı gösterir; yoksa genel metne düşer. */
+  const axiosMesaji = (e: unknown, varsayilan: string) => {
+    const r = (e as { response?: { data?: { message?: string } } })?.response;
+    return r?.data?.message || varsayilan;
   };
 
   useEffect(() => {
@@ -231,7 +310,7 @@ export default function ManagerDashboard() {
    * Sidebar Item Bileşeni: Sol menüdeki her bir butonu temsil eder.
    */
   interface SidebarItemProps {
-    id: "OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY";
+    id: "OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY" | "CLASSES";
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }
@@ -349,6 +428,7 @@ export default function ManagerDashboard() {
             <SidebarItem id="OVERVIEW" label="Genel Bakış" icon={LayoutDashboard} />
             <SidebarItem id="CREATE_USER" label="Kullanıcı Ekle" icon={UserPlus} />
             <SidebarItem id="PAIRING" label="Eşleştirme Merkezi" icon={Link2} />
+            <SidebarItem id="CLASSES" label="Sınıflar" icon={GraduationCap} />
             <SidebarItem id="ACTIVITY" label="Aktiflik" icon={Eye} />
           </div>
         </div>
@@ -616,6 +696,120 @@ export default function ManagerDashboard() {
                 </form>
               </Card>
            </div>
+        )}
+
+        {activeTab === "CLASSES" && (
+          <div className="space-y-8 animate-in fade-in duration-500">
+            <div>
+              <h2 className="text-4xl font-black tracking-tight text-slate-900">Sınıflar</h2>
+              <p className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400 mt-2">
+                Sınıf oluştur, öğrencileri ekle ve çıkar
+              </p>
+            </div>
+
+            <Card className="rounded-[2rem] border-0 shadow-lg bg-white p-8">
+              <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-4">Yeni Sınıf</p>
+              <div className="flex flex-wrap gap-3">
+                <input
+                  type="text"
+                  value={newClassName}
+                  onChange={(e) => setNewClassName(e.target.value)}
+                  placeholder="Örn. 12-A"
+                  maxLength={100}
+                  className="flex-1 min-w-[220px] bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-3 min-h-[44px] font-bold text-slate-700 focus:outline-none focus:border-cyan-500 transition-all"
+                />
+                <button
+                  type="button"
+                  onClick={handleCreateClass}
+                  disabled={classBusy || !newClassName.trim()}
+                  className="tap-44 px-8 py-3 rounded-2xl bg-slate-900 text-white font-black text-[10px] uppercase tracking-widest hover:bg-slate-800 disabled:opacity-40 transition-all"
+                >
+                  Sınıf Oluştur
+                </button>
+              </div>
+            </Card>
+
+            {classes.length === 0 ? (
+              <Card className="rounded-[2rem] border-0 shadow-lg bg-white p-10 text-center">
+                <p className="text-sm font-black text-slate-700">Henüz sınıf yok.</p>
+                <p className="text-[11px] font-bold text-slate-400 mt-2">Yukarıdan ilk sınıfı oluşturabilirsiniz.</p>
+              </Card>
+            ) : (
+              <div className="space-y-4">
+                {classes.map((c) => {
+                  const sinifsizlar = activeStudents.filter(
+                    (st) => !classes.some((k) => k.students.some((x) => x.id === st.id))
+                  );
+                  return (
+                    <Card key={c.id} className="rounded-[2rem] border-0 shadow-lg bg-white p-8 space-y-6">
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                          <h3 className="text-xl font-black text-slate-900">{c.name}</h3>
+                          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mt-1">
+                            {c.students.length} öğrenci
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteClass(c)}
+                          disabled={classBusy}
+                          className="tap-44 px-5 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-red-50 hover:text-red-600 hover:border-red-200 font-black text-[9px] uppercase tracking-widest transition-all disabled:opacity-40"
+                        >
+                          Sınıfı Sil
+                        </button>
+                      </div>
+
+                      {c.students.length > 0 && (
+                        <div className="space-y-2">
+                          {c.students.map((st) => (
+                            <div key={st.id} className="flex items-center justify-between gap-4 px-4 py-2.5 rounded-xl bg-slate-50">
+                              <span className="text-xs font-bold text-slate-700">
+                                {st.fullName}
+                                {st.grade != null && (
+                                  <span className="ml-2 text-[9px] font-black uppercase tracking-widest text-slate-400">
+                                    {st.grade}. sınıf
+                                  </span>
+                                )}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveStudentFromClass(c.id, st)}
+                                disabled={classBusy}
+                                className="tap-44 px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest text-slate-500 hover:text-red-600 transition-all disabled:opacity-40"
+                              >
+                                Çıkar
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {sinifsizlar.length > 0 && (
+                        <div className="pt-4 border-t border-slate-100">
+                          <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-3">
+                            Sınıfsız öğrenciyi ekle
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {sinifsizlar.map((st) => (
+                              <button
+                                key={st.id}
+                                type="button"
+                                onClick={() => handleAddStudentToClass(c.id, st.id)}
+                                disabled={classBusy}
+                                className="tap-44 px-4 py-2 rounded-xl bg-slate-50 hover:bg-cyan-50 hover:text-cyan-700 border border-slate-100 text-[11px] font-bold text-slate-600 transition-all disabled:opacity-40"
+                              >
+                                + {st.fullName}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         )}
 
         {activeTab === "ACTIVITY" && (

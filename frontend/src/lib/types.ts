@@ -232,3 +232,18 @@ export interface Activity {
   lastReportViewAt: string | null;
   viewedStudents: StudentView[];
 }
+
+/** ClassStudent: Bir sınıftaki öğrenci (T-040). grade = seviye (5-12), sınıf adı ayrıdır. */
+export interface ClassStudent {
+  id: string;
+  fullName: string;
+  grade: number | null;
+}
+
+/** SchoolClass: Adlandırılmış sınıf ve içindeki öğrenciler (T-040). */
+export interface SchoolClass {
+  id: string;
+  name: string;
+  createdAt: string;
+  students: ClassStudent[];
+}

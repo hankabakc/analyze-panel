@@ -63,6 +63,15 @@ public class AppUser {
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.SMALLINT)
     private Integer grade;
 
+    /**
+     * T-040: Öğrencinin adlandırılmış sınıfı (örn. "12-A"). Öğretmen/yönetici için null.
+     *
+     * <p>{@code grade} ile karıştırılmamalı: grade "kaçıncı sınıf" seviyesidir (5-12),
+     * bu alan ise gruptur. Sınıf silinirse bu alan NULL olur, öğrenci silinmez.</p>
+     */
+    @Column(name = "class_id")
+    private java.util.UUID classId;
+
     /** T-037: Son başarılı giriş zamanı. Hiç giriş yapılmadıysa null kalır. */
     @Column(name = "last_login_at")
     private java.time.Instant lastLoginAt;
@@ -127,6 +136,8 @@ public class AppUser {
     public Integer getGrade() { return grade; }
     public void setGrade(Integer grade) { this.grade = grade; }
 
+    public java.util.UUID getClassId() { return classId; }
+    public void setClassId(java.util.UUID classId) { this.classId = classId; }
     public java.time.Instant getLastLoginAt() { return lastLoginAt; }
     public void setLastLoginAt(java.time.Instant lastLoginAt) { this.lastLoginAt = lastLoginAt; }
     public java.time.Instant getCredentialsInvalidatedAt() { return credentialsInvalidatedAt; }

@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
-import type { Activity, ApiResponse, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, OtpRequestResult, OtpVerifyResponse, Pairing, ResetPasswordResponse, User } from './types';
+import type { Activity, ApiResponse, SchoolClass, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, OtpRequestResult, OtpVerifyResponse, Pairing, ResetPasswordResponse, User } from './types';
 
 /**
  * api: Uygulama genelinde backend ile iletişim kurmak için kullanılan Axios instance'ı.
@@ -160,6 +160,22 @@ export const membershipApi = {
     api.get<ApiResponse<User[]>>('/membership/unpaired-students'),
 
   // Sistemdeki tüm aktif öğretmen-öğrenci eşleşmelerini getirir (T-036)
+  // T-040: Sınıf yönetimi (yalnızca yönetici)
+  getClasses: () =>
+    api.get<ApiResponse<SchoolClass[]>>('/membership/classes'),
+
+  createClass: (name: string) =>
+    api.post<ApiResponse<SchoolClass>>('/membership/classes', { name }),
+
+  deleteClass: (classId: string) =>
+    api.delete<ApiResponse<void>>(`/membership/classes/${classId}`),
+
+  addStudentToClass: (classId: string, studentId: string) =>
+    api.post<ApiResponse<void>>(`/membership/classes/${classId}/students`, { studentId }),
+
+  removeStudentFromClass: (classId: string, studentId: string) =>
+    api.delete<ApiResponse<void>>(`/membership/classes/${classId}/students/${studentId}`),
+
   // T-037: Yönetici aktiflik özeti (son giriş + rapor görüntüleme)
   getActivity: () =>
     api.get<ApiResponse<Activity[]>>('/membership/activity'),

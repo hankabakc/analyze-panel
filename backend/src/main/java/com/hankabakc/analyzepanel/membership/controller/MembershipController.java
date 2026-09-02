@@ -4,6 +4,9 @@ import com.hankabakc.analyzepanel.auth.dto.UserDto;
 import com.hankabakc.analyzepanel.core.audit.annotation.AuditAction;
 import com.hankabakc.analyzepanel.core.model.ApiResponse;
 import com.hankabakc.analyzepanel.membership.dto.ActivityDto;
+import com.hankabakc.analyzepanel.membership.dto.ClassDto;
+import com.hankabakc.analyzepanel.membership.dto.ClassStudentRequest;
+import com.hankabakc.analyzepanel.membership.dto.CreateClassRequest;
 import com.hankabakc.analyzepanel.membership.dto.CreateUserRequest;
 import com.hankabakc.analyzepanel.membership.dto.CreatedUserResponse;
 import com.hankabakc.analyzepanel.membership.dto.PairingDto;
@@ -26,10 +29,12 @@ public class MembershipController {
 
     private final MembershipService membershipService;
     private final com.hankabakc.analyzepanel.membership.service.ActivityService activityService;
+    private final com.hankabakc.analyzepanel.membership.service.ClassService classService;
 
-    public MembershipController(MembershipService membershipService, com.hankabakc.analyzepanel.membership.service.ActivityService activityService) {
+    public MembershipController(MembershipService membershipService, com.hankabakc.analyzepanel.membership.service.ActivityService activityService, com.hankabakc.analyzepanel.membership.service.ClassService classService) {
         this.membershipService = membershipService;
         this.activityService = activityService;
+        this.classService = classService;
     }
 
     /**
@@ -94,6 +99,60 @@ public class MembershipController {
     public ApiResponse<List<UserDto>> getMyTeachers(@RequestAttribute("userId") String userId) {
         List<UserDto> teachers = membershipService.getTeachersOfStudent(UUID.fromString(userId));
         return ApiResponse.success(teachers, "Eğitmen listeniz getirildi.");
+    }
+
+    /**
+     * getClasses: Sınıfları ve içindeki öğrencileri listeler (T-040). Yalnızca yönetici.
+     */
+    @GetMapping("/classes")
+    @PreAuthorize("hasRole('MANAGER')")
+    public ApiResponse<List<ClassDto>> getClasses() {
+        return ApiResponse.success(classService.getAllClasses(), "Sınıflar getirildi.");
+    }
+
+    /**
+     * createClass: Yeni sınıf açar (T-040). Yalnızca yönetici.
+     */
+    @PostMapping("/classes")
+    @PreAuthorize("hasRole('MANAGER')")
+    @AuditAction("CLASS_CREATE")
+    public ApiResponse<ClassDto> createClass(@Valid @RequestBody CreateClassRequest request) {
+        return ApiResponse.success(classService.createClass(request.name()), "Sınıf oluşturuldu.");
+    }
+
+    /**
+     * deleteClass: Sınıfı siler (T-040). İçindeki öğrenciler silinmez, sınıfsız kalır.
+     */
+    @DeleteMapping("/classes/{classId}")
+    @PreAuthorize("hasRole('MANAGER')")
+    @AuditAction("CLASS_DELETE")
+    public ApiResponse<Void> deleteClass(@PathVariable UUID classId) {
+        classService.deleteClass(classId);
+        return ApiResponse.success(null, "Sınıf silindi; öğrenciler sınıfsız kaldı.");
+    }
+
+    /**
+     * addStudentToClass: Öğrenciyi sınıfa ekler (T-040).
+     */
+    @PostMapping("/classes/{classId}/students")
+    @PreAuthorize("hasRole('MANAGER')")
+    @AuditAction("CLASS_STUDENT_ADD")
+    public ApiResponse<Void> addStudentToClass(@PathVariable UUID classId,
+                                               @Valid @RequestBody ClassStudentRequest request) {
+        classService.addStudent(classId, request.studentId());
+        return ApiResponse.success(null, "Öğrenci sınıfa eklendi.");
+    }
+
+    /**
+     * removeStudentFromClass: Öğrenciyi sınıftan çıkarır (T-040).
+     * Yalnızca sınıf bağı kopar; öğrencinin karne ve analiz verisi etkilenmez.
+     */
+    @DeleteMapping("/classes/{classId}/students/{studentId}")
+    @PreAuthorize("hasRole('MANAGER')")
+    @AuditAction("CLASS_STUDENT_REMOVE")
+    public ApiResponse<Void> removeStudentFromClass(@PathVariable UUID classId, @PathVariable UUID studentId) {
+        classService.removeStudent(classId, studentId);
+        return ApiResponse.success(null, "Öğrenci sınıftan çıkarıldı; verisi korundu.");
     }
 
     /**
