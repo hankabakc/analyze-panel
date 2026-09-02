@@ -80,11 +80,11 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    // /auth/login, /auth/me, /auth/otp/, /auth/password/, /auth/refresh, /auth/logout gibi auth isteklerinde 401 yenileme denenmez
+    // Bu uçlarda 401 "kimlik/oturum yok veya kod hatalı" demektir, "erişim jetonu tazelenmeli" demek değildir.
+    // /auth/password/change bu listede yer almaz çünkü yanlış şifrede 400 döner; 401 alıyorsa jeton tazelenmelidir (T-034A).
     const isAuthEndpoint = originalRequest?.url?.includes('/auth/login') ||
                            originalRequest?.url?.includes('/auth/me') ||
                            originalRequest?.url?.includes('/auth/otp/') ||
-                           originalRequest?.url?.includes('/auth/password/') ||
                            originalRequest?.url?.includes('/auth/refresh') ||
                            originalRequest?.url?.includes('/auth/logout');
 
