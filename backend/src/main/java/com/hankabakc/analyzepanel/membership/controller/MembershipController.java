@@ -5,6 +5,7 @@ import com.hankabakc.analyzepanel.core.audit.annotation.AuditAction;
 import com.hankabakc.analyzepanel.core.model.ApiResponse;
 import com.hankabakc.analyzepanel.membership.dto.CreateUserRequest;
 import com.hankabakc.analyzepanel.membership.dto.CreatedUserResponse;
+import com.hankabakc.analyzepanel.membership.dto.PairingDto;
 import com.hankabakc.analyzepanel.membership.dto.PairingRequest;
 import com.hankabakc.analyzepanel.membership.service.MembershipService;
 import jakarta.validation.Valid;
@@ -93,6 +94,16 @@ public class MembershipController {
     }
 
     /**
+     * getPairings: Sistemdeki tüm aktif öğretmen-öğrenci eşleşmelerini listeler (T-036).
+     */
+    @GetMapping("/pairings")
+    @PreAuthorize("hasRole('MANAGER')")
+    public ApiResponse<List<PairingDto>> getPairings() {
+        List<PairingDto> pairings = membershipService.getAllPairings();
+        return ApiResponse.success(pairings, "Aktif eşleşmeler listesi başarıyla getirildi.");
+    }
+
+    /**
      * pair: Bir öğrenci ve öğretmeni birbirine bağlar.
      */
     @PostMapping("/pair")
@@ -101,6 +112,18 @@ public class MembershipController {
     public ApiResponse<Void> pairStudentTeacher(@RequestBody PairingRequest request) {
         membershipService.pairStudentWithTeacher(request);
         return ApiResponse.success(null, "Eşleştirme işlemi başarıyla tamamlandı.");
+    }
+
+    /**
+     * unpair: Bir öğrenci ile öğretmen arasındaki eşleştirmeyi sonlandırır (T-036).
+     * Yalnızca student_teacher_pairings tablosundaki satır silinir; analiz veya karne verilerine dokunulmaz.
+     */
+    @PostMapping("/unpair")
+    @PreAuthorize("hasRole('MANAGER')")
+    @AuditAction("STUDENT_TEACHER_UNPAIR")
+    public ApiResponse<Void> unpairStudentTeacher(@RequestBody PairingRequest request) {
+        membershipService.unpairStudentWithTeacher(request);
+        return ApiResponse.success(null, "Eşleştirme başarıyla sonlandırıldı.");
     }
 
     /**

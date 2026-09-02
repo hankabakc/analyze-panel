@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
 import { membershipApi } from "@/lib/api";
-import type { User } from "@/lib/types";
+import type { Pairing, User } from "@/lib/types";
 import { cleanPhone, formatPhone } from "@/lib/phone";
 import { toast } from "sonner";
 import { 
   ShieldAlert, LayoutDashboard, Link2, 
   ChevronRight, UserPlus, GraduationCap, 
-  Briefcase, ArrowRight, Loader2, Smartphone, KeyRound, Copy, Check, Info
+  Briefcase, ArrowRight, Loader2, Smartphone, KeyRound, Copy, Check, Info, UserMinus
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -31,7 +31,9 @@ export default function ManagerDashboard() {
   const [activeTeachers, setActiveTeachers] = useState<User[]>([]);
   const [activeStudents, setActiveStudents] = useState<User[]>([]);
   const [unpairedStudents, setUnpairedStudents] = useState<User[]>([]);
+  const [pairings, setPairings] = useState<Pairing[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [unpairingStudentId, setUnpairingStudentId] = useState<string | null>(null);
 
   // Eşleştirme Seçimleri
   const [selectedTeacher, setSelectedTeacher] = useState<string | null>(null);
@@ -55,15 +57,17 @@ export default function ManagerDashboard() {
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [teachersRes, studentsRes, unpairedStudentsRes] = await Promise.all([
+      const [teachersRes, studentsRes, unpairedStudentsRes, pairingsRes] = await Promise.all([
         membershipApi.getTeachers(),
         membershipApi.getStudents(),
-        membershipApi.getUnpairedStudents()
+        membershipApi.getUnpairedStudents(),
+        membershipApi.getPairings()
       ]);
       
       setActiveTeachers(teachersRes.data.data);
       setActiveStudents(studentsRes.data.data);
       setUnpairedStudents(unpairedStudentsRes.data.data);
+      setPairings(pairingsRes.data.data);
     } catch {
       toast.error("Veriler yüklenirken bir hata oluştu.");
     } finally {
@@ -95,6 +99,33 @@ export default function ManagerDashboard() {
       const axiosError = error as { response?: { data?: { message?: string } } };
       const errorMsg = axiosError.response?.data?.message || "Eşleştirme sırasında bir hata oluştu.";
       toast.error(errorMsg);
+    }
+  };
+
+  /**
+   * handleUnpair: Bir öğrenci ve öğretmen arasındaki eşleştirmeyi sonlandırır (T-036).
+   * Ayırma işlemi kullanıcıdan onay alınmadan gerçekleştirilmez.
+   * Öğrencinin analiz ve karne verileri korunur, öğrenci eşleşmemişler listesine aktarılır.
+   */
+  const handleUnpair = async (studentId: string, teacherId: string, studentName: string, teacherName: string) => {
+    const confirmed = window.confirm(
+      `"${studentName}" ile "${teacherName}" arasındaki eşleştirmeyi sonlandırmak istediğinize emin misiniz?\n\nBu işlem sonucunda öğrencinin analiz ve karne verileri korunacak, öğrenci yeniden eşleştirilmek üzere boşa çıkacaktır.`
+    );
+    if (!confirmed) return;
+
+    try {
+      setUnpairingStudentId(studentId);
+      const response = await membershipApi.unpairStudentTeacher(studentId, teacherId);
+      if (response.data.success) {
+        toast.success(response.data.message || "Eşleştirme başarıyla sonlandırıldı.");
+        loadData();
+      }
+    } catch (error) {
+      const axiosError = error as { response?: { data?: { message?: string } } };
+      const errorMsg = axiosError.response?.data?.message || "Eşleştirme sonlandırılırken bir hata oluştu.";
+      toast.error(errorMsg);
+    } finally {
+      setUnpairingStudentId(null);
     }
   };
 
@@ -653,6 +684,106 @@ export default function ManagerDashboard() {
              >
                 {selectedTeacher && selectedStudent ? "Bağlantıyı Kur" : "Seçim Bekleniyor"}
              </button>
+
+             {/* Aktif Eşleşmeler Listesi (T-036) */}
+             <div className="pt-8 space-y-4">
+               <div className="flex items-center justify-between">
+                 <div className="flex items-center gap-3">
+                   <h3 className="text-xl font-black text-slate-900 tracking-tight">Aktif Eşleşmeler</h3>
+                   <span className="text-xs bg-slate-900 text-white font-black px-3 py-1 rounded-full">
+                     {pairings.length}
+                   </span>
+                 </div>
+                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                   Mevcut Eğitmen - Öğrenci Bağlantıları
+                 </p>
+               </div>
+
+               {pairings.length === 0 ? (
+                 <div className="bg-white rounded-[3rem] p-16 text-center border-2 border-dashed border-slate-100">
+                   <Link2 className="h-12 w-12 text-slate-200 mx-auto mb-4" />
+                   <p className="text-slate-400 font-black text-[10px] uppercase tracking-[0.3em]">
+                     Henüz kurulmuş bir eşleşme bulunmuyor.
+                   </p>
+                 </div>
+               ) : (
+                 <div className="grid grid-cols-1 gap-4">
+                   {pairings.map((p) => (
+                     <div 
+                       key={`${p.studentId}-${p.teacherId}`}
+                       className="bg-white rounded-[2.5rem] p-6 shadow-xl border border-slate-50 flex items-center justify-between gap-6 hover:shadow-2xl transition-all group"
+                     >
+                       {/* Öğrenci Bilgisi */}
+                       <div className="flex items-center gap-4 min-w-0 flex-1">
+                         <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 font-black text-base flex items-center justify-center shrink-0 border border-emerald-100">
+                           {p.studentName.charAt(0)}
+                         </div>
+                         <div className="min-w-0 flex-1">
+                           <div className="flex items-center gap-2">
+                             <p className="font-black text-sm text-slate-900 truncate">{p.studentName}</p>
+                             {p.studentGrade && (
+                               <span className="text-[8px] font-black uppercase text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded shrink-0">
+                                 {p.studentGrade}. Sınıf
+                               </span>
+                             )}
+                             <span className="text-[8px] font-black uppercase text-slate-500 bg-slate-100 px-2 py-0.5 rounded shrink-0">
+                               Öğrenci
+                             </span>
+                           </div>
+                           <p className="text-[10px] font-bold text-slate-400 truncate">{p.studentEmail}</p>
+                         </div>
+                       </div>
+
+                       {/* Bağlantı İkonu & Tarih */}
+                       <div className="flex flex-col items-center justify-center shrink-0 px-4">
+                         <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 group-hover:bg-cyan-50 group-hover:text-cyan-600 transition-colors">
+                           <Link2 className="h-4 w-4" />
+                         </div>
+                         {p.pairedAt && (
+                           <span className="text-[8px] font-bold text-slate-400 mt-1">
+                             {new Date(p.pairedAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' })}
+                           </span>
+                         )}
+                       </div>
+
+                       {/* Eğitmen Bilgisi */}
+                       <div className="flex items-center gap-4 min-w-0 flex-1">
+                         <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-700 font-black text-base flex items-center justify-center shrink-0 border border-blue-100">
+                           {p.teacherName.charAt(0)}
+                         </div>
+                         <div className="min-w-0 flex-1">
+                           <div className="flex items-center gap-2">
+                             <p className="font-black text-sm text-slate-900 truncate">{p.teacherName}</p>
+                             <span className="text-[8px] font-black uppercase text-blue-700 bg-blue-100 px-2 py-0.5 rounded shrink-0">
+                               Eğitmen
+                             </span>
+                           </div>
+                           <p className="text-[10px] font-bold text-slate-400 truncate">{p.teacherEmail}</p>
+                         </div>
+                       </div>
+
+                       {/* Ayır Butonu */}
+                       <div className="shrink-0">
+                         <button
+                           type="button"
+                           onClick={() => handleUnpair(p.studentId, p.teacherId, p.studentName, p.teacherName)}
+                           disabled={unpairingStudentId === p.studentId}
+                           className="tap-44 px-4 py-2.5 rounded-2xl bg-red-50 hover:bg-red-500 hover:text-white text-red-600 border border-red-100 transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-wider active:scale-95 disabled:opacity-50"
+                           title="Eşleştirmeyi Ayır"
+                         >
+                           {unpairingStudentId === p.studentId ? (
+                             <Loader2 className="h-4 w-4 animate-spin" />
+                           ) : (
+                             <UserMinus className="h-4 w-4" />
+                           )}
+                           <span>Ayır</span>
+                         </button>
+                       </div>
+                     </div>
+                   ))}
+                 </div>
+               )}
+             </div>
           </div>
         )}
       </main>

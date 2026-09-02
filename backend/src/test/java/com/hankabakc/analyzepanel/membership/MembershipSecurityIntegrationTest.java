@@ -19,6 +19,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -263,5 +264,109 @@ public class MembershipSecurityIntegrationTest {
                 .andExpect(jsonPath("$.data.user.mustChangePassword").value(true))
                 .andExpect(jsonPath("$.data.generatedPassword").isNotEmpty())
                 .andExpect(jsonPath("$.data.user.password").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("T-036 Rol Kapısı: TEACHER rolü ile GET /membership/pairings çağrısı 403 Forbidden ile engellenir")
+    @WithMockUser(roles = "TEACHER")
+    void testGetAllPairings_AsTeacher_ReturnsForbidden() throws Exception {
+        mockMvc.perform(get("/api/v1/membership/pairings")
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("T-036 Rol Kapısı: STUDENT rolü ile GET /membership/pairings çağrısı 403 Forbidden ile engellenir")
+    @WithMockUser(roles = "STUDENT")
+    void testGetAllPairings_AsStudent_ReturnsForbidden() throws Exception {
+        mockMvc.perform(get("/api/v1/membership/pairings")
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("T-036 Mutlu Yol: MANAGER rolü ile GET /membership/pairings çağrısı 200 OK döner")
+    @WithMockUser(roles = "MANAGER")
+    void testGetAllPairings_AsManager_Succeeds() throws Exception {
+        mockMvc.perform(get("/api/v1/membership/pairings")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").isArray());
+    }
+
+    @Test
+    @DisplayName("T-036 Rol Kapısı: TEACHER rolü ile POST /membership/unpair çağrısı 403 Forbidden ile engellenir")
+    @WithMockUser(roles = "TEACHER")
+    void testUnpair_AsTeacher_ReturnsForbidden() throws Exception {
+        com.hankabakc.analyzepanel.membership.dto.PairingRequest request =
+                new com.hankabakc.analyzepanel.membership.dto.PairingRequest(java.util.UUID.randomUUID(), java.util.UUID.randomUUID());
+
+        mockMvc.perform(post("/api/v1/membership/unpair")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("T-036 Rol Kapısı: STUDENT rolü ile POST /membership/unpair çağrısı 403 Forbidden ile engellenir")
+    @WithMockUser(roles = "STUDENT")
+    void testUnpair_AsStudent_ReturnsForbidden() throws Exception {
+        com.hankabakc.analyzepanel.membership.dto.PairingRequest request =
+                new com.hankabakc.analyzepanel.membership.dto.PairingRequest(java.util.UUID.randomUUID(), java.util.UUID.randomUUID());
+
+        mockMvc.perform(post("/api/v1/membership/unpair")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("T-036 Mutlu Yol: MANAGER rolü ile POST /membership/unpair çağrısı eşleşmeyi başarıyla sonlandırır")
+    @WithMockUser(roles = "MANAGER")
+    void testUnpair_AsManager_Succeeds() throws Exception {
+        AppUser teacher = new AppUser(
+                "guvenlik.unpair.ogretmen@analyzepanel.local",
+                null,
+                "Unpair Güvenlik Öğretmen",
+                UserRole.TEACHER,
+                com.hankabakc.analyzepanel.auth.enums.UserStatus.ACTIVE,
+                null,
+                "$2a$12$e8Fj0...",
+                false
+        );
+        teacher = userRepository.save(teacher);
+        trackedUserIds.add(teacher.getId());
+
+        AppUser student = new AppUser(
+                "guvenlik.unpair.ogrenci@analyzepanel.local",
+                null,
+                "Unpair Güvenlik Öğrenci",
+                UserRole.STUDENT,
+                com.hankabakc.analyzepanel.auth.enums.UserStatus.ACTIVE,
+                10,
+                "$2a$12$e8Fj0...",
+                false
+        );
+        student = userRepository.save(student);
+        trackedUserIds.add(student.getId());
+
+        // Eşleştir
+        mockMvc.perform(post("/api/v1/membership/pair")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new com.hankabakc.analyzepanel.membership.dto.PairingRequest(student.getId(), teacher.getId()))))
+                .andExpect(status().isOk());
+
+        // Ayır
+        mockMvc.perform(post("/api/v1/membership/unpair")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new com.hankabakc.analyzepanel.membership.dto.PairingRequest(student.getId(), teacher.getId()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Eşleştirme başarıyla sonlandırıldı."));
     }
 }

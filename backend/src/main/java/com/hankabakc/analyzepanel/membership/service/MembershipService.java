@@ -8,6 +8,7 @@ import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.auth.service.PasswordGenerator;
 import com.hankabakc.analyzepanel.membership.dto.CreateUserRequest;
 import com.hankabakc.analyzepanel.membership.dto.CreatedUserResponse;
+import com.hankabakc.analyzepanel.membership.dto.PairingDto;
 import com.hankabakc.analyzepanel.membership.dto.PairingRequest;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
@@ -19,8 +20,14 @@ import org.springframework.web.server.ResponseStatusException;
 import com.hankabakc.analyzepanel.auth.service.RefreshTokenService;
 import com.hankabakc.analyzepanel.membership.dto.ResetPasswordResponse;
 
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * MembershipService: Üyelik süreçlerini, kullanıcı oluşturma/onay süreçlerini ve 
@@ -254,6 +261,95 @@ public class MembershipService {
                 .setParameter("sId", student.getId())
                 .setParameter("tId", teacher.getId())
                 .executeUpdate();
+    }
+
+    /**
+     * getAllPairings: Sistemdeki tüm aktif öğretmen-öğrenci eşleşmelerini listeler (T-036).
+     * 
+     * <p>Güvenlik ve Mimari İlkeler (ENG-11 §3.1, Pure Java):</p>
+     * <ul>
+     *   <li>1. Yalnızca yöneticiye açıktır.</li>
+     *   <li>2. Öğretmen ve öğrenci bilgileri PiiConverter üzerinden güvenle çözülerek PairingDto listesine dönüştürülür.</li>
+     * </ul>
+     */
+    @Transactional(readOnly = true)
+    @SuppressWarnings("unchecked")
+    public List<PairingDto> getAllPairings() {
+        List<Object[]> rows = entityManager.createNativeQuery(
+                "SELECT p.student_id, p.teacher_id, p.paired_at FROM student_teacher_pairings p ORDER BY p.paired_at DESC")
+                .getResultList();
+
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+
+        Set<UUID> userIds = new HashSet<>();
+        for (Object[] row : rows) {
+            userIds.add((UUID) row[0]);
+            userIds.add((UUID) row[1]);
+        }
+
+        Map<UUID, AppUser> userMap = userRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(AppUser::getId, u -> u));
+
+        List<PairingDto> pairings = new ArrayList<>();
+        for (Object[] row : rows) {
+            UUID studentId = (UUID) row[0];
+            UUID teacherId = (UUID) row[1];
+            Instant pairedAt = null;
+            if (row[2] instanceof java.sql.Timestamp ts) {
+                pairedAt = ts.toInstant();
+            } else if (row[2] instanceof Instant inst) {
+                pairedAt = inst;
+            } else if (row[2] instanceof java.time.OffsetDateTime odt) {
+                pairedAt = odt.toInstant();
+            }
+
+            AppUser student = userMap.get(studentId);
+            AppUser teacher = userMap.get(teacherId);
+
+            if (student != null && teacher != null) {
+                pairings.add(new PairingDto(
+                        student.getId(),
+                        student.getFullName(),
+                        student.getEmail(),
+                        student.getGrade(),
+                        teacher.getId(),
+                        teacher.getFullName(),
+                        teacher.getEmail(),
+                        pairedAt
+                ));
+            }
+        }
+        return pairings;
+    }
+
+    /**
+     * unpairStudentWithTeacher: Bir öğrenci ile öğretmen arasındaki eşleşmeyi sonlandırır (T-036).
+     * 
+     * <p>Güvenlik ve Sıfır Veri Kaybı Kuralları (APP-03 §3, ENG-11 §3.1, ENG-03 §1.1):</p>
+     * <ul>
+     *   <li>1. Girdi kimlikleri doğrulanır (400 BAD_REQUEST).</li>
+     *   <li>2. Eşleşme kaydı yoksa 404 NOT_FOUND döner ("Eşleşme kaydı bulunamadı.").</li>
+     *   <li>3. Yalnızca student_teacher_pairings tablosundaki satır silinir.</li>
+     *   <li>4. analysis_reports, exam_summaries ve öğrenci kullanıcı verilerine KESİNLİKLE dokunulmaz (Sıfır Veri Kaybı).</li>
+     * </ul>
+     */
+    @Transactional
+    public void unpairStudentWithTeacher(PairingRequest request) {
+        if (request == null || request.studentId() == null || request.teacherId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Öğrenci ve eğitmen kimliği zorunludur.");
+        }
+
+        int deletedRows = entityManager.createNativeQuery(
+                "DELETE FROM student_teacher_pairings WHERE student_id = :sId AND teacher_id = :tId")
+                .setParameter("sId", request.studentId())
+                .setParameter("tId", request.teacherId())
+                .executeUpdate();
+
+        if (deletedRows == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Eşleşme kaydı bulunamadı.");
+        }
     }
 
     /**

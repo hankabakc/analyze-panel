@@ -509,4 +509,62 @@ public class MembershipIntegrationTest {
         assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatusCode());
         assertEquals("Bu öğrenci zaten bir eğitmenle eşleştirilmiş.", ex.getReason());
     }
+
+    @Test
+    @DisplayName("T-036: Yönetici eşleşmeyi ayırdığında öğrenci boşa çıkar ve tekrar eşleşmemişler listesine döner")
+    void testUnpairStudentWithTeacher_SucceedsAndReleasesStudentToUnpairedList() {
+        CreateUserRequest teacherReq = new CreateUserRequest("Ayırma Öğretmen", null, UserRole.TEACHER, null);
+        CreateUserRequest studentReq = new CreateUserRequest("Ayırma Öğrenci", null, UserRole.STUDENT, 11);
+
+        CreatedUserResponse teacherRes = createUser(teacherReq);
+        CreatedUserResponse studentRes = createUser(studentReq);
+
+        java.util.UUID teacherId = teacherRes.user().id();
+        java.util.UUID studentId = studentRes.user().id();
+
+        com.hankabakc.analyzepanel.membership.dto.PairingRequest pairingReq =
+                new com.hankabakc.analyzepanel.membership.dto.PairingRequest(studentId, teacherId);
+
+        // 1. Eşleştirilir
+        membershipService.pairStudentWithTeacher(pairingReq);
+        assertTrue(membershipService.isTeacherOfStudent(teacherId, studentId));
+        assertFalse(membershipService.getUnpairedStudents().stream().anyMatch(u -> u.id().equals(studentId)));
+
+        // 2. getAllPairings listesinde görünür
+        java.util.List<com.hankabakc.analyzepanel.membership.dto.PairingDto> pairings = membershipService.getAllPairings();
+        assertTrue(pairings.stream().anyMatch(p -> p.studentId().equals(studentId) && p.teacherId().equals(teacherId)));
+
+        // 3. Eşleşme bozulur (unpair)
+        assertDoesNotThrow(() -> membershipService.unpairStudentWithTeacher(pairingReq));
+
+        // 4. Yetki düşer ve öğrenci eşleşmemişler listesine geri döner
+        assertFalse(membershipService.isTeacherOfStudent(teacherId, studentId));
+        assertTrue(membershipService.getUnpairedStudents().stream().anyMatch(u -> u.id().equals(studentId)));
+
+        // 5. getAllPairings listesinden düşer
+        java.util.List<com.hankabakc.analyzepanel.membership.dto.PairingDto> pairingsAfter = membershipService.getAllPairings();
+        assertFalse(pairingsAfter.stream().anyMatch(p -> p.studentId().equals(studentId) && p.teacherId().equals(teacherId)));
+
+        // 6. Tekrar eşleştirilebilir (Geri dönüş)
+        assertDoesNotThrow(() -> membershipService.pairStudentWithTeacher(pairingReq));
+        assertTrue(membershipService.isTeacherOfStudent(teacherId, studentId));
+    }
+
+    @Test
+    @DisplayName("T-036: Mevcut olmayan bir eşleşme bozulmak istendiğinde 404 Not Found fırlatılır")
+    void testUnpairStudentWithTeacher_NonExistentPairing_ThrowsNotFound() {
+        CreateUserRequest teacherReq = new CreateUserRequest("Mevcutsuz Öğretmen", null, UserRole.TEACHER, null);
+        CreateUserRequest studentReq = new CreateUserRequest("Mevcutsuz Öğrenci", null, UserRole.STUDENT, 8);
+
+        CreatedUserResponse teacherRes = createUser(teacherReq);
+        CreatedUserResponse studentRes = createUser(studentReq);
+
+        com.hankabakc.analyzepanel.membership.dto.PairingRequest pairingReq =
+                new com.hankabakc.analyzepanel.membership.dto.PairingRequest(studentRes.user().id(), teacherRes.user().id());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                membershipService.unpairStudentWithTeacher(pairingReq));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatusCode());
+        assertEquals("Eşleşme kaydı bulunamadı.", ex.getReason());
+    }
 }
