@@ -24,11 +24,6 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     Optional<AppUser> findByPhoneNumber(String phoneNumber);
 
     /**
-     * Belirli bir statüdeki (Örn: PENDING) tüm kullanıcıları listeler.
-     */
-    List<AppUser> findAllByStatus(UserStatus status);
-
-    /**
      * Belirli bir roldeki ve belirli bir statüdeki kullanıcıları listeler.
      * Eşleştirme merkezinde 'AKTİF' olan 'ÖĞRETMEN' ve 'ÖĞRENCİ'leri ayırmak için kullanılır.
      */

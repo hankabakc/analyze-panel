@@ -1,7 +1,6 @@
 package com.hankabakc.analyzepanel.membership.controller;
 
 import com.hankabakc.analyzepanel.auth.dto.UserDto;
-import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.core.audit.annotation.AuditAction;
 import com.hankabakc.analyzepanel.core.model.ApiResponse;
 import com.hankabakc.analyzepanel.membership.dto.CreateUserRequest;
@@ -38,16 +37,6 @@ public class MembershipController {
     public ApiResponse<CreatedUserResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
         CreatedUserResponse response = membershipService.createUser(request);
         return ApiResponse.success(response, "Kullanıcı başarıyla oluşturuldu.");
-    }
-
-    /**
-     * getPendingUsers: Onay bekleyen tüm kullanıcıları listeler.
-     */
-    @GetMapping("/pending")
-    @PreAuthorize("hasRole('MANAGER')")
-    public ApiResponse<List<UserDto>> getPendingUsers() {
-        List<UserDto> pendingUsers = membershipService.getPendingUsers();
-        return ApiResponse.success(pendingUsers, "Onay bekleyen kullanıcılar başarıyla getirildi.");
     }
 
     /**
@@ -101,28 +90,6 @@ public class MembershipController {
     public ApiResponse<List<UserDto>> getMyTeachers(@RequestAttribute("userId") String userId) {
         List<UserDto> teachers = membershipService.getTeachersOfStudent(UUID.fromString(userId));
         return ApiResponse.success(teachers, "Eğitmen listeniz getirildi.");
-    }
-
-    /**
-     * approveUser: Belirtilen kullanıcıyı onaylar.
-     */
-    @PostMapping("/approve/{id}")
-    @PreAuthorize("hasRole('MANAGER')")
-    @AuditAction("USER_APPROVE")
-    public ApiResponse<Void> approveUser(@PathVariable UUID id) {
-        membershipService.updateUserStatus(id, UserStatus.ACTIVE);
-        return ApiResponse.success(null, "Kullanıcı başarıyla onaylandı.");
-    }
-
-    /**
-     * rejectUser: Belirtilen kullanıcının başvurusunu reddeder.
-     */
-    @PostMapping("/reject/{id}")
-    @PreAuthorize("hasRole('MANAGER')")
-    @AuditAction("USER_REJECT")
-    public ApiResponse<Void> rejectUser(@PathVariable UUID id) {
-        membershipService.updateUserStatus(id, UserStatus.REJECTED);
-        return ApiResponse.success(null, "Kullanıcı başvurusu reddedildi.");
     }
 
     /**

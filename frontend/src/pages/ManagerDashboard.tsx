@@ -4,11 +4,11 @@ import type { User } from "@/lib/types";
 import { cleanPhone, formatPhone } from "@/lib/phone";
 import { toast } from "sonner";
 import { 
-  XCircle, ShieldAlert, Clock, LayoutDashboard, Link2, 
-  ChevronRight, Search, UserCheck, UserPlus, GraduationCap, 
+  ShieldAlert, LayoutDashboard, Link2, 
+  ChevronRight, UserPlus, GraduationCap, 
   Briefcase, ArrowRight, Loader2, Smartphone, KeyRound, Copy, Check, Info
 } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
@@ -25,10 +25,9 @@ interface CreatedUserInfo {
  */
 export default function ManagerDashboard() {
   // activeTab: Sol menüdeki aktif sekmeyi takip eder.
-  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PENDING" | "PAIRING" | "CREATE_USER">("OVERVIEW");
+  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PAIRING" | "CREATE_USER">("OVERVIEW");
   
   // State Yönetimi
-  const [pendingUsers, setPendingUsers] = useState<User[]>([]);
   const [activeTeachers, setActiveTeachers] = useState<User[]>([]);
   const [activeStudents, setActiveStudents] = useState<User[]>([]);
   const [unpairedStudents, setUnpairedStudents] = useState<User[]>([]);
@@ -56,14 +55,12 @@ export default function ManagerDashboard() {
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [pendingRes, teachersRes, studentsRes, unpairedStudentsRes] = await Promise.all([
-        membershipApi.getPendingUsers(),
+      const [teachersRes, studentsRes, unpairedStudentsRes] = await Promise.all([
         membershipApi.getTeachers(),
         membershipApi.getStudents(),
         membershipApi.getUnpairedStudents()
       ]);
       
-      setPendingUsers(pendingRes.data.data);
       setActiveTeachers(teachersRes.data.data);
       setActiveStudents(studentsRes.data.data);
       setUnpairedStudents(unpairedStudentsRes.data.data);
@@ -77,36 +74,6 @@ export default function ManagerDashboard() {
   useEffect(() => {
     loadData();
   }, []);
-
-  /**
-   * handleApprove: Kullanıcıyı onaylar ve listeleri (Bekleyen/Aktif) tazeler.
-   */
-  const handleApprove = async (userId: string) => {
-    try {
-      const response = await membershipApi.approveUser(userId);
-      if (response.data.success) {
-        toast.success(response.data.message);
-        loadData();
-      }
-    } catch {
-      toast.error("Onaylama başarısız.");
-    }
-  };
-
-  /**
-   * handleReject: Kullanıcı başvurusunu reddeder.
-   */
-  const handleReject = async (userId: string) => {
-    try {
-      const response = await membershipApi.rejectUser(userId);
-      if (response.data.success) {
-        toast.info(response.data.message);
-        loadData();
-      }
-    } catch {
-      toast.error("Reddetme başarısız.");
-    }
-  };
 
   /**
    * handlePairing: Seçilen öğretmen ve öğrenciyi eşleştirir (T-021).
@@ -230,7 +197,7 @@ export default function ManagerDashboard() {
    * Sidebar Item Bileşeni: Sol menüdeki her bir butonu temsil eder.
    */
   interface SidebarItemProps {
-    id: "OVERVIEW" | "PENDING" | "PAIRING" | "CREATE_USER";
+    id: "OVERVIEW" | "PAIRING" | "CREATE_USER";
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }
@@ -347,7 +314,6 @@ export default function ManagerDashboard() {
           <div className="space-y-2">
             <SidebarItem id="OVERVIEW" label="Genel Bakış" icon={LayoutDashboard} />
             <SidebarItem id="CREATE_USER" label="Kullanıcı Ekle" icon={UserPlus} />
-            <SidebarItem id="PENDING" label="Onay Bekleyenler" icon={Clock} />
             <SidebarItem id="PAIRING" label="Eşleştirme Merkezi" icon={Link2} />
           </div>
         </div>
@@ -381,8 +347,11 @@ export default function ManagerDashboard() {
                    </div>
                 </Card>
                 <Card className="rounded-[3rem] border-0 shadow-xl p-10 bg-slate-900 text-white">
-                   <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest mb-4">Bekleyen Onaylar</p>
-                   <p className="text-5xl font-black tracking-tighter">{pendingUsers.length}</p>
+                   <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest mb-4">Eşleşme Bekleyenler</p>
+                   <p className="text-5xl font-black tracking-tighter">{unpairedStudents.length}</p>
+                   <div className="mt-4 text-xs font-bold text-slate-400">
+                     <span>Eşleşmemiş Öğrenci Sayısı</span>
+                   </div>
                 </Card>
              </div>
 
@@ -591,75 +560,27 @@ export default function ManagerDashboard() {
                    </fieldset>
                  )}
 
-                 {/* Kaydet Butonu */}
-                 <Button 
-                   type="submit" 
-                   disabled={
-                     isSubmitting || 
-                     !createFullName.trim() || 
-                     (cleanPhone(createPhone).length > 0 && cleanPhone(createPhone).length !== 10) || 
-                     (createRole === "STUDENT" && createGrade === null)
-                   }
-                   className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-xl active:scale-98 mt-4"
-                 >
-                   {isSubmitting ? (
-                     <Loader2 className="h-5 w-5 animate-spin" />
-                   ) : (
-                     <>
-                       Hesabı Oluştur <ArrowRight className="ml-2 h-5 w-5" />
-                     </>
-                   )}
-                 </Button>
-               </form>
-             </Card>
-          </div>
-        )}
-
-        {activeTab === "PENDING" && (
-          <div className="space-y-8 animate-in slide-in-from-right-10 duration-500">
-             <div className="flex items-center justify-between">
-                <h2 className="text-4xl font-black text-slate-900 tracking-tighter">Onay <span className="text-cyan-500 italic">Bekleyenler</span></h2>
-                <div className="relative flex items-center">
-                   <Search className="absolute left-4 h-4 w-4 text-slate-400 pointer-events-none" />
-                   <input
-                      type="text"
-                      placeholder="Hızlı ara..."
-                      className="bg-white pl-11 pr-4 py-3 min-h-[44px] rounded-2xl shadow-sm border border-slate-100 text-xs font-bold text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 transition-all w-48"
-                   />
-                </div>
-             </div>
-
-             {pendingUsers.length === 0 ? (
-                <div className="bg-white rounded-[4rem] p-32 text-center border-2 border-dashed border-slate-100">
-                   <UserCheck className="h-16 w-16 text-slate-200 mx-auto mb-6" />
-                   <p className="text-slate-400 font-black text-[10px] uppercase tracking-[0.4em]">Tüm başvurular sonuçlandırıldı.</p>
-                </div>
-             ) : (
-                <div className="grid grid-cols-1 gap-4">
-                  {pendingUsers.map(user => (
-                    <Card key={user.id} className="rounded-[2.5rem] border-0 shadow-lg hover:shadow-xl transition-all bg-white overflow-hidden group">
-                      <CardContent className="p-8 flex items-center justify-between">
-                         <div className="flex items-center gap-6">
-                            <div className="w-14 h-14 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-900 font-black text-xl border border-slate-100 shadow-inner">
-                               {user.fullName.charAt(0)}
-                            </div>
-                            <div>
-                               <h4 className="text-lg font-black text-slate-900 tracking-tight">{user.fullName}</h4>
-                               <span className="text-[9px] font-black uppercase tracking-widest text-cyan-600 bg-cyan-50 px-3 py-1 rounded-lg">
-                                  {user.role}
-                               </span>
-                            </div>
-                         </div>
-                         <div className="flex items-center gap-2">
-                            <button onClick={() => handleReject(user.id)} className="p-3 text-red-400 hover:bg-red-50 rounded-xl transition-colors"><XCircle /></button>
-                            <button onClick={() => handleApprove(user.id)} className="px-8 py-3 bg-slate-900 text-white rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-cyan-500 transition-all">Onayla</button>
-                         </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-             )}
-          </div>
+                  <Button 
+                    type="submit" 
+                    disabled={
+                      isSubmitting || 
+                      !createFullName.trim() || 
+                      (cleanPhone(createPhone).length > 0 && cleanPhone(createPhone).length !== 10) || 
+                      (createRole === "STUDENT" && createGrade === null)
+                    }
+                    className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-xl active:scale-98 mt-4"
+                  >
+                    {isSubmitting ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : (
+                      <>
+                        Hesabı Oluştur <ArrowRight className="ml-2 h-5 w-5" />
+                      </>
+                    )}
+                  </Button>
+                </form>
+              </Card>
+           </div>
         )}
 
         {activeTab === "PAIRING" && (

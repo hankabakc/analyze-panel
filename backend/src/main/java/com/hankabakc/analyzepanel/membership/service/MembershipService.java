@@ -133,16 +133,6 @@ public class MembershipService {
     }
 
     /**
-     * getPendingUsers: Onay bekleyen tüm kullanıcı başvurularını getirir.
-     */
-    @Transactional(readOnly = true)
-    public List<UserDto> getPendingUsers() {
-        return userRepository.findAllByStatus(UserStatus.PENDING).stream()
-                .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getGrade(), u.isMustChangePassword()))
-                .toList();
-    }
-
-    /**
      * getActiveTeachers: Sistemdeki onaylanmış (ACTIVE) tüm eğitmenleri getirir.
      * Eşleştirme merkezinde seçim yapmak için kullanılır.
      */
@@ -180,18 +170,6 @@ public class MembershipService {
         return users.stream()
                 .map(u -> new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.getStatus(), u.getGrade(), u.isMustChangePassword()))
                 .toList();
-    }
-
-    /**
-     * updateUserStatus: Bir kullanıcının durumunu günceller (Onayla/Reddet).
-     */
-    @Transactional
-    public void updateUserStatus(UUID userId, UserStatus newStatus) {
-        AppUser user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kullanıcı bulunamadı."));
-        
-        user.setStatus(newStatus);
-        userRepository.save(user);
     }
 
     /**

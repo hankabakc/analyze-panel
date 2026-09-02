@@ -147,10 +147,6 @@ export const membershipApi = {
   createUser: (payload: CreateUserPayload) =>
     api.post<ApiResponse<CreatedUserResponse>>('/membership/users', payload),
 
-  // Onay bekleyen kullanıcıların listesini getirir
-  getPendingUsers: () => 
-    api.get<ApiResponse<User[]>>('/membership/pending'),
-
   // Sistemdeki tüm aktif (onaylanmış) öğretmenleri getirir
   getTeachers: () => 
     api.get<ApiResponse<User[]>>('/membership/teachers'),
@@ -162,14 +158,6 @@ export const membershipApi = {
   // Sistemde henüz hiçbir eğitmenle eşleştirilmemiş aktif öğrencileri getirir (T-021)
   getUnpairedStudents: () => 
     api.get<ApiResponse<User[]>>('/membership/unpaired-students'),
-
-  // Belirli bir kullanıcıyı onaylayarak ACTIVE statüsüne çeker
-  approveUser: (userId: string) => 
-    api.post<ApiResponse<void>>(`/membership/approve/${userId}`),
-
-  // Belirli bir kullanıcıyı reddederek REJECTED statüsüne çeker
-  rejectUser: (userId: string) => 
-    api.post<ApiResponse<void>>(`/membership/reject/${userId}`),
 
   // Bir öğrenciyi bir öğretmenle eşleştirir
   pairStudentTeacher: (studentId: string, teacherId: string) => 
