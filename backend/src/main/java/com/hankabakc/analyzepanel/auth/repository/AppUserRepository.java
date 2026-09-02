@@ -28,4 +28,11 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
      * Eşleştirme merkezinde 'AKTİF' olan 'ÖĞRETMEN' ve 'ÖĞRENCİ'leri ayırmak için kullanılır.
      */
     List<AppUser> findAllByRoleAndStatus(UserRole role, UserStatus status);
+
+    /**
+     * countDistinctPasswordHashes: Sistemdeki benzersiz şifre hash'lerinin sayısını döndürür (T-041).
+     * Mükerrer şifre tespiti ve güvenlik bütünlüğü denetimi için kullanılır (ENG-10 §1).
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT COUNT(DISTINCT u.password) FROM AppUser u")
+    long countDistinctPasswordHashes();
 }

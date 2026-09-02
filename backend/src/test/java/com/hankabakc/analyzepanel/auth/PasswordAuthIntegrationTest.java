@@ -678,4 +678,50 @@ public class PasswordAuthIntegrationTest {
         AppUser updatedStudent = userRepository.findById(student.getId()).orElseThrow();
         assertFalse(updatedStudent.isMustChangePassword(), "Şifre başarıyla değiştiğinde mustChangePassword false olmalıdır");
     }
+
+    @Test
+    @DisplayName("T-041 / ENG-10 §1: Veritabanındaki tüm hesaplar benzersiz BCrypt şifre hash'i taşır")
+    void testNoDuplicatePasswordHashesInDatabase() {
+        long totalUsers = userRepository.count();
+        long distinctHashes = userRepository.countDistinctPasswordHashes();
+        assertEquals(totalUsers, distinctHashes,
+                "Veritabanındaki her kullanıcının şifre hash'i benzersiz (farklı tuzlu) olmalıdır. Toplam: " 
+                        + totalUsers + ", Benzersiz: " + distinctHashes);
+    }
+
+    @Test
+    @DisplayName("T-041: Bir hesabın şifresiyle başka bir hesaba giriş denemesi 401 Unauthorized alır")
+    void testCrossAccountPasswordLogin_ReturnsUnauthorized() throws Exception {
+        // 1. İki farklı kullanıcı oluştur
+        var createA = membershipService.createUser(new CreateUserRequest("Çapraz Test Kullanıcı A", null, UserRole.TEACHER, null));
+        var createB = membershipService.createUser(new CreateUserRequest("Çapraz Test Kullanıcı B", null, UserRole.STUDENT, 9));
+        trackedUserIds.add(createA.user().id());
+        trackedUserIds.add(createB.user().id());
+
+        String emailA = createA.user().email();
+        String passwordA = createA.generatedPassword();
+
+        String emailB = createB.user().email();
+        String passwordB = createB.generatedPassword();
+
+        // 2. Hash'lerin farklı olduğunu doğrula (farklı rastgele tuzlar)
+        AppUser userA = userRepository.findById(createA.user().id()).orElseThrow();
+        AppUser userB = userRepository.findById(createB.user().id()).orElseThrow();
+        assertNotEquals(userA.getPassword(), userB.getPassword(), "İki kullanıcının şifre hash'leri asla aynı olamaz");
+
+        // 3. Kullanıcı B'nin e-postası ve Kullanıcı A'nın şifresi ile giriş denemesi -> 401 Unauthorized
+        LoginRequest crossLoginReq = new LoginRequest(emailB, passwordA, false);
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(crossLoginReq)))
+                .andExpect(status().isUnauthorized());
+
+        // 4. Kullanıcı B kendi şifresiyle girdiğinde -> 200 OK
+        LoginRequest correctLoginReq = new LoginRequest(emailB, passwordB, false);
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(correctLoginReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+    }
 }

@@ -48,6 +48,8 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
+        checkDuplicatePasswordHashes();
+
         if (userRepository.findByEmail(adminEmail).isPresent() || userRepository.findByPhoneNumber(adminPhone).isPresent()) {
             System.out.println(">> Sistem Yöneticisi zaten mevcut: " + adminEmail);
             return;
@@ -70,5 +72,23 @@ public class DataInitializer implements CommandLineRunner {
         userRepository.save(admin);
         System.out.println(">> Sistem Yöneticisi Başarıyla Hazırlandı: " + adminEmail);
         System.out.println(">> [YEREL GELİŞTİRME] İlk Yönetici Şifresi: " + rawPassword + " (must_change_password=true)");
+    }
+
+    /**
+     * checkDuplicatePasswordHashes: Veritabanında mükerrer (kopya) şifre hash'i bulunup bulunmadığını denetler (T-041 / ENG-10 §1).
+     *
+     * <p>Rastgele tuzlu BCrypt şifreleyicide iki farklı kullanıcının aynı hash değerine sahip olması
+     * matematiksel olarak imkansızdır. Eğer aynı hash birden fazla satırda varsa, bu dışarıdan toplu SQL
+     * müdahalesi yapıldığını gösterir ve güvenlik uyarısı verilir.</p>
+     */
+    private void checkDuplicatePasswordHashes() {
+        long totalUsers = userRepository.count();
+        if (totalUsers > 0) {
+            long distinctHashes = userRepository.countDistinctPasswordHashes();
+            if (distinctHashes < totalUsers) {
+                System.err.println("🚨 [GÜVENLİK UYARISI] app_users tablosunda mükerrer şifre hash'i tespit edildi! Toplam Kullanıcı: " 
+                        + totalUsers + ", Benzersiz Hash: " + distinctHashes);
+            }
+        }
     }
 }
