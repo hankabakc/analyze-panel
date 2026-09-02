@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
 import { membershipApi } from "@/lib/api";
-import type { Pairing, User } from "@/lib/types";
+import type { Activity, Pairing, User } from "@/lib/types";
 import { cleanPhone, formatPhone } from "@/lib/phone";
 import { toast } from "sonner";
 import { 
   ShieldAlert, LayoutDashboard, Link2, 
   ChevronRight, UserPlus, GraduationCap, 
-  Briefcase, ArrowRight, Loader2, Smartphone, KeyRound, Copy, Check, Info, UserMinus
+  Briefcase, ArrowRight, Loader2, Smartphone, KeyRound, Copy, Check, Info, UserMinus, Eye, Clock
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,13 +25,14 @@ interface CreatedUserInfo {
  */
 export default function ManagerDashboard() {
   // activeTab: Sol menüdeki aktif sekmeyi takip eder.
-  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PAIRING" | "CREATE_USER">("OVERVIEW");
+  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY">("OVERVIEW");
   
   // State Yönetimi
   const [activeTeachers, setActiveTeachers] = useState<User[]>([]);
   const [activeStudents, setActiveStudents] = useState<User[]>([]);
   const [unpairedStudents, setUnpairedStudents] = useState<User[]>([]);
   const [pairings, setPairings] = useState<Pairing[]>([]);
+  const [activity, setActivity] = useState<Activity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [unpairingStudentId, setUnpairingStudentId] = useState<string | null>(null);
 
@@ -57,17 +58,19 @@ export default function ManagerDashboard() {
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [teachersRes, studentsRes, unpairedStudentsRes, pairingsRes] = await Promise.all([
+      const [teachersRes, studentsRes, unpairedStudentsRes, pairingsRes, activityRes] = await Promise.all([
         membershipApi.getTeachers(),
         membershipApi.getStudents(),
         membershipApi.getUnpairedStudents(),
-        membershipApi.getPairings()
+        membershipApi.getPairings(),
+        membershipApi.getActivity()
       ]);
       
       setActiveTeachers(teachersRes.data.data);
       setActiveStudents(studentsRes.data.data);
       setUnpairedStudents(unpairedStudentsRes.data.data);
       setPairings(pairingsRes.data.data);
+      setActivity(activityRes.data.data);
     } catch {
       toast.error("Veriler yüklenirken bir hata oluştu.");
     } finally {
@@ -228,7 +231,7 @@ export default function ManagerDashboard() {
    * Sidebar Item Bileşeni: Sol menüdeki her bir butonu temsil eder.
    */
   interface SidebarItemProps {
-    id: "OVERVIEW" | "PAIRING" | "CREATE_USER";
+    id: "OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY";
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }
@@ -346,6 +349,7 @@ export default function ManagerDashboard() {
             <SidebarItem id="OVERVIEW" label="Genel Bakış" icon={LayoutDashboard} />
             <SidebarItem id="CREATE_USER" label="Kullanıcı Ekle" icon={UserPlus} />
             <SidebarItem id="PAIRING" label="Eşleştirme Merkezi" icon={Link2} />
+            <SidebarItem id="ACTIVITY" label="Aktiflik" icon={Eye} />
           </div>
         </div>
 
@@ -612,6 +616,76 @@ export default function ManagerDashboard() {
                 </form>
               </Card>
            </div>
+        )}
+
+        {activeTab === "ACTIVITY" && (
+          <div className="space-y-8 animate-in fade-in duration-500">
+            <div>
+              <h2 className="text-4xl font-black tracking-tight text-slate-900">Aktiflik</h2>
+              <p className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400 mt-2">
+                Kim ne zaman girdi, öğretmen öğrencisinin verisine baktı mı
+              </p>
+            </div>
+
+            {activity.length === 0 ? (
+              <Card className="rounded-[2rem] border-0 shadow-lg bg-white p-10 text-center">
+                <p className="text-sm font-black text-slate-700">Henüz aktiflik kaydı yok.</p>
+                <p className="text-[11px] font-bold text-slate-400 mt-2">
+                  Kullanıcılar giriş yaptıkça ve karne görüntüledikçe burası dolar.
+                </p>
+              </Card>
+            ) : (
+              <div className="space-y-4">
+                {activity.map((a) => (
+                  <Card key={a.userId} className="rounded-[2rem] border-0 shadow-lg bg-white p-8">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center gap-4">
+                        <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center font-black text-slate-500">
+                          {(a.fullName || "?").charAt(0)}
+                        </div>
+                        <div>
+                          <p className="font-black text-slate-900">{a.fullName}</p>
+                          <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">{a.role}</span>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-50 text-[11px] font-bold text-slate-600">
+                          <Clock className="h-3.5 w-3.5 text-slate-400" />
+                          {a.lastLoginAt ? `Son giriş: ${new Date(a.lastLoginAt).toLocaleString("tr-TR")}` : "Hiç giriş yapmadı"}
+                        </span>
+                        <span className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-50 text-[11px] font-bold text-slate-600">
+                          <Eye className="h-3.5 w-3.5 text-slate-400" />
+                          {a.reportViewCount} karne görüntüleme
+                        </span>
+                      </div>
+                    </div>
+
+                    {a.viewedStudents.length > 0 && (
+                      <div className="mt-6 pt-6 border-t border-slate-100 space-y-2">
+                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                          Eşleştiği öğrenciler
+                        </p>
+                        {a.viewedStudents.map((sv) => (
+                          <div key={sv.studentId} className="flex items-center justify-between gap-4 px-4 py-2.5 rounded-xl bg-slate-50">
+                            <span className="text-xs font-bold text-slate-700">{sv.studentName}</span>
+                            {sv.lastViewedAt ? (
+                              <span className="text-[11px] font-bold text-emerald-600">
+                                Son bakış: {new Date(sv.lastViewedAt).toLocaleString("tr-TR")}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-black uppercase tracking-wider text-amber-600">
+                                Hiç bakmadı
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {activeTab === "PAIRING" && (

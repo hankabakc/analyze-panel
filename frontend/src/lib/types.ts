@@ -215,3 +215,20 @@ export interface Pairing {
   pairedAt: string;
 }
 
+/** StudentView: Öğretmenin eşleştiği bir öğrenciye son bakışı (T-037). null = hiç bakmamış. */
+export interface StudentView {
+  studentId: string;
+  studentName: string;
+  lastViewedAt: string | null;
+}
+
+/** Activity: Yönetici aktiflik ekranı için tek kullanıcının özeti (T-037). */
+export interface Activity {
+  userId: string;
+  fullName: string;
+  role: 'MANAGER' | 'TEACHER' | 'STUDENT';
+  lastLoginAt: string | null;
+  reportViewCount: number;
+  lastReportViewAt: string | null;
+  viewedStudents: StudentView[];
+}

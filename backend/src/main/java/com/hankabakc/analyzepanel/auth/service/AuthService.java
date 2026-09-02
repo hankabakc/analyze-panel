@@ -44,6 +44,7 @@ public class AuthService {
     private static final String DUMMY_BCRYPT_HASH = "$2a$12$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 
     private final AppUserRepository userRepository;
+    private final com.hankabakc.analyzepanel.membership.service.ActivityService activityService;
     private final OtpCodeRepository otpCodeRepository;
     private final OtpService otpService;
     private final JwtService jwtService;
@@ -59,7 +60,8 @@ public class AuthService {
                        RefreshTokenService refreshTokenService,
                        BlacklistedTokenRepository blacklistedTokenRepository,
                        PasswordEncoder passwordEncoder,
-                       PasswordBreachChecker passwordBreachChecker) {
+                       PasswordBreachChecker passwordBreachChecker,
+                       com.hankabakc.analyzepanel.membership.service.ActivityService activityService) {
         this.userRepository = userRepository;
         this.otpCodeRepository = otpCodeRepository;
         this.otpService = otpService;
@@ -68,6 +70,7 @@ public class AuthService {
         this.blacklistedTokenRepository = blacklistedTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.passwordBreachChecker = passwordBreachChecker;
+        this.activityService = activityService;
     }
 
     /**
@@ -96,6 +99,8 @@ public class AuthService {
 
         // K2, K3: Ortak hesap durumu denetimi
         validateUserActiveStatus(user);
+
+        activityService.recordLogin(user.getId()); // T-037: aktiflik kaydı (hatası girişi düşürmez)
 
         String accessToken = jwtService.generateToken(user.getEmail());
         String refreshToken = refreshTokenService.createRefreshToken(user, request.isRememberMe());
@@ -279,6 +284,8 @@ public class AuthService {
 
             // K2, K3: Ortak hesap durumu denetimi (T-001 K5'in geri alınması, B-20)
             validateUserActiveStatus(user);
+
+            activityService.recordLogin(user.getId()); // T-037: aktiflik kaydı (hatası girişi düşürmez)
 
             String accessToken = jwtService.generateToken(user.getEmail());
             String refreshToken = refreshTokenService.createRefreshToken(user, rememberMe);

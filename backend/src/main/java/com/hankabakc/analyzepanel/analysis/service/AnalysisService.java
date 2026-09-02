@@ -40,6 +40,7 @@ public class AnalysisService {
     private final com.hankabakc.analyzepanel.membership.service.MembershipService membershipService;
     private final LgsScoreCalculator lgsCalculator;
     private final PerformanceBandCalculator bandCalculator;
+    private final com.hankabakc.analyzepanel.membership.service.ActivityService activityService;
 
     public AnalysisService(AnalysisReportRepository reportRepository, 
                            LessonAnalysisRepository lessonRepository,
@@ -55,7 +56,8 @@ public class AnalysisService {
                            com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils,
                            com.hankabakc.analyzepanel.membership.service.MembershipService membershipService,
                            LgsScoreCalculator lgsCalculator,
-                           PerformanceBandCalculator bandCalculator) {
+                           PerformanceBandCalculator bandCalculator,
+                           com.hankabakc.analyzepanel.membership.service.ActivityService activityService) {
         this.reportRepository = reportRepository;
         this.lessonRepository = lessonRepository;
         this.topicRepository = topicRepository;
@@ -71,6 +73,7 @@ public class AnalysisService {
         this.membershipService = membershipService;
         this.lgsCalculator = lgsCalculator;
         this.bandCalculator = bandCalculator;
+        this.activityService = activityService;
     }
 
     /**
@@ -549,7 +552,16 @@ public class AnalysisService {
     public AnalysisResponse getAnalysisDetail(UUID reportId, boolean cumulative) {
         AnalysisReport report = reportRepository.findById(reportId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rapor bulunamadı."));
+
+        // T-037: Kimin hangi öğrencinin raporuna baktığı kaydedilir. Yetki kontrolünden SONRA
+        // yazılır (aşağıdaki validateAccess) ve kendi transaction'ında çalışır; kaydın hatası
+        // raporun açılmasını engellemez.
         validateAccess(report.getStudentId()); // IDOR Kontrolü
+
+        var izleyen = securityUtils.getCurrentUser();
+        if (izleyen != null) {
+            activityService.recordReportView(izleyen.getId(), report.getStudentId(), report.getId());
+        }
         
         UUID studentId = report.getStudentId();
         StudentProfile profile = profileRepository.findByUserId(studentId).orElse(null);

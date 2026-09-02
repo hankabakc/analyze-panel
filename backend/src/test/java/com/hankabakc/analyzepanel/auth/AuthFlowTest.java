@@ -71,6 +71,8 @@ class AuthFlowTest {
         refreshTokenService = mock(RefreshTokenService.class);
         PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
         PasswordBreachChecker passwordBreachChecker = mock(PasswordBreachChecker.class);
+        // T-037: Aktiflik kaydı girişin yan etkisidir; bu birim testte sahte nesne yeterli.
+        var activityService = mock(com.hankabakc.analyzepanel.membership.service.ActivityService.class);
 
         authService = new AuthService(
                 userRepository,
@@ -80,7 +82,8 @@ class AuthFlowTest {
                 refreshTokenService,
                 blacklistedTokenRepository,
                 passwordEncoder,
-                passwordBreachChecker
+                passwordBreachChecker,
+                activityService
         );
 
         rateLimitingFilter = new RateLimitingFilter();

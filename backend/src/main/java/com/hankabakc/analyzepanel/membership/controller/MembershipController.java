@@ -3,6 +3,7 @@ package com.hankabakc.analyzepanel.membership.controller;
 import com.hankabakc.analyzepanel.auth.dto.UserDto;
 import com.hankabakc.analyzepanel.core.audit.annotation.AuditAction;
 import com.hankabakc.analyzepanel.core.model.ApiResponse;
+import com.hankabakc.analyzepanel.membership.dto.ActivityDto;
 import com.hankabakc.analyzepanel.membership.dto.CreateUserRequest;
 import com.hankabakc.analyzepanel.membership.dto.CreatedUserResponse;
 import com.hankabakc.analyzepanel.membership.dto.PairingDto;
@@ -24,9 +25,11 @@ import java.util.UUID;
 public class MembershipController {
 
     private final MembershipService membershipService;
+    private final com.hankabakc.analyzepanel.membership.service.ActivityService activityService;
 
-    public MembershipController(MembershipService membershipService) {
+    public MembershipController(MembershipService membershipService, com.hankabakc.analyzepanel.membership.service.ActivityService activityService) {
         this.membershipService = membershipService;
+        this.activityService = activityService;
     }
 
     /**
@@ -91,6 +94,19 @@ public class MembershipController {
     public ApiResponse<List<UserDto>> getMyTeachers(@RequestAttribute("userId") String userId) {
         List<UserDto> teachers = membershipService.getTeachersOfStudent(UUID.fromString(userId));
         return ApiResponse.success(teachers, "Eğitmen listeniz getirildi.");
+    }
+
+    /**
+     * getActivityOverview: Kullanıcıların aktiflik özetini döndürür (T-037 / S-017 → B).
+     *
+     * <p>Her kullanıcı için son giriş zamanı ve rapor görüntüleme sayısı; öğretmenler için ayrıca
+     * eşleştiği her öğrenciye <b>en son ne zaman baktığı</b> (hiç bakmadıysa boş) döner.
+     * Yalnızca yöneticiye açıktır (ENG-11 §3.1).</p>
+     */
+    @GetMapping("/activity")
+    @PreAuthorize("hasRole('MANAGER')")
+    public ApiResponse<List<ActivityDto>> getActivityOverview() {
+        return ApiResponse.success(activityService.getActivityOverview(), "Aktiflik özeti getirildi.");
     }
 
     /**

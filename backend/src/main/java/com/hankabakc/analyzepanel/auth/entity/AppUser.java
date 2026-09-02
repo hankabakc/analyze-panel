@@ -63,6 +63,10 @@ public class AppUser {
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.SMALLINT)
     private Integer grade;
 
+    /** T-037: Son başarılı giriş zamanı. Hiç giriş yapılmadıysa null kalır. */
+    @Column(name = "last_login_at")
+    private java.time.Instant lastLoginAt;
+
     @Column(name = "credentials_invalidated_at")
     private java.time.Instant credentialsInvalidatedAt;
 
@@ -123,6 +127,8 @@ public class AppUser {
     public Integer getGrade() { return grade; }
     public void setGrade(Integer grade) { this.grade = grade; }
 
+    public java.time.Instant getLastLoginAt() { return lastLoginAt; }
+    public void setLastLoginAt(java.time.Instant lastLoginAt) { this.lastLoginAt = lastLoginAt; }
     public java.time.Instant getCredentialsInvalidatedAt() { return credentialsInvalidatedAt; }
     public void setCredentialsInvalidatedAt(java.time.Instant credentialsInvalidatedAt) { this.credentialsInvalidatedAt = credentialsInvalidatedAt; }
 
