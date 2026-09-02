@@ -611,8 +611,9 @@ public class AnalysisService {
             AnalysisResponse.TopicTrendDataDto trendData = calculateTopicTrendData(studentId);
             java.util.Set<String> chronicSet = new java.util.HashSet<>(trendData.chronicTopics());
             String globalFeedback = generateGlobalStrategicSummary(studentId);
-            String strategicPriority = "Tüm onaylı denemeler üzerinden kümülatif gelişim analizi.";
-            String teacherActionPlan = "Öğrencinin onaylanmış tüm denemelerdeki birikimli başarı durumu yukarıdaki ders ve konu dağılımında özetlenmiştir.";
+            AnalysisResponse.PriorityListsDto priorityLists = TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet(), chronicSet);
+            String strategicPriority = TopicPriority.strategicPriority(lessonDtos);
+            String teacherActionPlan = TopicPriority.teacherActionPlan(trendData.chronicTopics(), priorityLists.byPoints());
             AnalysisResponse.TargetComparisonDto targetComparison = calculateTargetComparison(targetName, targetScore, examList);
 
             return new AnalysisResponse(
@@ -634,7 +635,7 @@ public class AnalysisService {
                 new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
                 globalFeedback,
                 trendData,
-                TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet(), chronicSet),
+                priorityLists,
                 targetComparison
             );
         }
@@ -677,6 +678,13 @@ public class AnalysisService {
 
         String globalFeedback = feedbackRepository.findByReportId(reportId).map(AiGlobalFeedback::getContent).orElse("Hazırlanıyor...");
         AnalysisResponse.TargetComparisonDto targetComparison = calculateTargetComparison(targetName, targetScore, examList);
+        AnalysisResponse.PriorityListsDto priorityLists = TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet());
+        String strategicPriority = report.getStrategicPriority() != null
+                ? report.getStrategicPriority()
+                : TopicPriority.strategicPriority(lessonDtos);
+        String teacherActionPlan = report.getTeacherActionPlan() != null
+                ? report.getTeacherActionPlan()
+                : TopicPriority.teacherActionPlan(List.of(), priorityLists.byPoints());
 
         return new AnalysisResponse(
             report.getId(),
@@ -689,15 +697,15 @@ public class AnalysisService {
             report.getReportType(),
             report.getMentorFeedback(),
             report.getFutureProjection(),
-            report.getStrategicPriority(),
-            report.getTeacherActionPlan(),
+            strategicPriority,
+            teacherActionPlan,
             targetName,
             targetScore,
             examList,
             new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
             globalFeedback,
             null,
-            TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet()),
+            priorityLists,
             targetComparison
         );
     }

@@ -135,8 +135,9 @@ public class SinavzaKarneParser {
                 examCount > 1 ? "SUMMARY" : "SINGLE",
                 null,                            // mentorFeedback
                 null,                            // futureProjection: tek karneden trend çıkmaz
-                weakestLessonSummary(lessons),   // strategicPriority
-                null, null, null,                // teacherActionPlan, hedef okul, hedef puan
+                TopicPriority.strategicPriority(lessonDtos), // strategicPriority (T-039)
+                TopicPriority.teacherActionPlan(List.of(), priorityLists.byPoints()), // teacherActionPlan (T-039)
+                null, null,                      // hedef okul, hedef puan
                 exams,
                 new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
                 TopicPriority.asText(priorityLists.byPoints()),

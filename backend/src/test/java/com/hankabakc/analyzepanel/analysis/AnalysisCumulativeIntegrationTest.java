@@ -70,10 +70,12 @@ public class AnalysisCumulativeIntegrationTest {
     private jakarta.persistence.EntityManagerFactory entityManagerFactory;
 
     private AppUser student;
+    private AppUser teacher;
     private final java.util.List<UUID> createdUserIds = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final java.util.List<UUID> createdReportIds = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private static final String STUDENT_EMAIL = "cumul.test.student@analyzepanel.local";
+    private static final String TEACHER_EMAIL = "cumul.test.teacher@analyzepanel.local";
 
     @BeforeEach
     void setUp() {
@@ -87,6 +89,16 @@ public class AnalysisCumulativeIntegrationTest {
         student = new AppUser(STUDENT_EMAIL, null, "Kümülatif Test Öğrenci", UserRole.STUDENT, UserStatus.ACTIVE, 8, "$2a$12$...", false);
         student = userRepository.save(student);
         createdUserIds.add(student.getId());
+
+        teacher = new AppUser(TEACHER_EMAIL, null, "Kümülatif Test Öğretmen", UserRole.TEACHER, UserStatus.ACTIVE, null, "$2a$12$...", false);
+        teacher = userRepository.save(teacher);
+        createdUserIds.add(teacher.getId());
+
+        transactionTemplate.execute(status -> entityManager.createNativeQuery(
+                "INSERT INTO student_teacher_pairings (student_id, teacher_id) VALUES (:sid, :tid) ON CONFLICT DO NOTHING")
+                .setParameter("sid", student.getId())
+                .setParameter("tid", teacher.getId())
+                .executeUpdate());
     }
 
     @AfterEach
@@ -95,6 +107,12 @@ public class AnalysisCumulativeIntegrationTest {
     }
 
     private void cleanup() {
+        transactionTemplate.execute(status -> entityManager.createNativeQuery(
+                "DELETE FROM student_teacher_pairings WHERE student_id IN (SELECT id FROM app_users WHERE email IN (:se, :te)) OR teacher_id IN (SELECT id FROM app_users WHERE email IN (:se, :te))")
+                .setParameter("se", STUDENT_EMAIL)
+                .setParameter("te", TEACHER_EMAIL)
+                .executeUpdate());
+
         for (UUID reportId : createdReportIds) {
             for (LessonAnalysis lesson : lessonRepository.findAllByReportId(reportId)) {
                 topicRepository.deleteAll(topicRepository.findAllByLessonAnalysisId(lesson.getId()));
@@ -113,6 +131,10 @@ public class AnalysisCumulativeIntegrationTest {
         createdUserIds.clear();
 
         userRepository.findByEmail(STUDENT_EMAIL).ifPresent(u -> {
+            refreshTokenService.deleteByUserId(u);
+            userRepository.delete(u);
+        });
+        userRepository.findByEmail(TEACHER_EMAIL).ifPresent(u -> {
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
@@ -311,5 +333,87 @@ public class AnalysisCumulativeIntegrationTest {
                 .andExpect(jsonPath("$.data.consolidatedResult.lessons", hasSize(dersSayisi)));
 
         return stats.getPrepareStatementCount();
+    }
+
+    @Test
+    @DisplayName("T-039: Kümülatif modda Stratejik Öncelik sabit metin değil, en zayıf dersten türetilir")
+    @WithMockUser(username = STUDENT_EMAIL, roles = "STUDENT")
+    void testCumulativeStrategicPriority_DerivedFromWeakestLesson() throws Exception {
+        AnalysisReport report = new AnalysisReport(UUID.randomUUID(), student.getId(), "deneme.pdf", "Deneme", 1);
+        report.setStatus("APPROVED");
+        report = reportRepository.save(report);
+        createdReportIds.add(report.getId());
+
+        // Fen: 8 doğru / 10 soru (%80)
+        LessonAnalysis fen = lessonRepository.save(new LessonAnalysis(
+                UUID.randomUUID(), report.getId(), "Fen Bilimleri", 8, 2, 0, BigDecimal.valueOf(80.0)));
+        topicRepository.save(new TopicDetail(UUID.randomUUID(), fen.getId(), "Mevsimler", "WRONG", null, 10, 8, 2));
+
+        // Matematik: 5 doğru / 10 soru (%50) - En zayıf ders
+        LessonAnalysis mat = lessonRepository.save(new LessonAnalysis(
+                UUID.randomUUID(), report.getId(), "Matematik", 5, 5, 0, BigDecimal.valueOf(50.0)));
+        topicRepository.save(new TopicDetail(UUID.randomUUID(), mat.getId(), "Üslü İfadeler", "WRONG", null, 10, 5, 5));
+
+        mockMvc.perform(get("/api/v1/analysis/details/" + report.getId() + "?cumulative=true")
+                        .requestAttr("userId", student.getId().toString())
+                        .requestAttr("role", "STUDENT")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.strategicPriority", is("Matematik dersine öncelik verilmeli (%50 başarı).")));
+    }
+
+    @Test
+    @DisplayName("T-039: Kümülatif modda kronik konu varsa Öğretmen Aksiyon Planı kronik konuları vurgular")
+    @WithMockUser(username = TEACHER_EMAIL, roles = "TEACHER")
+    void testCumulativeTeacherActionPlan_WhenChronicTopicsExist_HighlightsChronicTopics() throws Exception {
+        // 1. Rapor: Üslü İfadeler WRONG
+        AnalysisReport report1 = new AnalysisReport(UUID.randomUUID(), student.getId(), "deneme1.pdf", "1. Deneme", 1);
+        report1.setStatus("APPROVED");
+        report1 = reportRepository.save(report1);
+        createdReportIds.add(report1.getId());
+
+        LessonAnalysis mat1 = lessonRepository.save(new LessonAnalysis(
+                UUID.randomUUID(), report1.getId(), "Matematik", 4, 6, 0, BigDecimal.valueOf(40.0)));
+        topicRepository.save(new TopicDetail(UUID.randomUUID(), mat1.getId(), "Üslü İfadeler", "WRONG", null, 10, 4, 6));
+
+        // 2. Rapor: Üslü İfadeler yine WRONG (Kronikleşti)
+        AnalysisReport report2 = new AnalysisReport(UUID.randomUUID(), student.getId(), "deneme2.pdf", "2. Deneme", 1);
+        report2.setStatus("APPROVED");
+        report2 = reportRepository.save(report2);
+        createdReportIds.add(report2.getId());
+
+        LessonAnalysis mat2 = lessonRepository.save(new LessonAnalysis(
+                UUID.randomUUID(), report2.getId(), "Matematik", 3, 7, 0, BigDecimal.valueOf(30.0)));
+        topicRepository.save(new TopicDetail(UUID.randomUUID(), mat2.getId(), "Üslü İfadeler", "WRONG", null, 10, 3, 7));
+
+        mockMvc.perform(get("/api/v1/analysis/details/" + report2.getId() + "?cumulative=true")
+                        .requestAttr("userId", teacher.getId().toString())
+                        .requestAttr("role", "TEACHER")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.teacherActionPlan", containsString("Kronik sorunlu konular: Üslü İfadeler.")))
+                .andExpect(jsonPath("$.data.teacherActionPlan", containsString("temel kavram tekrarları ve hedefe yönelik soru çalışmaları")));
+    }
+
+    @Test
+    @DisplayName("T-039: Tekil karne modunda Öğretmen Aksiyon Planı puan kaybettiren konulardan dinamik türetilir")
+    @WithMockUser(username = TEACHER_EMAIL, roles = "TEACHER")
+    void testSingleExamTeacherActionPlan_DerivedFromPointsLost() throws Exception {
+        AnalysisReport report = new AnalysisReport(UUID.randomUUID(), student.getId(), "deneme1.pdf", "1. Deneme", 1);
+        report.setStatus("APPROVED");
+        report = reportRepository.save(report);
+        createdReportIds.add(report.getId());
+
+        LessonAnalysis mat = lessonRepository.save(new LessonAnalysis(
+                UUID.randomUUID(), report.getId(), "Matematik", 4, 6, 0, BigDecimal.valueOf(40.0)));
+        topicRepository.save(new TopicDetail(UUID.randomUUID(), mat.getId(), "Çarpanlar ve Katlar", "WRONG", null, 10, 4, 6));
+
+        mockMvc.perform(get("/api/v1/analysis/details/" + report.getId() + "?cumulative=false")
+                        .requestAttr("userId", teacher.getId().toString())
+                        .requestAttr("role", "TEACHER")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.teacherActionPlan", containsString("En çok puan kaybettiren konular: Çarpanlar ve Katlar.")))
+                .andExpect(jsonPath("$.data.teacherActionPlan", containsString("soru çözümü ve pekiştirme çalışmaları önerilir.")));
     }
 }

@@ -155,6 +155,76 @@ public final class TopicPriority {
         return sb.toString().trim();
     }
 
+    /**
+     * strategicPriority: Ders listesinden en zayıf dersi tespit edip tek cümlelik stratejik öncelik metni üretir (T-039).
+     *
+     * <p>Karnenin / kümülatif derslerin başarı yüzdeleri karşılaştırılır. Eğer veri yoksa veya
+     * tüm derslerde %100 başarı sağlanmışsa null döner (uydurma cümle basılmaz - IST-02 §2, APP-01 §2.7).</p>
+     *
+     * @param lessons Ders analiz listesi
+     * @return Stratejik öncelik metni veya null
+     */
+    public static String strategicPriority(List<AnalysisResponse.LessonDto> lessons) {
+        if (lessons == null || lessons.isEmpty()) {
+            return null;
+        }
+
+        AnalysisResponse.LessonDto weakest = null;
+        double weakestRate = Double.MAX_VALUE;
+
+        for (AnalysisResponse.LessonDto lesson : lessons) {
+            if (lesson.successRate() == null) continue;
+            double rate = lesson.successRate().doubleValue();
+            if (rate < weakestRate) {
+                weakestRate = rate;
+                weakest = lesson;
+            }
+        }
+
+        if (weakest == null || weakestRate >= 100.0) {
+            return null;
+        }
+
+        return String.format(java.util.Locale.ROOT, "%s dersine öncelik verilmeli (%%%d başarı).", weakest.lessonName(), Math.round(weakestRate));
+    }
+
+    /**
+     * teacherActionPlan: Kronik konular veya en çok puan kaybettiren konular üzerinden öğretmen aksiyon planı üretir (T-039).
+     *
+     * <p>Öncelik sıralaması:
+     * 1. Kronik konular varsa (Son 2 denemede de yanlış yapılmış konular): Bu konular öne çıkarılır.
+     * 2. Kronik konu yok ama puan kaybettiren konular varsa: En çok puan kaybettiren ilk 1-3 konu özetlenir.
+     * 3. Hiç eksik konu yoksa: null döner ve arayüzde kart gizlenir.</p>
+     *
+     * @param chronicTopics Son 2 denemede de yanlış yapılan kronik konu adları
+     * @param byPoints Puana göre öncelikli konu listesi
+     * @return Öğretmen aksiyon planı metni veya null
+     */
+    public static String teacherActionPlan(List<String> chronicTopics, List<AnalysisResponse.PriorityTopicDto> byPoints) {
+        if (chronicTopics != null && !chronicTopics.isEmpty()) {
+            int limit = Math.min(3, chronicTopics.size());
+            String topicsStr = String.join(", ", chronicTopics.subList(0, limit));
+            return String.format(
+                    "Kronik sorunlu konular: %s.%nBu konularda temel kavram tekrarları ve hedefe yönelik soru çalışmaları yapılmalıdır.",
+                    topicsStr
+            );
+        }
+
+        if (byPoints != null && !byPoints.isEmpty()) {
+            int limit = Math.min(3, byPoints.size());
+            String topicsStr = byPoints.stream()
+                    .limit(limit)
+                    .map(AnalysisResponse.PriorityTopicDto::topicName)
+                    .collect(java.util.stream.Collectors.joining(", "));
+            return String.format(
+                    "En çok puan kaybettiren konular: %s.%nBu başlıklarda soru çözümü ve pekiştirme çalışmaları önerilir.",
+                    topicsStr
+            );
+        }
+
+        return null;
+    }
+
     private static int nz(Integer value) {
         return value == null ? 0 : value;
     }
