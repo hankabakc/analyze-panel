@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
-import type { Activity, ApiResponse, SchoolClass, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, OtpRequestResult, OtpVerifyResponse, Pairing, ResetPasswordResponse, User } from './types';
+import type { Activity, ApiResponse, RankingEntry, SchoolClass, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, OtpRequestResult, OtpVerifyResponse, Pairing, ResetPasswordResponse, User } from './types';
 
 /**
  * api: Uygulama genelinde backend ile iletişim kurmak için kullanılan Axios instance'ı.
@@ -209,6 +209,10 @@ export const membershipApi = {
  * rapor detaylarını (grafik verileri dahil) getiren API nesnesidir.
  */
 export const analysisApi = {
+  // T-038: Denemelere göre sıralama. Maskeleme sunucuda yapılır; istemci yalnızca gösterir.
+  getRanking: () =>
+    api.get<ApiResponse<RankingEntry[]>>('/analysis/ranking'),
+
   // PDF dosyasını yükler ve analiz sürecini başlatır
   uploadPdf: (studentId: string, examCount: number, reportType: string, file: File) => {
     const formData = new FormData();

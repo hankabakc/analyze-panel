@@ -247,3 +247,17 @@ export interface SchoolClass {
   createdAt: string;
   students: ClassStudent[];
 }
+
+/**
+ * RankingEntry: Sıralama tablosunun tek satırı (T-038).
+ *
+ * displayName sunucuda karara bağlanır: görme hakkı olmayan satırlarda "3. Öğrenci" gibi
+ * sıraya bağlı bir etiket gelir. İstemci maskeleme YAPMAZ, yalnızca geleni basar.
+ */
+export interface RankingEntry {
+  rank: number;
+  displayName: string;
+  averageNet: number;
+  examCount: number;
+  isSelf: boolean;
+}

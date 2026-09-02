@@ -5,6 +5,7 @@ import type { User } from "@/lib/types";
 import { toast } from "sonner";
 import { Users, ChevronRight, Upload, FileBarChart2, Info, Sparkles, Layers } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { RankingBoard } from "@/features/analysis/components/RankingBoard";
 
 /**
  * TeacherDashboard: Otonom analiz ve akıllı liste takibi (polling) yapan eğitmen paneli.
@@ -122,6 +123,11 @@ export default function TeacherDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
         {/* SOL: Öğrenci Listesi */}
         <div className="lg:col-span-1 space-y-6">
+           {/* T-038: Deneme sıralaması. Öğretmen yalnızca eşleştiği öğrencilerin adını görür (APP-03 §3). */}
+           <div className="mb-12">
+             <RankingBoard />
+           </div>
+
            <h3 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
               <Users className="h-6 w-6 text-blue-500" /> Öğrencilerim
            </h3>

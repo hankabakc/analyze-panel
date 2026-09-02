@@ -21,9 +21,11 @@ import java.util.UUID;
 public class AnalysisController {
 
     private final AnalysisService analysisService;
+    private final com.hankabakc.analyzepanel.analysis.service.RankingService rankingService;
 
-    public AnalysisController(AnalysisService analysisService) {
+    public AnalysisController(AnalysisService analysisService, com.hankabakc.analyzepanel.analysis.service.RankingService rankingService) {
         this.analysisService = analysisService;
+        this.rankingService = rankingService;
     }
 
     @PostMapping("/upload")
@@ -42,6 +44,19 @@ public class AnalysisController {
     public ApiResponse<Void> deleteReport(@PathVariable UUID reportId) {
         analysisService.removeReport(reportId);
         return ApiResponse.success(null, "Silindi.");
+    }
+
+    /**
+     * getRanking: Denemelere göre anonim sıralama (T-038 / S-003).
+     *
+     * <p>Maskeleme <b>sunucuda</b> yapılır; yanıt başka öğrencinin kimlik bilgisini içermez
+     * (APP-02 §1). Öğrenci yalnızca kendi adını, öğretmen yalnızca eşleştiği öğrencilerin adını
+     * (APP-03 §3), yönetici tüm adları görür.</p>
+     */
+    @GetMapping("/ranking")
+    @AuditAction("RANKING_VIEW")
+    public ApiResponse<java.util.List<com.hankabakc.analyzepanel.analysis.dto.RankingEntryDto>> getRanking() {
+        return ApiResponse.success(rankingService.getRanking(), "Sıralama getirildi.");
     }
 
     @GetMapping("/details/{reportId}")
