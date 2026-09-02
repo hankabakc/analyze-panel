@@ -80,10 +80,13 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    // /auth/me veya /auth/login / auth/otp/verify gibi auth isteklerinde 401 yenileme denenmez
-    const isAuthEndpoint = originalRequest?.url?.includes('/auth/me') ||
+    // /auth/login, /auth/me, /auth/otp/, /auth/password/, /auth/refresh, /auth/logout gibi auth isteklerinde 401 yenileme denenmez
+    const isAuthEndpoint = originalRequest?.url?.includes('/auth/login') ||
+                           originalRequest?.url?.includes('/auth/me') ||
                            originalRequest?.url?.includes('/auth/otp/') ||
-                           originalRequest?.url?.includes('/auth/refresh');
+                           originalRequest?.url?.includes('/auth/password/') ||
+                           originalRequest?.url?.includes('/auth/refresh') ||
+                           originalRequest?.url?.includes('/auth/logout');
 
     if (error.response?.status === 401 && !originalRequest?._retry && !isAuthEndpoint) {
       originalRequest._retry = true;
