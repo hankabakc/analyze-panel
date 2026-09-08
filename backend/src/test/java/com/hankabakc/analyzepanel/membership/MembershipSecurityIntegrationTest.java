@@ -54,12 +54,18 @@ public class MembershipSecurityIntegrationTest {
     @Autowired
     private com.hankabakc.analyzepanel.auth.service.RefreshTokenService refreshTokenService;
 
+    @Autowired
+    private com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository auditLogRepository;
+
+    private java.time.LocalDateTime testStartTime;
+
     private final java.util.List<java.util.UUID> trackedUserIds = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private static final String TEST_PHONE = "5551119988";
 
     @BeforeEach
     void setUp() {
+        testStartTime = java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         mockMvc = MockMvcBuilders
                 .webAppContextSetup(context)
                 .apply(springSecurity())
@@ -73,6 +79,10 @@ public class MembershipSecurityIntegrationTest {
     }
 
     private void cleanup() {
+        if (testStartTime != null) {
+            auditLogRepository.deleteByUserEmailAndTimestampGreaterThanEqual("user", testStartTime);
+        }
+
         for (java.util.UUID id : trackedUserIds) {
             userRepository.findById(id).ifPresent(u -> {
                 refreshTokenService.deleteByUserId(u);

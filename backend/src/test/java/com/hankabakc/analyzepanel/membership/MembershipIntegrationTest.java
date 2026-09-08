@@ -44,6 +44,11 @@ public class MembershipIntegrationTest {
     @Autowired
     private com.hankabakc.analyzepanel.auth.service.RefreshTokenService refreshTokenService;
 
+    @Autowired
+    private com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository auditLogRepository;
+
+    private java.time.LocalDateTime testStartTime;
+
     private final java.util.List<java.util.UUID> trackedUserIds = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private final String PHONE_T1 = "5551112233";
@@ -53,6 +58,7 @@ public class MembershipIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        testStartTime = java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         cleanup();
     }
 
@@ -70,6 +76,10 @@ public class MembershipIntegrationTest {
     }
 
     private void cleanup() {
+        if (testStartTime != null) {
+            auditLogRepository.deleteByUserEmailAndTimestampGreaterThanEqual("user", testStartTime);
+        }
+
         for (java.util.UUID id : trackedUserIds) {
             userRepository.findById(id).ifPresent(u -> {
                 refreshTokenService.deleteByUserId(u);
