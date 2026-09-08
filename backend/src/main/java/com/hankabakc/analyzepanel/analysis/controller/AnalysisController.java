@@ -47,15 +47,14 @@ public class AnalysisController {
     }
 
     /**
-     * getRanking: Denemelere göre anonim sıralama (T-038 / S-003).
+     * getRanking: Denemelere göre sınıf bazlı sıralama (T-038 / T-038A / T-038B).
      *
-     * <p>Maskeleme <b>sunucuda</b> yapılır; yanıt başka öğrencinin kimlik bilgisini içermez
-     * (APP-02 §1). Öğrenci yalnızca kendi adını, öğretmen yalnızca eşleştiği öğrencilerin adını
-     * (APP-03 §3), yönetici tüm adları görür.</p>
+     * <p>Maskeleme <b>sunucuda</b> yapılır; yanıt başka sınıfın ve başka öğrencinin kimlik bilgisini içermez
+     * (APP-02 §1). Öğrenci yalnızca kendi sınıf grubunu, öğretmen ve yönetici tüm sınıfları görür.</p>
      */
     @GetMapping("/ranking")
     @AuditAction("RANKING_VIEW")
-    public ApiResponse<java.util.List<com.hankabakc.analyzepanel.analysis.dto.RankingEntryDto>> getRanking() {
+    public ApiResponse<java.util.List<com.hankabakc.analyzepanel.analysis.dto.ClassRankingGroupDto>> getRanking() {
         return ApiResponse.success(rankingService.getRanking(), "Sıralama getirildi.");
     }
 

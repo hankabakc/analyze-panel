@@ -1,5 +1,6 @@
 package com.hankabakc.analyzepanel.analysis.service;
 
+import com.hankabakc.analyzepanel.analysis.dto.ClassRankingGroupDto;
 import com.hankabakc.analyzepanel.analysis.dto.RankingEntryDto;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
@@ -10,33 +11,26 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 /**
- * RankingService: Denemelere göre anonim sıralama üretir (T-038 / S-003).
+ * RankingService: Denemelere göre sınıf bazlı sıralama üretir (T-038 / T-038A / T-038B).
  *
- * <p><b>Maskeleme sunucuda yapılır.</b> İstemciye ham liste hiç gönderilmez: yanıtta başka
- * öğrencinin `id`'si, adı, telefonu, e-postası veya okulu yer almaz (APP-02 §1, APP-01 §2.2).
- * Ağ sekmesini açan öğrenci de yalnızca maskelenmiş hâli görür.</p>
+ * <p><b>Sınıf bazlı izolasyon:</b> Sıralama kurum geneli değil, {@code app_users.class_id}
+ * alanına göre sınıf bazında gruplanır (T-038B). Öğrenci yalnızca kendi sınıfına ait grubu alır;
+ * başka sınıfın satırları yanıtta hiç yer almaz (APP-02 §1).</p>
  *
- * <p><b>Etiketler sıraya bağlıdır</b> ("1. Öğrenci", "2. Öğrenci"): etiket kişiye değil sıradaki
- * yere aittir, aynı etiket farklı hafta farklı kişiye denk gelebilir. Bu, kalıcı takma ad
- * yasağıyla uyumludur (APP-02 §1) — kimse haftalar boyunca aynı kişiyi izleyip kimliğini çıkaramaz.</p>
+ * <p><b>Sınıfsız öğrenciler:</b> Henüz sınıfa atanmamış öğrenciler "Sınıfsız" başlığı altında
+ * ayrı bir grup olarak sunulur; sınıfsız öğrenci kendi grubunu görür.</p>
  *
- * <p><b>Küçük grup sınırı yoktur</b> (S-003 → Karar 1, kullanıcı kararı): sıralama katılımcı
- * sayısına bakılmaksızın gösterilir. Bu, APP-02 §1'in "çok küçük listede sıralama gösterilmez"
- * maddesinin bilinçli olarak delinmesidir; gerekçesi ve kabul edilen risk SORULAR.md → S-003'te yazılıdır.</p>
+ * <p><b>Grup içi sıra:</b> Sıra numaraları (rank) her grup içinde 1'den başlar; maskeleme etiketi
+ * ("1. Öğrenci") de grup içi sıraya bağlanır.</p>
  *
  * <p><b>Kim gerçek adı görür:</b></p>
  * <ul>
- *   <li><b>Öğrenci</b> — yalnızca kendi adını; diğer herkes maskeli (APP-02 §1).</li>
- *   <li><b>Öğretmen</b> — tüm öğrencilerin gerçek adlarını görür (T-038A / APP-03 §3 açık istisnası,
- *       kullanıcı kararı 2026-09-08). Öğretmenin eşleşmediği öğrencinin karne detayına/PDF'ine
- *       erişim yasağı kesin olarak korunurken sıralama listesindeki ad bu yasağın dışındadır.</li>
- *   <li><b>Yönetici</b> — tüm adları görür.</li>
+ *   <li><b>Öğrenci</b> — yalnızca kendi sınıfında yalnızca kendi adını; diğer herkes maskeli (APP-02 §1).</li>
+ *   <li><b>Öğretmen</b> — tüm sınıfları ve sınıfsızları gerçek öğrenci adlarıyla görür (T-038A).</li>
+ *   <li><b>Yönetici</b> — tüm sınıfları ve sınıfsızları gerçek öğrenci adlarıyla görür.</li>
  * </ul>
  */
 @Service
@@ -51,14 +45,11 @@ public class RankingService {
     }
 
     /**
-     * getRanking: Onaylı denemelerin net ortalamasına göre sıralanmış listeyi verir.
-     *
-     * <p>Sıra: net ortalaması azalan; eşitlikte deneme sayısı çok olan; yine eşitse ad
-     * (deterministik olsun diye — aynı veri her zaman aynı sırayı üretir, APP-01 §2.7).</p>
+     * getRanking: Onaylı denemelerin net ortalamasına göre sınıf bazlı sıralanmış listeyi verir.
      */
     @Transactional(readOnly = true)
     @SuppressWarnings("unchecked")
-    public List<RankingEntryDto> getRanking() {
+    public List<ClassRankingGroupDto> getRanking() {
         AppUser bakan = securityUtils.getCurrentUser();
         if (bakan == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
@@ -73,38 +64,81 @@ public class RankingService {
                 .getResultList();
         if (rows.isEmpty()) return List.of();
 
-        record Satir(UUID studentId, String fullName, double average, int examCount) {}
-        List<Satir> satirlar = new ArrayList<>();
+        // 1. Sınıf adlarını veritabanından çözümle
+        List<Object[]> classRows = entityManager.createNativeQuery(
+                "SELECT id, name FROM classes")
+                .getResultList();
+        Map<UUID, String> classNames = new HashMap<>();
+        for (Object[] cr : classRows) {
+            classNames.put((UUID) cr[0], (String) cr[1]);
+        }
+
+        // 2. Öğrenci net ortalamalarını topla ve class_id'ye göre grupla
+        record Satir(UUID studentId, UUID classId, String fullName, double average, int examCount) {}
+        Map<UUID, List<Satir>> gruplanmisSatirlar = new LinkedHashMap<>();
+
         for (Object[] r : rows) {
             UUID studentId = (UUID) r[0];
             double ortalama = Math.round(((Number) r[1]).doubleValue() * 100.0) / 100.0;
             int deneme = ((Number) r[2]).intValue();
-            String ad = entityManager.find(AppUser.class, studentId) != null
-                    ? entityManager.find(AppUser.class, studentId).getFullName() : null;
-            satirlar.add(new Satir(studentId, ad == null ? "" : ad, ortalama, deneme));
+            AppUser student = entityManager.find(AppUser.class, studentId);
+            String ad = (student != null && student.getFullName() != null) ? student.getFullName() : "";
+            UUID classId = student != null ? student.getClassId() : null;
+
+            gruplanmisSatirlar.computeIfAbsent(classId, k -> new ArrayList<>())
+                    .add(new Satir(studentId, classId, ad, ortalama, deneme));
         }
 
-        satirlar.sort(Comparator.comparingDouble(Satir::average).reversed()
-                .thenComparing(Comparator.comparingInt(Satir::examCount).reversed())
-                .thenComparing(Satir::fullName, String.CASE_INSENSITIVE_ORDER));
+        // 3. Her sınıf grubunu kendi içinde sırala ve DTO'ya dönüştür
+        List<ClassRankingGroupDto> tumGruplar = new ArrayList<>();
+        for (Map.Entry<UUID, List<Satir>> entry : gruplanmisSatirlar.entrySet()) {
+            UUID classId = entry.getKey();
+            List<Satir> satirlar = entry.getValue();
 
-        List<RankingEntryDto> sonuc = new ArrayList<>();
-        for (int i = 0; i < satirlar.size(); i++) {
-            Satir s = satirlar.get(i);
-            int sira = i + 1;
-            boolean kendisi = bakan.getId().equals(s.studentId());
-            boolean gercekAd = switch (bakan.getRole()) {
-                case MANAGER, TEACHER -> true;
-                case STUDENT -> kendisi;
-                default -> false;
-            };
-            sonuc.add(new RankingEntryDto(
-                    sira,
-                    gercekAd ? s.fullName() : sira + ". Öğrenci",
-                    s.average(),
-                    s.examCount(),
-                    bakan.getRole() == UserRole.STUDENT && kendisi));
+            satirlar.sort(Comparator.comparingDouble(Satir::average).reversed()
+                    .thenComparing(Comparator.comparingInt(Satir::examCount).reversed())
+                    .thenComparing(Satir::fullName, String.CASE_INSENSITIVE_ORDER));
+
+            List<RankingEntryDto> entries = new ArrayList<>();
+            for (int i = 0; i < satirlar.size(); i++) {
+                Satir s = satirlar.get(i);
+                int sira = i + 1;
+                boolean kendisi = bakan.getId().equals(s.studentId());
+                boolean gercekAd = switch (bakan.getRole()) {
+                    case MANAGER, TEACHER -> true;
+                    case STUDENT -> kendisi;
+                    default -> false;
+                };
+                entries.add(new RankingEntryDto(
+                        sira,
+                        gercekAd ? s.fullName() : sira + ". Öğrenci",
+                        s.average(),
+                        s.examCount(),
+                        bakan.getRole() == UserRole.STUDENT && kendisi
+                ));
+            }
+
+            String className = classId != null ? classNames.getOrDefault(classId, "Bilinmeyen Sınıf") : "Sınıfsız";
+            tumGruplar.add(new ClassRankingGroupDto(classId, className, entries));
         }
-        return sonuc;
+
+        // 4. Grupları sırala: Adlandırılmış sınıflar alfabetik (LOWER), "Sınıfsız" en sonda
+        tumGruplar.sort((g1, g2) -> {
+            if (g1.classId() == null && g2.classId() == null) return 0;
+            if (g1.classId() == null) return 1;
+            if (g2.classId() == null) return -1;
+            return g1.className().compareToIgnoreCase(g2.className());
+        });
+
+        // 5. Yetki Filtresi: Öğrenci yalnızca kendi sınıf grubunu alır
+        if (bakan.getRole() == UserRole.STUDENT) {
+            UUID ogrenciClassId = bakan.getClassId();
+            return tumGruplar.stream()
+                    .filter(g -> Objects.equals(g.classId(), ogrenciClassId))
+                    .toList();
+        }
+
+        // Öğretmen ve Yönetici tüm grupları görür
+        return tumGruplar;
     }
 }

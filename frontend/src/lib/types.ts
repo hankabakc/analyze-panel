@@ -262,3 +262,12 @@ export interface RankingEntry {
   examCount: number;
   isSelf: boolean;
 }
+
+/**
+ * ClassRankingGroup: Sınıf bazlı sıralama grubu (T-038B).
+ */
+export interface ClassRankingGroup {
+  classId: string | null;
+  className: string;
+  entries: RankingEntry[];
+}
