@@ -21,25 +21,62 @@ public class AuditAspect {
 
     private final AuditLogRepository auditLogRepository;
     private final SecurityUtils securityUtils;
+    private final com.hankabakc.analyzepanel.auth.repository.AppUserRepository userRepository;
 
-    public AuditAspect(AuditLogRepository auditLogRepository, SecurityUtils securityUtils) {
+    public AuditAspect(AuditLogRepository auditLogRepository, SecurityUtils securityUtils,
+                       com.hankabakc.analyzepanel.auth.repository.AppUserRepository userRepository) {
         this.auditLogRepository = auditLogRepository;
         this.securityUtils = securityUtils;
+        this.userRepository = userRepository;
     }
 
     @AfterReturning(pointcut = "@annotation(auditAction)", returning = "result")
     public void logAction(JoinPoint joinPoint, AuditAction auditAction, Object result) {
         HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
         
-        String userEmail = securityUtils.getCurrentUserEmail();
-        if (userEmail == null && result instanceof com.hankabakc.analyzepanel.core.model.ApiResponse<?> apiResponse) {
-            if (apiResponse.data() instanceof com.hankabakc.analyzepanel.auth.dto.UserDto userDto) {
-                userEmail = userDto.email();
-            } else if (apiResponse.data() instanceof com.hankabakc.analyzepanel.auth.dto.OtpVerifyResponse otpResp && otpResp.user() != null) {
-                userEmail = otpResp.user().email();
+        java.util.UUID userId = null;
+        String userEmail = null;
+
+        // 1. Önce SecurityUtils üzerinden oturumdaki kullanıcıyı al (T-042)
+        com.hankabakc.analyzepanel.auth.entity.AppUser currentUser = securityUtils.getCurrentUser();
+        if (currentUser != null) {
+            userId = currentUser.getId();
+        } else {
+            // 2. Henüz SecurityContext oluşmadıysa (Login veya OTP doğrulaması gibi uçlar),
+            // yanıt gövdesinden ID'yi al (T-041C / T-042: id doğrudan UserDto içinde mevcuttur)
+            if (result instanceof com.hankabakc.analyzepanel.core.model.ApiResponse<?> apiResponse) {
+                if (apiResponse.data() instanceof com.hankabakc.analyzepanel.auth.dto.UserDto userDto) {
+                    userId = userDto.id();
+                } else if (apiResponse.data() instanceof com.hankabakc.analyzepanel.auth.dto.OtpVerifyResponse otpResp && otpResp.user() != null) {
+                    userId = otpResp.user().id();
+                }
+            }
+
+            // 3. Eğer hala userId bulunamadıysa SecurityContext authentication ismine bak
+            if (userId == null) {
+                String authName = securityUtils.getCurrentUserEmail();
+                if (authName != null) {
+                    // Eğer authName bir e-posta değilse (örn. testlerdeki "user" gibi bir rol/yer tutucu)
+                    if (!authName.contains("@")) {
+                        userEmail = authName; // "user" PII değildir
+                    } else {
+                        // Eğer e-posta formatındaysa (@WithMockUser testleri gibi), veritabanından ID'sini ara
+                        var userByEmail = userRepository.findByEmail(authName);
+                        if (userByEmail.isPresent()) {
+                            userId = userByEmail.get().getId();
+                        } else {
+                            // Veritabanında bile yoksa e-posta ASLA düz metin yazılamaz (APP-01 §2.2 / T-042)
+                            userEmail = "ANONYMOUS";
+                        }
+                    }
+                }
             }
         }
-        if (userEmail == null) userEmail = "ANONYMOUS";
+
+        // 4. Hiçbir kimlik tespit edilemediyse yer tutucu atanır
+        if (userId == null && userEmail == null) {
+            userEmail = "ANONYMOUS";
+        }
         
         String ipAddress = request.getRemoteAddr();
         String action = auditAction.value();
@@ -58,7 +95,7 @@ public class AuditAspect {
             }
         }
 
-        AuditLog log = new AuditLog(action, userEmail, ipAddress, sanitizeForLog(details.toString().trim()));
+        AuditLog log = new AuditLog(action, userId, userEmail, ipAddress, sanitizeForLog(details.toString().trim()));
         auditLogRepository.save(log);
     }
 

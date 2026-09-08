@@ -180,10 +180,12 @@ public class AuthService {
 
         // T-041B: Kanal atlamasıyla yapılan şifre değişikliği audit_logs tablosuna açıkça kaydedilir
         // T-041C / B-73: auditLogRepository zorunlu bağımlılıktır; sessizce denetim izsiz geçiş riski önlenmiştir
+        // T-042: Denetim kaydında düz metin e-posta yerine user_id UUID yazılır
         if (isOtpChannel) {
             auditLogRepository.save(new com.hankabakc.analyzepanel.core.audit.entity.AuditLog(
                     "PASSWORD_CHANGE_VIA_OTP",
-                    user.getEmail(),
+                    user.getId(),
+                    null,
                     getClientIp(),
                     "OTP kanalı ile şifre sıfırlandı/belirlendi"
             ));

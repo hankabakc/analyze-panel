@@ -16,9 +16,21 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
 
     @org.springframework.transaction.annotation.Transactional
     @Modifying
+    void deleteByUserIdIn(java.util.Collection<UUID> userIds);
+
+    @org.springframework.transaction.annotation.Transactional
+    @Modifying
     @org.springframework.data.jpa.repository.Query("DELETE FROM AuditLog a WHERE a.userEmail = :userEmail AND a.timestamp >= :timestamp")
     void deleteByUserEmailAndTimestampGreaterThanEqual(
             @org.springframework.data.repository.query.Param("userEmail") String userEmail,
+            @org.springframework.data.repository.query.Param("timestamp") LocalDateTime timestamp
+    );
+
+    @org.springframework.transaction.annotation.Transactional
+    @Modifying
+    @org.springframework.data.jpa.repository.Query("DELETE FROM AuditLog a WHERE a.userId = :userId AND a.timestamp >= :timestamp")
+    void deleteByUserIdAndTimestampGreaterThanEqual(
+            @org.springframework.data.repository.query.Param("userId") UUID userId,
             @org.springframework.data.repository.query.Param("timestamp") LocalDateTime timestamp
     );
 }

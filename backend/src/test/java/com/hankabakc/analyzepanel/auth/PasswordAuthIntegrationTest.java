@@ -146,12 +146,14 @@ public class PasswordAuthIntegrationTest {
 
     private void cleanup() {
         java.util.Set<String> testEmails = new java.util.HashSet<>();
+        java.util.Set<java.util.UUID> testUserIds = new java.util.HashSet<>(trackedUserIds);
         testEmails.add(TEST_EMAIL);
         testEmails.add(REJECTED_EMAIL);
 
         for (java.util.UUID id : trackedUserIds) {
             userRepository.findById(id).ifPresent(u -> {
                 testEmails.add(u.getEmail());
+                testUserIds.add(u.getId());
                 refreshTokenService.deleteByUserId(u);
                 userRepository.delete(u);
             });
@@ -159,31 +161,39 @@ public class PasswordAuthIntegrationTest {
         trackedUserIds.clear();
 
         userRepository.findByEmail(TEST_EMAIL).ifPresent(u -> {
+            testUserIds.add(u.getId());
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
         userRepository.findByPhoneNumber(TEST_PHONE).ifPresent(u -> {
             testEmails.add(u.getEmail());
+            testUserIds.add(u.getId());
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
         userRepository.findByEmail(REJECTED_EMAIL).ifPresent(u -> {
+            testUserIds.add(u.getId());
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
         userRepository.findByPhoneNumber(REJECTED_PHONE).ifPresent(u -> {
             testEmails.add(u.getEmail());
+            testUserIds.add(u.getId());
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
         userRepository.findByPhoneNumber("5559991122").ifPresent(u -> {
             testEmails.add(u.getEmail());
+            testUserIds.add(u.getId());
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
         otpCodeRepository.deleteAll();
 
-        // T-041C / B-76: Testin ürettiği audit_logs satırlarını temizle (kullanıcı e-postası ile)
+        // T-041C / T-042: Testin ürettiği audit_logs satırlarını temizle (userId ve e-posta ile)
+        if (!testUserIds.isEmpty()) {
+            auditLogRepository.deleteByUserIdIn(testUserIds);
+        }
         auditLogRepository.deleteByUserEmailIn(testEmails);
     }
 
@@ -772,7 +782,7 @@ public class PasswordAuthIntegrationTest {
 
         var auditLogs = auditLogRepository.findAll();
         boolean hasOtpChangeLog = auditLogs.stream().anyMatch(l -> 
-                "PASSWORD_CHANGE_VIA_OTP".equals(l.getAction()) && testUser.getEmail().equals(l.getUserEmail())
+                "PASSWORD_CHANGE_VIA_OTP".equals(l.getAction()) && testUser.getId().equals(l.getUserId())
         );
         assertTrue(hasOtpChangeLog, "audit_logs tablosunda PASSWORD_CHANGE_VIA_OTP kaydı bulunmalıdır");
     }

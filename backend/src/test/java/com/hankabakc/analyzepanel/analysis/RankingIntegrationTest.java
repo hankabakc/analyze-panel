@@ -195,6 +195,9 @@ public class RankingIntegrationTest {
 
     private void cleanup() {
         if (testStartTime != null) {
+            for (UUID uid : createdUserIds) {
+                auditLogRepository.deleteByUserIdAndTimestampGreaterThanEqual(uid, testStartTime);
+            }
             auditLogRepository.deleteByUserEmailAndTimestampGreaterThanEqual(S1_EMAIL, testStartTime);
             auditLogRepository.deleteByUserEmailAndTimestampGreaterThanEqual(S2_EMAIL, testStartTime);
             auditLogRepository.deleteByUserEmailAndTimestampGreaterThanEqual(S3_EMAIL, testStartTime);

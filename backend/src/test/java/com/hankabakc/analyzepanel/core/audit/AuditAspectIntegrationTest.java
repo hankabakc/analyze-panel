@@ -62,6 +62,7 @@ public class AuditAspectIntegrationTest {
     private static final String TEST_PHONE = "5550007788";
     private static final String TEST_PASSWORD = "ValidPassword123";
 
+    private AppUser testUser;
     private LocalDateTime testStartTime;
 
     @BeforeEach
@@ -73,7 +74,7 @@ public class AuditAspectIntegrationTest {
                 .build();
         cleanup();
 
-        AppUser user = new AppUser(
+        testUser = new AppUser(
                 TEST_EMAIL,
                 TEST_PHONE,
                 "Audit Aspect Test Kullanıcısı",
@@ -83,7 +84,7 @@ public class AuditAspectIntegrationTest {
                 passwordEncoder.encode(TEST_PASSWORD),
                 false
         );
-        userRepository.save(user);
+        testUser = userRepository.save(testUser);
     }
 
     @AfterEach
@@ -93,6 +94,9 @@ public class AuditAspectIntegrationTest {
 
     private void cleanup() {
         if (testStartTime != null) {
+            if (testUser != null && testUser.getId() != null) {
+                auditLogRepository.deleteByUserIdAndTimestampGreaterThanEqual(testUser.getId(), testStartTime);
+            }
             auditLogRepository.deleteByUserEmailAndTimestampGreaterThanEqual(TEST_EMAIL, testStartTime);
             auditLogRepository.deleteByUserEmailAndTimestampGreaterThanEqual("ANONYMOUS", testStartTime);
         }
@@ -107,8 +111,8 @@ public class AuditAspectIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-041D / B-78: Başarılı girişte AuditAspect denetim izine ANONYMOUS yerine gerçek kullanıcı e-postasını kaydeder")
-    void testLogin_Success_AuditLogRecordsUserEmailInsteadOfAnonymous() throws Exception {
+    @DisplayName("T-042 / T-041D: Başarılı girişte AuditAspect denetim izine ANONYMOUS veya düz metin e-posta yerine kullanıcının UUID kimliğini kaydeder")
+    void testLogin_Success_AuditLogRecordsUserIdInsteadOfPlaintextEmail() throws Exception {
         LoginRequest request = new LoginRequest(TEST_EMAIL, TEST_PASSWORD, false);
 
         mockMvc.perform(post("/api/v1/auth/login")
@@ -124,11 +128,13 @@ public class AuditAspectIntegrationTest {
 
         assertFalse(logs.isEmpty(), "Başarılı giriş sonrasında en az bir LOGIN denetim kaydı oluşmalıdır");
 
-        // Kayıttaki e-posta ANONYMOUS DEĞİL, gerçek kullanıcı e-postası olmalıdır
+        // T-042: Kayıttaki kimlik kullanıcının gerçek UUID id'si olmalıdır
         AuditLog loginLog = logs.get(logs.size() - 1);
-        assertEquals(TEST_EMAIL, loginLog.getUserEmail(),
-                "Başarılı login sonrasında denetim kaydına ANONYMOUS yerine kullanıcının gerçek e-postası yazılmalıdır");
-        assertNotEquals("ANONYMOUS", loginLog.getUserEmail(),
-                "Başarılı login denetim kaydı kesinlikle ANONYMOUS olmamalıdır");
+        assertEquals(testUser.getId(), loginLog.getUserId(),
+                "Başarılı login sonrasında denetim kaydına kullanıcının UUID id'si yazılmalıdır");
+        assertNotEquals(TEST_EMAIL, loginLog.getUserEmail(),
+                "Denetim günlüğünde kullanıcının gerçek e-postası ASLA düz metin olarak yer almamalıdır");
+        assertNull(loginLog.getUserEmail(),
+                "Kullanıcı kimliği user_id ile tutulduğunda user_email null olmalıdır");
     }
 }
