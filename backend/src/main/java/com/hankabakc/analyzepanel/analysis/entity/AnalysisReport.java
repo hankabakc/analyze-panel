@@ -29,7 +29,7 @@ public class AnalysisReport {
     private LocalDateTime processedAt;
 
     @Column(name = "status", length = 20)
-    private String status; // PENDING_APPROVAL, APPROVED, REJECTED, FAILED
+    private String status; // PROCESSING, PENDING_APPROVAL, APPROVED, REJECTED, FAILED
 
     @Column(name = "intended_exam_count")
     private Integer intendedExamCount; // 5 veya 10
@@ -71,7 +71,7 @@ public class AnalysisReport {
         this.fileName = fileName;
         this.examTitle = examTitle;
         this.processedAt = LocalDateTime.now();
-        this.status = "PENDING_APPROVAL";
+        this.status = "PROCESSING";
         this.intendedExamCount = intendedExamCount;
         this.reportType = "SINGLE"; // Varsayılan
         this.cumulativeStatus = "NOT_INCLUDED";

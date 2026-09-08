@@ -127,6 +127,7 @@ public class AnalysisService {
             "Analiz Ediliyor...",
             examCount
         );
+        report.setStatus("PROCESSING"); // T-043C: Virtual Thread ayrıştırması sürerken durum PROCESSING olur
         report.setReportType(reportType);
         reportRepository.save(report);
 
@@ -191,6 +192,7 @@ public class AnalysisService {
         report.setFutureProjection(data.futureProjection());
         report.setStrategicPriority(data.strategicPriority());
         report.setTeacherActionPlan(data.teacherActionPlan());
+        report.setStatus("PENDING_APPROVAL"); // T-043C: Ayrıştırma başarıyla tamamlandığında onay bekliyor durumuna geçer
         reportRepository.save(report);
 
         if (data.examList() != null) {
@@ -468,6 +470,10 @@ public class AnalysisService {
         if ("FAILED".equals(report.getStatus()) || (report.getExamTitle() != null && report.getExamTitle().startsWith("Analiz Başarısız"))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ayrıştırması başarısız olan bir analiz raporu onaylanamaz.");
         }
+        // T-043C: Ayrıştırması henüz sürmekte olan raporlar onaylanamaz (APP-01 §2.7).
+        if ("PROCESSING".equals(report.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ayrıştırması henüz tamamlanmamış bir rapor onaylanamaz.");
+        }
         if (!"PENDING_APPROVAL".equals(report.getStatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Yalnızca onay bekleyen raporlar onaylanabilir.");
         }
@@ -481,6 +487,10 @@ public class AnalysisService {
         AnalysisReport report = reportRepository.findById(reportId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rapor bulunamadı."));
         validateAccess(report.getStudentId()); // IDOR Kontrolü
+        // T-043C: Ayrıştırması henüz sürmekte olan rapor reddedilemez.
+        if ("PROCESSING".equals(report.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ayrıştırması henüz tamamlanmamış bir rapor reddedilemez.");
+        }
         report.setStatus("REJECTED");
         reportRepository.save(report);
     }

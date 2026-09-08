@@ -12,7 +12,7 @@ import {
   ChevronLeft, Sparkles, Target, 
   CheckCircle2, AlertCircle, Send, Trash2, Milestone, 
   Lightbulb, Compass, Zap, Calendar, BarChart3, TrendingUp, HelpCircle, Layers, Filter,
-  ChevronDown, School, Trophy, ArrowUpRight
+  ChevronDown, School, Trophy, ArrowUpRight, Clock
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import type { AnalysisData, TopicDetail } from "@/lib/types";
@@ -188,6 +188,16 @@ export default function AnalysisDetail() {
              <div className="flex items-center gap-3">
                 <button onClick={handleReject} className="bg-red-50 text-red-500 px-8 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all shadow-xl shadow-red-100">Reddet</button>
                 <button onClick={handleApprove} className="bg-emerald-500 text-white px-8 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center gap-3 hover:bg-emerald-600 transition-all shadow-xl shadow-emerald-100"><Send className="h-4 w-4" /> Onayla ve Yayınla</button>
+             </div>
+           )}
+           {data.status === 'PROCESSING' && (
+             <div className="bg-blue-50 text-blue-600 px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center gap-2 border border-blue-100 animate-pulse">
+                <Clock className="h-4 w-4" /> Ayrıştırılıyor...
+             </div>
+           )}
+           {data.status === 'FAILED' && (
+             <div className="bg-red-50 text-red-600 px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center gap-2 border border-red-100">
+                <AlertCircle className="h-4 w-4" /> Analiz Başarısız
              </div>
            )}
            <div className="text-right"><h2 className="text-3xl font-black text-slate-900 tracking-tighter">{isCumulative ? "GELİŞİM DOSYASI" : data.examTitle}</h2><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">{isCumulative ? "Tüm Zamanların Birleşimi" : (data.reportType === 'SUMMARY' ? "5'li Gelişim Özeti" : 'Tekil Deneme Analizi')}</p></div>

@@ -107,7 +107,7 @@ export interface AnalysisData {
   fileName: string;
   examTitle: string;
   processedAt: string;
-  status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+  status: 'PROCESSING' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'FAILED';
   intendedExamCount: number;
   reportType: 'SINGLE' | 'SUMMARY';
   mentorFeedback?: string;

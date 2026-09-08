@@ -193,14 +193,14 @@ export default function TeacherDashboard() {
                      <p className="text-center py-20 text-slate-400 text-[10px] font-black uppercase tracking-widest italic border-2 border-dashed border-slate-100 rounded-[3rem]">Henüz bir analiz raporu bulunmuyor.</p>
                    ) : (
                      reports.map(report => (
-                       <Card 
-                        key={report.id} 
-                        onClick={() => navigate(`/analysis/${report.id}`)}
-                        className={`rounded-[2.5rem] border-0 shadow-lg hover:shadow-xl transition-all bg-white group cursor-pointer overflow-hidden ${report.examTitle === "Analiz Ediliyor..." ? "opacity-60 pointer-events-none" : ""}`}
-                       >
-                          <CardContent className="p-8 flex items-center justify-between">
-                             <div className="flex items-center gap-6">
-                                <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${report.examTitle === "Analiz Ediliyor..." ? "bg-blue-50 text-blue-500 animate-spin" : "bg-slate-50 text-slate-900"}`}>
+                        <Card 
+                         key={report.id} 
+                         onClick={() => navigate(`/analysis/${report.id}`)}
+                         className={`rounded-[2.5rem] border-0 shadow-lg hover:shadow-xl transition-all bg-white group cursor-pointer overflow-hidden ${report.examTitle === "Analiz Ediliyor..." || report.status === "PROCESSING" ? "opacity-60 pointer-events-none" : ""}`}
+                        >
+                           <CardContent className="p-8 flex items-center justify-between">
+                              <div className="flex items-center gap-6">
+                                 <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${report.examTitle === "Analiz Ediliyor..." || report.status === "PROCESSING" ? "bg-blue-50 text-blue-500 animate-spin" : "bg-slate-50 text-slate-900"}`}>
                                    <FileBarChart2 className="h-6 w-6" />
                                 </div>
                                 <div>
@@ -210,9 +210,14 @@ export default function TeacherDashboard() {
                                         {report.examTitle === "Analiz Ediliyor..." && <span className="ml-2 inline-block w-1.5 h-1.5 bg-blue-500 rounded-full animate-ping"></span>}
                                       </h4>
                                       <span className={`text-[8px] font-black uppercase tracking-widest px-2 py-1 rounded-md ${
-                                        report.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
+                                        report.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-600' :
+                                        report.status === 'PROCESSING' ? 'bg-blue-50 text-blue-600' :
+                                        report.status === 'FAILED' ? 'bg-red-50 text-red-600' :
+                                        'bg-amber-50 text-amber-600'
                                       }`}>
-                                         {report.status === 'APPROVED' ? 'Yayımlandı' : 'Onay Bekliyor'}
+                                         {report.status === 'APPROVED' ? 'Yayımlandı' :
+                                          report.status === 'PROCESSING' ? 'Hazırlanıyor' :
+                                          report.status === 'FAILED' ? 'Başarısız' : 'Onay Bekliyor'}
                                       </span>
                                    </div>
                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">

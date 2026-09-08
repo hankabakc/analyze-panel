@@ -54,6 +54,9 @@ public class AnalysisSecurityIntegrationTest {
     @Autowired
     private com.hankabakc.analyzepanel.auth.service.RefreshTokenService refreshTokenService;
 
+    @Autowired
+    private com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository auditLogRepository;
+
     private AppUser student1;
     private AppUser student2;
     private AppUser teacherPaired;
@@ -112,6 +115,15 @@ public class AnalysisSecurityIntegrationTest {
             reportRepository.findById(reportId).ifPresent(reportRepository::delete);
         }
         createdReportIds.clear();
+
+        if (auditLogRepository != null) {
+            if (!createdUserIds.isEmpty()) {
+                auditLogRepository.deleteByUserIdIn(createdUserIds);
+            }
+            auditLogRepository.deleteByUserEmailIn(java.util.List.of(
+                T_PAIRED_EMAIL, T_UNPAIRED_EMAIL, MGR_EMAIL, S1_EMAIL, S2_EMAIL
+            ));
+        }
 
         for (UUID userId : createdUserIds) {
             userRepository.findById(userId).ifPresent(u -> {
@@ -309,5 +321,47 @@ public class AnalysisSecurityIntegrationTest {
                         .requestAttr("role", "STUDENT")
                         .with(csrf()))
                 .andExpect(status().isForbidden());
+    }
+
+    // 14. Ayrıştırması sürmekte olan (PROCESSING) rapora onay denemesi reddedilir -> 400 Bad Request (T-043C)
+    @Test
+    @DisplayName("T-043C: Ayrıştırması henüz süren raporun onaylanması engellenir -> 400 Bad Request")
+    @WithMockUser(username = T_PAIRED_EMAIL, roles = "TEACHER")
+    void testApproveReport_ProcessingReport_ReturnsBadRequest() throws Exception {
+        AnalysisReport processingReport = new AnalysisReport(UUID.randomUUID(), student1.getId(), "processing.pdf", "Analiz Ediliyor...", 1);
+        processingReport.setStatus("PROCESSING");
+        reportRepository.save(processingReport);
+        createdReportIds.add(processingReport.getId());
+
+        mockMvc.perform(post("/api/v1/analysis/approve/" + processingReport.getId())
+                        .requestAttr("userId", teacherPaired.getId().toString())
+                        .requestAttr("role", "TEACHER")
+                        .with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Ayrıştırması henüz tamamlanmamış bir rapor onaylanamaz."));
+
+        AnalysisReport reloaded = reportRepository.findById(processingReport.getId()).orElseThrow();
+        assertEquals("PROCESSING", reloaded.getStatus(), "Ayrıştırma sürecindeki raporun durumu değişmemelidir.");
+    }
+
+    // 15. Ayrıştırması sürmekte olan (PROCESSING) rapora red denemesi reddedilir -> 400 Bad Request (T-043C)
+    @Test
+    @DisplayName("T-043C: Ayrıştırması henüz süren raporun reddedilmesi engellenir -> 400 Bad Request")
+    @WithMockUser(username = T_PAIRED_EMAIL, roles = "TEACHER")
+    void testRejectReport_ProcessingReport_ReturnsBadRequest() throws Exception {
+        AnalysisReport processingReport = new AnalysisReport(UUID.randomUUID(), student1.getId(), "processing.pdf", "Analiz Ediliyor...", 1);
+        processingReport.setStatus("PROCESSING");
+        reportRepository.save(processingReport);
+        createdReportIds.add(processingReport.getId());
+
+        mockMvc.perform(post("/api/v1/analysis/reject/" + processingReport.getId())
+                        .requestAttr("userId", teacherPaired.getId().toString())
+                        .requestAttr("role", "TEACHER")
+                        .with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Ayrıştırması henüz tamamlanmamış bir rapor reddedilemez."));
+
+        AnalysisReport reloaded = reportRepository.findById(processingReport.getId()).orElseThrow();
+        assertEquals("PROCESSING", reloaded.getStatus(), "Ayrıştırma sürecindeki raporun durumu değişmemelidir.");
     }
 }
