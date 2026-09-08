@@ -32,6 +32,13 @@ public class AuditAspect {
         HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
         
         String userEmail = securityUtils.getCurrentUserEmail();
+        if (userEmail == null && result instanceof com.hankabakc.analyzepanel.core.model.ApiResponse<?> apiResponse) {
+            if (apiResponse.data() instanceof com.hankabakc.analyzepanel.auth.dto.UserDto userDto) {
+                userEmail = userDto.email();
+            } else if (apiResponse.data() instanceof com.hankabakc.analyzepanel.auth.dto.OtpVerifyResponse otpResp && otpResp.user() != null) {
+                userEmail = otpResp.user().email();
+            }
+        }
         if (userEmail == null) userEmail = "ANONYMOUS";
         
         String ipAddress = request.getRemoteAddr();

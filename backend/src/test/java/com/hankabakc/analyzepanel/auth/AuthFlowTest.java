@@ -73,6 +73,10 @@ class AuthFlowTest {
         PasswordBreachChecker passwordBreachChecker = mock(PasswordBreachChecker.class);
         // T-037: Aktiflik kaydı girişin yan etkisidir; bu birim testte sahte nesne yeterli.
         var activityService = mock(com.hankabakc.analyzepanel.membership.service.ActivityService.class);
+        // T-041C / B-73: Bağımlılıklar sahte nesne olarak verilir, yapıcıya null geçilmez
+        var securityUtils = mock(com.hankabakc.analyzepanel.core.security.SecurityUtils.class);
+        var auditLogRepository = mock(com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository.class);
+        when(securityUtils.getCurrentLoginChannel()).thenReturn("pwd");
 
         authService = new AuthService(
                 userRepository,
@@ -84,8 +88,8 @@ class AuthFlowTest {
                 passwordEncoder,
                 passwordBreachChecker,
                 activityService,
-                null,
-                null
+                securityUtils,
+                auditLogRepository
         );
 
         rateLimitingFilter = new RateLimitingFilter();

@@ -35,6 +35,10 @@ import java.util.Optional;
  *   <li>T-009 / K3: Şifre değişiminde mock-önce sızıntı denetimi yapılır.</li>
  *   <li>T-009 / K5 & ENG-11 §2.4: Şifre değiştiğinde eski refresh token'lar silinir ve must_change_password sıfırlanır.</li>
  *   <li>T-008: Hesap kilidi (lock_time) yerine telefon bazlı kademeli gecikme ve K3 cooldown denetimi.</li>
+ *   <li>T-041B & S-018: OTP kanalıyla (ch="otp") oturum açmış kullanıcıların mevcut şifre girmeden yeni şifre belirleyebilmesi.</li>
+ *   <li>T-041C / B-75 (Kabul Edilen Güvenlik Ödüncü / S-018): OTP oturumunun (token/cihaz) çalınması durumunda saldırganın
+ *       eski şifreyi bilmeden yeni şifre koyarak hesabı devralabilmesi (Account Takeover) riski bilinçli bir ödünç olarak
+ *       kabul edilmiştir. Daraltma ve süre sınırlaması S-019 ürün kararına bırakılmıştır.</li>
  * </ul>
  */
 @Service
@@ -145,7 +149,8 @@ public class AuthService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kullanıcı bulunamadı."));
 
         // T-041B / S-018: Oturum kanalı denetimi (APP-01 §2.1)
-        String channel = (securityUtils != null) ? securityUtils.getCurrentLoginChannel() : "pwd";
+        // T-041C / B-73: Bağımlılıklar zorunludur, test koruma koşulu (null-check) kaldırılmıştır
+        String channel = securityUtils.getCurrentLoginChannel();
         boolean isOtpChannel = "otp".equals(channel);
 
         // T-015: Mevcut şifre kontrolü yalnızca mustChangePassword = false olan normal kullanıcılar için zorunludur.
@@ -174,7 +179,8 @@ public class AuthService {
         userRepository.save(user);
 
         // T-041B: Kanal atlamasıyla yapılan şifre değişikliği audit_logs tablosuna açıkça kaydedilir
-        if (isOtpChannel && auditLogRepository != null) {
+        // T-041C / B-73: auditLogRepository zorunlu bağımlılıktır; sessizce denetim izsiz geçiş riski önlenmiştir
+        if (isOtpChannel) {
             auditLogRepository.save(new com.hankabakc.analyzepanel.core.audit.entity.AuditLog(
                     "PASSWORD_CHANGE_VIA_OTP",
                     user.getEmail(),

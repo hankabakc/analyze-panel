@@ -145,8 +145,13 @@ public class PasswordAuthIntegrationTest {
     }
 
     private void cleanup() {
+        java.util.Set<String> testEmails = new java.util.HashSet<>();
+        testEmails.add(TEST_EMAIL);
+        testEmails.add(REJECTED_EMAIL);
+
         for (java.util.UUID id : trackedUserIds) {
             userRepository.findById(id).ifPresent(u -> {
+                testEmails.add(u.getEmail());
                 refreshTokenService.deleteByUserId(u);
                 userRepository.delete(u);
             });
@@ -158,6 +163,7 @@ public class PasswordAuthIntegrationTest {
             userRepository.delete(u);
         });
         userRepository.findByPhoneNumber(TEST_PHONE).ifPresent(u -> {
+            testEmails.add(u.getEmail());
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
@@ -166,14 +172,19 @@ public class PasswordAuthIntegrationTest {
             userRepository.delete(u);
         });
         userRepository.findByPhoneNumber(REJECTED_PHONE).ifPresent(u -> {
+            testEmails.add(u.getEmail());
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
         userRepository.findByPhoneNumber("5559991122").ifPresent(u -> {
+            testEmails.add(u.getEmail());
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });
         otpCodeRepository.deleteAll();
+
+        // T-041C / B-76: Testin ürettiği audit_logs satırlarını temizle (kullanıcı e-postası ile)
+        auditLogRepository.deleteByUserEmailIn(testEmails);
     }
 
     /**

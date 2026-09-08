@@ -9,4 +9,8 @@ import java.util.UUID;
 public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
     @Modifying
     void deleteByTimestampBefore(LocalDateTime timestamp);
+
+    @org.springframework.transaction.annotation.Transactional
+    @Modifying
+    void deleteByUserEmailIn(java.util.Collection<String> userEmails);
 }

@@ -108,7 +108,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                     // T-041B / S-018: Token'dan giriş kanalını ("ch") ayıkla ve AuthDetails ile bağlama ekle
                     String channel = jwtService.extractChannel(jwt);
-                    request.setAttribute("loginChannel", channel);
 
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             userDetails,
