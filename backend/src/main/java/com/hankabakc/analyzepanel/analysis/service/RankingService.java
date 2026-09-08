@@ -4,7 +4,6 @@ import com.hankabakc.analyzepanel.analysis.dto.RankingEntryDto;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.core.security.SecurityUtils;
-import com.hankabakc.analyzepanel.membership.service.MembershipService;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -33,11 +32,10 @@ import java.util.UUID;
  *
  * <p><b>Kim gerçek adı görür:</b></p>
  * <ul>
- *   <li><b>Öğrenci</b> — yalnızca kendi adını; diğer herkes maskeli.</li>
- *   <li><b>Öğretmen</b> — yalnızca <b>kendisiyle eşleşmiş</b> öğrencilerin adını; eşleşmediklerini
- *       göremez. Bu, APP-03 §3'ün "öğretmen eşleşmediği öğrencinin verisini göremez" KESİN
- *       KURAL'ının gereğidir. Kullanıcı "öğretmenler kimin kim olduğunu görsün" derken bu sınır
- *       korunmuştur; genişletilmesi ayrı bir karar konusudur.</li>
+ *   <li><b>Öğrenci</b> — yalnızca kendi adını; diğer herkes maskeli (APP-02 §1).</li>
+ *   <li><b>Öğretmen</b> — tüm öğrencilerin gerçek adlarını görür (T-038A / APP-03 §3 açık istisnası,
+ *       kullanıcı kararı 2026-09-08). Öğretmenin eşleşmediği öğrencinin karne detayına/PDF'ine
+ *       erişim yasağı kesin olarak korunurken sıralama listesindeki ad bu yasağın dışındadır.</li>
  *   <li><b>Yönetici</b> — tüm adları görür.</li>
  * </ul>
  */
@@ -46,13 +44,10 @@ public class RankingService {
 
     private final EntityManager entityManager;
     private final SecurityUtils securityUtils;
-    private final MembershipService membershipService;
 
-    public RankingService(EntityManager entityManager, SecurityUtils securityUtils,
-                          MembershipService membershipService) {
+    public RankingService(EntityManager entityManager, SecurityUtils securityUtils) {
         this.entityManager = entityManager;
         this.securityUtils = securityUtils;
-        this.membershipService = membershipService;
     }
 
     /**
@@ -99,8 +94,7 @@ public class RankingService {
             int sira = i + 1;
             boolean kendisi = bakan.getId().equals(s.studentId());
             boolean gercekAd = switch (bakan.getRole()) {
-                case MANAGER -> true;
-                case TEACHER -> membershipService.isTeacherOfStudent(bakan.getId(), s.studentId());
+                case MANAGER, TEACHER -> true;
                 case STUDENT -> kendisi;
                 default -> false;
             };

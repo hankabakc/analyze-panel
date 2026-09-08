@@ -4,12 +4,12 @@ import type { RankingEntry } from "@/lib/types";
 import { Card } from "@/components/ui/card";
 
 /**
- * RankingBoard: Denemelere göre sıralama tablosu (T-038).
+ * RankingBoard: Denemelere göre sıralama tablosu (T-038 / T-038A).
  *
  * <p>Bu bileşen <b>maskeleme yapmaz.</b> Gösterilecek ad sunucuda kararlaştırılır ve buraya
- * hazır gelir (APP-02 §1): öğrenci yalnızca kendi adını, öğretmen eşleştiği öğrencilerin adını,
- * yönetici tüm adları görür. İstemcide gizlenen bir liste tutulmaz — ağ yanıtında başka
- * öğrencinin kimliği hiç yoktur.</p>
+ * hazır gelir (APP-02 §1): öğrenci yalnızca kendi adını, öğretmen ve yönetici tüm adları görür
+ * (T-038A / APP-03 §3 istisnası). İstemcide gizlenen bir liste tutulmaz — ağ yanıtında başka
+ * öğrencinin kimliği öğrenci için hiç yoktur.</p>
  *
  * <p>Etiketler sıraya bağlıdır ("3. Öğrenci"); kişiye ait kalıcı bir takma ad değildir.</p>
  */
