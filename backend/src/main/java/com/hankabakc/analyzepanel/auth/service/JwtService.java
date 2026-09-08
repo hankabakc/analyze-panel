@@ -78,10 +78,23 @@ public class JwtService {
     }
 
     /**
-     * generateToken: Kısa ömürlü Access Token üretir.
+     * generateToken: Kısa ömürlü Access Token üretir (T-041B).
+     *
+     * @param username Kullanıcı e-postası (subject)
+     * @param channel Giriş kanalı ("otp" veya "pwd")
+     * @return İmzalı JWT Access Token
+     */
+    public String generateToken(String username, String channel) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("ch", channel != null ? channel : "pwd");
+        return buildToken(claims, username, jwtExpiration);
+    }
+
+    /**
+     * generateToken: Geriye dönük uyumluluk için varsayılan channel = "pwd" ile Access Token üretir.
      */
     public String generateToken(String username) {
-        return buildToken(new HashMap<>(), username, jwtExpiration);
+        return generateToken(username, "pwd");
     }
 
     /**
@@ -104,6 +117,19 @@ public class JwtService {
 
     public String extractUsername(String token) {
         return extractClaim(token, Claims::getSubject);
+    }
+
+    /**
+     * extractChannel: Token içindeki giriş kanalını ("ch") ayıklar (T-041B).
+     * Claim yoksa veya boşsa güvenli varsayılan olarak "pwd" döner.
+     */
+    public String extractChannel(String token) {
+        try {
+            String ch = extractClaim(token, claims -> claims.get("ch", String.class));
+            return (ch != null && !ch.isBlank()) ? ch : "pwd";
+        } catch (Exception e) {
+            return "pwd";
+        }
     }
 
     public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {

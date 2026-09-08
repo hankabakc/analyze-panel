@@ -22,8 +22,10 @@ import { KeyRound, Eye, EyeOff, Loader2, ArrowLeft, AlertTriangle, ShieldCheck }
  * <p>Zorunlu ilk değişiklik ekranı (MustChangePasswordScreen) bundan ayrıdır ve mevcut şifre sormaz.</p>
  */
 export function ChangePasswordScreen() {
-  const { changePassword } = useAuth();
+  const { user, changePassword } = useAuth();
   const navigate = useNavigate();
+
+  const isCurrentRequired = user?.currentPasswordRequired !== false;
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -40,7 +42,7 @@ export function ChangePasswordScreen() {
     e.preventDefault();
     setValidationError(null);
 
-    if (!currentPassword.trim()) {
+    if (isCurrentRequired && !currentPassword.trim()) {
       setValidationError("Lütfen mevcut şifrenizi giriniz.");
       return;
     }
@@ -57,7 +59,7 @@ export function ChangePasswordScreen() {
 
     setIsLoading(true);
     try {
-      await changePassword(newPassword, currentPassword);
+      await changePassword(newPassword, isCurrentRequired ? currentPassword : undefined);
       toast.success("Şifreniz güncellendi. Diğer cihazlardaki oturumlarınız kapatıldı.");
       navigate("/");
     } catch (err: unknown) {
@@ -123,27 +125,37 @@ export function ChangePasswordScreen() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
-              <div className="space-y-1.5 text-left">
-                <label
-                  htmlFor="mevcut-sifre"
-                  className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4 block"
-                >
-                  Mevcut Şifre *
-                </label>
-                <div className="relative">
-                  <Input
-                    id="mevcut-sifre"
-                    type={showCurrentPass ? "text" : "password"}
-                    autoComplete="current-password"
-                    placeholder="Şu anki şifreniz"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    disabled={isLoading}
-                    className={alanSinifi}
-                  />
-                  {gozDugmesi(showCurrentPass, () => setShowCurrentPass(!showCurrentPass))}
+              {/* T-041B / S-018: OTP kanalıyla giren kullanıcılarda mevcut şifre sorulmaz */}
+              {isCurrentRequired ? (
+                <div className="space-y-1.5 text-left">
+                  <label
+                    htmlFor="mevcut-sifre"
+                    className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4 block"
+                  >
+                    Mevcut Şifre *
+                  </label>
+                  <div className="relative">
+                    <Input
+                      id="mevcut-sifre"
+                      type={showCurrentPass ? "text" : "password"}
+                      autoComplete="current-password"
+                      placeholder="Şu anki şifreniz"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      disabled={isLoading}
+                      className={alanSinifi}
+                    />
+                    {gozDugmesi(showCurrentPass, () => setShowCurrentPass(!showCurrentPass))}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-4 flex items-start gap-3 text-left">
+                  <ShieldCheck className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                  <p className="text-xs font-bold text-emerald-950 leading-relaxed">
+                    SMS doğrulama kodu ile oturum açtığınız için <strong>mevcut şifrenizi girmeden</strong> doğrudan yeni bir şifre belirleyebilirsiniz.
+                  </p>
+                </div>
+              )}
 
               <div className="space-y-1.5 text-left">
                 <div className="flex items-center justify-between ml-4">

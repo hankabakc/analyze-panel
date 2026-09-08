@@ -39,6 +39,7 @@ export interface User {
   status: UserStatus;
   grade?: number | null;
   mustChangePassword?: boolean;
+  currentPasswordRequired?: boolean;
 }
 
 /**

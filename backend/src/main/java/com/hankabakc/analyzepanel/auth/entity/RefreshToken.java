@@ -41,6 +41,13 @@ public class RefreshToken {
     @Column(nullable = false)
     private boolean remembered = false;
 
+    /**
+     * channel: Oturumun açıldığı kimlik doğrulama kanalı (T-041B / S-018).
+     * Değerler: "pwd" (e-posta+şifre), "otp" (SMS OTP). Varsayılan: "pwd".
+     */
+    @Column(nullable = false, length = 10)
+    private String channel = "pwd";
+
     public RefreshToken() {}
 
     public RefreshToken(String token, AppUser user, Instant expiryDate) {
@@ -48,6 +55,7 @@ public class RefreshToken {
         this.user = user;
         this.expiryDate = expiryDate;
         this.remembered = false;
+        this.channel = "pwd";
     }
 
     public RefreshToken(String token, AppUser user, Instant expiryDate, boolean remembered) {
@@ -55,14 +63,28 @@ public class RefreshToken {
         this.user = user;
         this.expiryDate = expiryDate;
         this.remembered = remembered;
+        this.channel = "pwd";
+    }
+
+    public RefreshToken(String token, AppUser user, Instant expiryDate, boolean remembered, String channel) {
+        this.token = token;
+        this.user = user;
+        this.expiryDate = expiryDate;
+        this.remembered = remembered;
+        this.channel = channel != null ? channel : "pwd";
     }
 
     public RefreshToken(String token, AppUser user, Instant expiryDate, Instant replacedAt, boolean remembered) {
+        this(token, user, expiryDate, replacedAt, remembered, "pwd");
+    }
+
+    public RefreshToken(String token, AppUser user, Instant expiryDate, Instant replacedAt, boolean remembered, String channel) {
         this.token = token;
         this.user = user;
         this.expiryDate = expiryDate;
         this.replacedAt = replacedAt;
         this.remembered = remembered;
+        this.channel = channel != null ? channel : "pwd";
     }
 
     public UUID getId() { return id; }
@@ -76,4 +98,6 @@ public class RefreshToken {
     public void setReplacedAt(Instant replacedAt) { this.replacedAt = replacedAt; }
     public boolean isRemembered() { return remembered; }
     public void setRemembered(boolean remembered) { this.remembered = remembered; }
+    public String getChannel() { return channel != null ? channel : "pwd"; }
+    public void setChannel(String channel) { this.channel = channel != null ? channel : "pwd"; }
 }

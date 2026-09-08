@@ -6,6 +6,7 @@ import com.hankabakc.analyzepanel.auth.dto.LoginRequest;
 import com.hankabakc.analyzepanel.auth.dto.OtpVerifyRequest;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.entity.OtpCode;
+import com.hankabakc.analyzepanel.auth.entity.RefreshToken;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
@@ -90,6 +91,9 @@ public class PasswordAuthIntegrationTest {
 
     @Autowired
     private AuthService authService;
+
+    @Autowired
+    private com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository auditLogRepository;
 
     private final String TEST_EMAIL = "sifre.test@analyzepanel.local";
     private final String TEST_PHONE = "5550009988";
@@ -723,5 +727,116 @@ public class PasswordAuthIntegrationTest {
                         .content(objectMapper.writeValueAsString(correctLoginReq)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    @DisplayName("T-041B / S-018: OTP kanalıyla (ch=otp) giriş yapan kullanıcı mevcut şifresini bilmeden yeni şifre belirleyebilir")
+    void testChangePassword_WhenChannelIsOtp_SkipsCurrentPassword_Returns200() throws Exception {
+        // 1. Kullanıcı için ch="otp" access token üret
+        String otpAccessToken = jwtService.generateToken(testUser.getEmail(), "otp");
+        Cookie authCookie = new Cookie("access_token", otpAccessToken);
+
+        // 2. /auth/me çağrısında currentPasswordRequired=false dönmelidir
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .cookie(authCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.currentPasswordRequired").value(false));
+
+        // 3. Mevcut şifre null verilerek şifre değiştirme isteği atılır
+        String newPassword = "NewStrongPassword2026!";
+        ChangePasswordRequest changeReq = new ChangePasswordRequest(null, newPassword);
+
+        mockMvc.perform(post("/api/v1/auth/password/change")
+                        .with(csrf())
+                        .cookie(authCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(changeReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        // 4. Veritabanında yeni şifrenin geçerli olduğu ve audit loguna PASSWORD_CHANGE_VIA_OTP yazıldığı doğrulanır
+        AppUser reloaded = userRepository.findById(testUser.getId()).orElseThrow();
+        assertTrue(passwordEncoder.matches(newPassword, reloaded.getPassword()), "Yeni şifre veritabanına kaydedilmiş olmalıdır");
+
+        var auditLogs = auditLogRepository.findAll();
+        boolean hasOtpChangeLog = auditLogs.stream().anyMatch(l -> 
+                "PASSWORD_CHANGE_VIA_OTP".equals(l.getAction()) && testUser.getEmail().equals(l.getUserEmail())
+        );
+        assertTrue(hasOtpChangeLog, "audit_logs tablosunda PASSWORD_CHANGE_VIA_OTP kaydı bulunmalıdır");
+    }
+
+    @Test
+    @DisplayName("T-041B / S-018: E-posta+şifre (ch=pwd) kanalıyla giren kullanıcı mevcut şifresini doğru girmek zorundadır")
+    void testChangePassword_WhenChannelIsPassword_RequiresCurrentPassword_Returns400IfMissingOrWrong() throws Exception {
+        // 1. Kullanıcı için ch="pwd" access token üret
+        String pwdAccessToken = jwtService.generateToken(testUser.getEmail(), "pwd");
+        Cookie authCookie = new Cookie("access_token", pwdAccessToken);
+
+        // 2. /auth/me çağrısında currentPasswordRequired=true dönmelidir
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .cookie(authCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.currentPasswordRequired").value(true));
+
+        String newPassword = "NewPasswordForPwdChannel2026!";
+
+        // 3. Mevcut şifre null gönderilirse -> 400 Bad Request
+        ChangePasswordRequest missingCurrentReq = new ChangePasswordRequest(null, newPassword);
+        mockMvc.perform(post("/api/v1/auth/password/change")
+                        .with(csrf())
+                        .cookie(authCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(missingCurrentReq)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Mevcut şifre hatalı."));
+
+        // 4. Mevcut şifre yanlış gönderilirse -> 400 Bad Request
+        ChangePasswordRequest wrongCurrentReq = new ChangePasswordRequest("WrongCurrentPass999", newPassword);
+        mockMvc.perform(post("/api/v1/auth/password/change")
+                        .with(csrf())
+                        .cookie(authCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(wrongCurrentReq)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Mevcut şifre hatalı."));
+
+        // 5. Mevcut şifre doğru gönderilirse -> 200 OK
+        ChangePasswordRequest correctReq = new ChangePasswordRequest(RAW_PASSWORD, newPassword);
+        mockMvc.perform(post("/api/v1/auth/password/change")
+                        .with(csrf())
+                        .cookie(authCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(correctReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    @DisplayName("T-041B / S-018: Refresh token rotasyonu oturum kanalını (ch) korur ve yeni access token'a aktarır")
+    void testRefreshToken_PreservesLoginChannelInNewAccessToken() throws Exception {
+        // 1. testUser için channel="otp" olan bir refresh token üret
+        String refreshToken = refreshTokenService.createRefreshToken(testUser, false, "otp");
+        Cookie refreshCookie = new Cookie("refresh_token", refreshToken);
+
+        // 2. POST /auth/refresh çağrısı yap
+        var result = mockMvc.perform(post("/api/v1/auth/refresh")
+                        .with(csrf())
+                        .cookie(refreshCookie))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        // 3. Dönen access_token çerezinden channel bilgisini oku -> "otp" olmalıdır
+        Cookie newAccessCookie = result.getResponse().getCookie("access_token");
+        assertNotNull(newAccessCookie, "Yeni access_token çerezi dönmelidir");
+        String channel = jwtService.extractChannel(newAccessCookie.getValue());
+        assertEquals("otp", channel, "Rotasyon sonrası üretilen access token OTP kanalını korumalıdır");
+
+        // 4. Yeni access_token ile /auth/me çağrıldığında currentPasswordRequired=false olmalıdır
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .cookie(newAccessCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currentPasswordRequired").value(false));
     }
 }

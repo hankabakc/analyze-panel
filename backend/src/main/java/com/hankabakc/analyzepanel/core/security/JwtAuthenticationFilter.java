@@ -106,12 +106,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         request.setAttribute("role", user.getRole().name());
                     }
 
+                    // T-041B / S-018: Token'dan giriş kanalını ("ch") ayıkla ve AuthDetails ile bağlama ekle
+                    String channel = jwtService.extractChannel(jwt);
+                    request.setAttribute("loginChannel", channel);
+
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             userDetails,
                             null,
                             userDetails.getAuthorities()
                     );
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    authToken.setDetails(new AuthDetails(new WebAuthenticationDetailsSource().buildDetails(request), channel));
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                 }
             }

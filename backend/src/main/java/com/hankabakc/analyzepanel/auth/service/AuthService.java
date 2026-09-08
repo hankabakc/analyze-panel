@@ -52,6 +52,8 @@ public class AuthService {
     private final BlacklistedTokenRepository blacklistedTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordBreachChecker passwordBreachChecker;
+    private final com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils;
+    private final com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository auditLogRepository;
 
     public AuthService(AppUserRepository userRepository,
                        OtpCodeRepository otpCodeRepository,
@@ -61,7 +63,9 @@ public class AuthService {
                        BlacklistedTokenRepository blacklistedTokenRepository,
                        PasswordEncoder passwordEncoder,
                        PasswordBreachChecker passwordBreachChecker,
-                       com.hankabakc.analyzepanel.membership.service.ActivityService activityService) {
+                       com.hankabakc.analyzepanel.membership.service.ActivityService activityService,
+                       com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils,
+                       com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository auditLogRepository) {
         this.userRepository = userRepository;
         this.otpCodeRepository = otpCodeRepository;
         this.otpService = otpService;
@@ -71,6 +75,8 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.passwordBreachChecker = passwordBreachChecker;
         this.activityService = activityService;
+        this.securityUtils = securityUtils;
+        this.auditLogRepository = auditLogRepository;
     }
 
     /**
@@ -102,8 +108,9 @@ public class AuthService {
 
         activityService.recordLogin(user.getId()); // T-037: aktiflik kaydı (hatası girişi düşürmez)
 
-        String accessToken = jwtService.generateToken(user.getEmail());
-        String refreshToken = refreshTokenService.createRefreshToken(user, request.isRememberMe());
+        // T-041B: E-posta+şifre kanalı için ch="pwd" ve refresh token channel="pwd"
+        String accessToken = jwtService.generateToken(user.getEmail(), "pwd");
+        String refreshToken = refreshTokenService.createRefreshToken(user, request.isRememberMe(), "pwd");
         UserDto userDto = new UserDto(
                 user.getId(),
                 user.getEmail(),
@@ -111,7 +118,8 @@ public class AuthService {
                 user.getRole(),
                 user.getStatus(),
                 user.getGrade(),
-                user.isMustChangePassword()
+                user.isMustChangePassword(),
+                !user.isMustChangePassword()
         );
 
         return Map.of(
@@ -125,6 +133,7 @@ public class AuthService {
     /**
      * changePassword: Oturum açmış kullanıcının şifresini güvenle değiştirmesini sağlar (T-009 / K2, K3, K5).
      * ENG-11 §2.4: Şifre değiştiğinde kullanıcının mevcut tüm refresh token'ları iptal edilir ve yeni token verilir.
+     * T-041B / S-018: OTP kanalıyla (ch="otp") oturum açmış kullanıcı mevcut şifresini bilmeden yeni şifre belirleyebilir.
      *
      * @param email Oturumdaki kullanıcının e-postası
      * @param request Mevcut ve yeni şifre DTO'su
@@ -135,9 +144,14 @@ public class AuthService {
         AppUser user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kullanıcı bulunamadı."));
 
+        // T-041B / S-018: Oturum kanalı denetimi (APP-01 §2.1)
+        String channel = (securityUtils != null) ? securityUtils.getCurrentLoginChannel() : "pwd";
+        boolean isOtpChannel = "otp".equals(channel);
+
         // T-015: Mevcut şifre kontrolü yalnızca mustChangePassword = false olan normal kullanıcılar için zorunludur.
         // mustChangePassword = true olan ilk girişli kullanıcı şifresini saniyeler önce yazmıştır; tekrar sorulmaz (APP-01 §2.1).
-        if (user.getPassword() != null && !user.isMustChangePassword()) {
+        // T-041B: SMS OTP ile giriş yapmış kullanıcı (ch = "otp") için mevcut şifre sorulmaz (S-018).
+        if (user.getPassword() != null && !user.isMustChangePassword() && !isOtpChannel) {
             if (request.currentPassword() == null || !passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mevcut şifre hatalı.");
             }
@@ -159,12 +173,22 @@ public class AuthService {
         user.setCredentialsInvalidatedAt(java.time.Instant.now());
         userRepository.save(user);
 
+        // T-041B: Kanal atlamasıyla yapılan şifre değişikliği audit_logs tablosuna açıkça kaydedilir
+        if (isOtpChannel && auditLogRepository != null) {
+            auditLogRepository.save(new com.hankabakc.analyzepanel.core.audit.entity.AuditLog(
+                    "PASSWORD_CHANGE_VIA_OTP",
+                    user.getEmail(),
+                    getClientIp(),
+                    "OTP kanalı ile şifre sıfırlandı/belirlendi"
+            ));
+        }
+
         // ENG-11 §2.4: Şifre değiştiğinde tüm refresh token'lar silinir (aile iptali)
         refreshTokenService.deleteByUserId(user);
 
-        // Yeni oturum token'ları oluştur
-        String accessToken = jwtService.generateToken(user.getEmail());
-        String refreshToken = refreshTokenService.createRefreshToken(user, false);
+        // Yeni oturum token'ları oluştur (mevcut oturum kanalını korur)
+        String accessToken = jwtService.generateToken(user.getEmail(), channel);
+        String refreshToken = refreshTokenService.createRefreshToken(user, false, channel);
         UserDto userDto = new UserDto(
                 user.getId(),
                 user.getEmail(),
@@ -172,7 +196,8 @@ public class AuthService {
                 user.getRole(),
                 user.getStatus(),
                 user.getGrade(),
-                user.isMustChangePassword()
+                user.isMustChangePassword(),
+                !isOtpChannel
         );
 
         return Map.of(
@@ -181,6 +206,19 @@ public class AuthService {
                 "rememberMe", false,
                 "user", userDto
         );
+    }
+
+    private String getClientIp() {
+        try {
+            org.springframework.web.context.request.ServletRequestAttributes attrs =
+                    (org.springframework.web.context.request.ServletRequestAttributes)
+                            org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+            if (attrs != null && attrs.getRequest() != null) {
+                return attrs.getRequest().getRemoteAddr();
+            }
+        } catch (Exception ignored) {
+        }
+        return "127.0.0.1";
     }
 
     /**
@@ -287,8 +325,9 @@ public class AuthService {
 
             activityService.recordLogin(user.getId()); // T-037: aktiflik kaydı (hatası girişi düşürmez)
 
-            String accessToken = jwtService.generateToken(user.getEmail());
-            String refreshToken = refreshTokenService.createRefreshToken(user, rememberMe);
+            // T-041B / S-018: OTP kanalı için ch="otp" ve refresh token channel="otp"
+            String accessToken = jwtService.generateToken(user.getEmail(), "otp");
+            String refreshToken = refreshTokenService.createRefreshToken(user, rememberMe, "otp");
             UserDto userDto = new UserDto(
                     user.getId(),
                     user.getEmail(),
@@ -296,7 +335,8 @@ public class AuthService {
                     user.getRole(),
                     user.getStatus(),
                     user.getGrade(),
-                    user.isMustChangePassword()
+                    user.isMustChangePassword(),
+                    false // T-041B: OTP kanalında mevcut şifre zorunlu değildir
             );
 
             return Map.of(

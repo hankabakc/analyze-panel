@@ -155,6 +155,8 @@ public class AuthController {
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya süresi doldu.");
         }
+        String channel = securityUtils.getCurrentLoginChannel();
+        boolean currentPasswordRequired = !user.isMustChangePassword() && !"otp".equals(channel);
         UserDto userDto = new UserDto(
                 user.getId(),
                 user.getEmail(),
@@ -162,7 +164,8 @@ public class AuthController {
                 user.getRole(),
                 user.getStatus(),
                 user.getGrade(),
-                user.isMustChangePassword()
+                user.isMustChangePassword(),
+                currentPasswordRequired
         );
         return ApiResponse.success(userDto, "Kullanıcı bilgileri alındı.");
     }
@@ -171,6 +174,7 @@ public class AuthController {
      * POST /api/v1/auth/refresh: Süresi dolan access token'ı geçerli refresh token ile yeniler.
      * T-006: Her yenilemede refresh token rotasyona uğrar ve yeni refresh token çereze yazılır.
      * T-007 / K3, K4, K5: expiryDate uzamaz (sabit tavan); çerez süresi kalan süre veya oturum çerezi (-1) olarak yazılır.
+     * T-041B: Oturum kanalı (pwd / otp) yeni access token'a aynen aktarılır (S-018).
      */
     @PostMapping("/refresh")
     public ApiResponse<Void> refresh(HttpServletRequest request, HttpServletResponse response) {
@@ -183,8 +187,8 @@ public class AuthController {
         // 1. Refresh Token Rotasyonu ve Yeniden Kullanım Tespiti (K1, K2, K3, K4)
         RefreshToken newRefreshToken = refreshTokenService.rotate(refreshTokenStr);
 
-        // 2. Yeni Access Token üret
-        String newAccessToken = jwtService.generateToken(newRefreshToken.getUser().getEmail());
+        // 2. Yeni Access Token üret (Giriş kanalı korunur)
+        String newAccessToken = jwtService.generateToken(newRefreshToken.getUser().getEmail(), newRefreshToken.getChannel());
 
         // 3. T-007 / K5: Çerez süresini hesapla (remembered ise kalan saniye, değilse -1 oturum çerezi)
         int refreshMaxAge;

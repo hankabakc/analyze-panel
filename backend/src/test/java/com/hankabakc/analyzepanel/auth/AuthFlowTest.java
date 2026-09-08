@@ -83,14 +83,18 @@ class AuthFlowTest {
                 blacklistedTokenRepository,
                 passwordEncoder,
                 passwordBreachChecker,
-                activityService
+                activityService,
+                null,
+                null
         );
 
         rateLimitingFilter = new RateLimitingFilter();
 
         when(jwtService.generateToken(anyString())).thenReturn("mock.access.token");
+        when(jwtService.generateToken(anyString(), anyString())).thenReturn("mock.access.token");
         when(refreshTokenService.createRefreshToken(any(AppUser.class))).thenReturn("mock-refresh-token");
         when(refreshTokenService.createRefreshToken(any(AppUser.class), anyBoolean())).thenReturn("mock-refresh-token");
+        when(refreshTokenService.createRefreshToken(any(AppUser.class), anyBoolean(), anyString())).thenReturn("mock-refresh-token");
     }
 
     @Test
