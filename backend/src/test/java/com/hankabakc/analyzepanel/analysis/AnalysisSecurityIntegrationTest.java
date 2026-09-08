@@ -26,6 +26,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -234,5 +236,78 @@ public class AnalysisSecurityIntegrationTest {
                         .requestAttr("role", "MANAGER")
                         .with(csrf()))
                 .andExpect(status().isOk());
+    }
+
+    // 10. Başarısız ayrıştırılmış rapora onay denemesi reddedilir -> 400 Bad Request (T-043B / B-81)
+    @Test
+    @DisplayName("T-043B: Başarısız ayrıştırılmış raporun onaylanması engellenir -> 400 Bad Request")
+    @WithMockUser(username = T_PAIRED_EMAIL, roles = "TEACHER")
+    void testApproveReport_FailedReport_ReturnsBadRequest() throws Exception {
+        AnalysisReport failedReport = new AnalysisReport(UUID.randomUUID(), student1.getId(), "non-karne.pdf", "Analiz Başarısız", 1);
+        failedReport.setStatus("FAILED");
+        failedReport.setValidationErrors("Tanınmayan format");
+        reportRepository.save(failedReport);
+        createdReportIds.add(failedReport.getId());
+
+        mockMvc.perform(post("/api/v1/analysis/approve/" + failedReport.getId())
+                        .requestAttr("userId", teacherPaired.getId().toString())
+                        .requestAttr("role", "TEACHER")
+                        .with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Ayrıştırması başarısız olan bir analiz raporu onaylanamaz."));
+
+        AnalysisReport reloaded = reportRepository.findById(failedReport.getId()).orElseThrow();
+        assertEquals("FAILED", reloaded.getStatus(), "Başarısız raporun durumu değişmemelidir.");
+    }
+
+    // 11. Onay bekleyen geçerli rapor başarıyla onaylanır -> 200 OK (T-043B)
+    @Test
+    @DisplayName("T-043B: Onay bekleyen geçerli rapor başarıyla onaylanır -> 200 OK")
+    @WithMockUser(username = T_PAIRED_EMAIL, roles = "TEACHER")
+    void testApproveReport_PendingReport_ReturnsOk() throws Exception {
+        AnalysisReport pendingReport = new AnalysisReport(UUID.randomUUID(), student1.getId(), "valid-karne.pdf", "8. Sınıf Deneme 2", 1);
+        pendingReport.setStatus("PENDING_APPROVAL");
+        reportRepository.save(pendingReport);
+        createdReportIds.add(pendingReport.getId());
+
+        mockMvc.perform(post("/api/v1/analysis/approve/" + pendingReport.getId())
+                        .requestAttr("userId", teacherPaired.getId().toString())
+                        .requestAttr("role", "TEACHER")
+                        .with(csrf()))
+                .andExpect(status().isOk());
+
+        AnalysisReport reloaded = reportRepository.findById(pendingReport.getId()).orElseThrow();
+        assertEquals("APPROVED", reloaded.getStatus(), "Onaylanan raporun durumu APPROVED olmalıdır.");
+    }
+
+    // 12. Zaten onaylanmış rapor tekrar onaylanamaz -> 400 Bad Request (T-043B)
+    @Test
+    @DisplayName("T-043B: Zaten onaylanmış raporun tekrar onaylanması engellenir -> 400 Bad Request")
+    @WithMockUser(username = T_PAIRED_EMAIL, roles = "TEACHER")
+    void testApproveReport_AlreadyApproved_ReturnsBadRequest() throws Exception {
+        // report1 zaten setUp() içinde APPROVED olarak kaydedildi
+        mockMvc.perform(post("/api/v1/analysis/approve/" + report1.getId())
+                        .requestAttr("userId", teacherPaired.getId().toString())
+                        .requestAttr("role", "TEACHER")
+                        .with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Yalnızca onay bekleyen raporlar onaylanabilir."));
+    }
+
+    // 13. Öğrenci henüz onaylanmamış bir rapora doğrudan URL ile erişemez -> 403 Forbidden (T-043B / B-81)
+    @Test
+    @DisplayName("T-043B: Öğrencinin onaylanmamış rapora doğrudan URL ile erişimi engellenir -> 403 Forbidden")
+    @WithMockUser(username = S1_EMAIL, roles = "STUDENT")
+    void testGetAnalysisDetail_StudentUnapprovedReport_ReturnsForbidden() throws Exception {
+        AnalysisReport unapprovedReport = new AnalysisReport(UUID.randomUUID(), student1.getId(), "karne.pdf", "Bekleyen Sınav", 1);
+        unapprovedReport.setStatus("PENDING_APPROVAL");
+        reportRepository.save(unapprovedReport);
+        createdReportIds.add(unapprovedReport.getId());
+
+        mockMvc.perform(get("/api/v1/analysis/details/" + unapprovedReport.getId())
+                        .requestAttr("userId", student1.getId().toString())
+                        .requestAttr("role", "STUDENT")
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
     }
 }

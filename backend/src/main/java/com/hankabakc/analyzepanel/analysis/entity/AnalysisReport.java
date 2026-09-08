@@ -29,7 +29,7 @@ public class AnalysisReport {
     private LocalDateTime processedAt;
 
     @Column(name = "status", length = 20)
-    private String status; // PENDING_APPROVAL, APPROVED
+    private String status; // PENDING_APPROVAL, APPROVED, REJECTED, FAILED
 
     @Column(name = "intended_exam_count")
     private Integer intendedExamCount; // 5 veya 10

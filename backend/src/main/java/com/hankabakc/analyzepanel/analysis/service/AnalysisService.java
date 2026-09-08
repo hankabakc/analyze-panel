@@ -158,7 +158,9 @@ public class AnalysisService {
                 });
             } catch (Exception e) {
                 transactionTemplate.execute(status -> {
-                    report.setExamTitle("Analiz Başarısız: " + e.getMessage());
+                    report.setStatus("FAILED");
+                    report.setExamTitle("Analiz Başarısız");
+                    report.setValidationErrors(e.getMessage());
                     reportRepository.save(report);
                     return null;
                 });
@@ -461,6 +463,15 @@ public class AnalysisService {
         AnalysisReport report = reportRepository.findById(reportId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rapor bulunamadı."));
         validateAccess(report.getStudentId()); // IDOR Kontrolü
+
+        // T-043B / B-81: Ayrıştırması başarısız olan veya onay beklemeyen raporlar onaylanamaz.
+        if ("FAILED".equals(report.getStatus()) || (report.getExamTitle() != null && report.getExamTitle().startsWith("Analiz Başarısız"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ayrıştırması başarısız olan bir analiz raporu onaylanamaz.");
+        }
+        if (!"PENDING_APPROVAL".equals(report.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Yalnızca onay bekleyen raporlar onaylanabilir.");
+        }
+
         report.setStatus("APPROVED");
         reportRepository.save(report);
     }
@@ -559,6 +570,9 @@ public class AnalysisService {
         validateAccess(report.getStudentId()); // IDOR Kontrolü
 
         var izleyen = securityUtils.getCurrentUser();
+        if (!cumulative && izleyen != null && izleyen.getRole() == UserRole.STUDENT && !"APPROVED".equals(report.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Yalnızca onaylanmış analiz raporlarını görüntüleyebilirsiniz.");
+        }
         if (izleyen != null) {
             activityService.recordReportView(izleyen.getId(), report.getStudentId(), report.getId());
         }
