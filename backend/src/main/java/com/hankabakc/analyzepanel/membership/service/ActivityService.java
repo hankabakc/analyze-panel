@@ -31,9 +31,12 @@ import java.util.stream.Collectors;
  * daha önce de düşmüştü (T-001C / B-5). Bu yüzden {@code recordLogin} / {@code recordReportView} sarmalayıcıları
  * <b>transaction dışıdır</b> ve gerçek yazmayı çağırıp hatasını yutar (ENG-03 §3).</p>
  *
- * <p><b>Saklama süresi:</b> kayıtlar bugün süresiz tutuluyor. Kullanıcıların çoğu 18 yaş altı
- * olduğu için bu bir gizlilik kararıdır (APP-03 §4) ve <b>S-005</b> ile birlikte belirlenecek;
- * karar çıkınca süresi dolan satırları silen bir temizlik eklenmelidir.</p>
+ * <p><b>Saklama süresi (Kullanıcı Kararı, 2026-09-08 / T-037B / S-005):</b> Aktiflik ve rapor görüntüleme
+ * kayıtları kullanıcının açık kararıyla şimdilik <b>süresiz</b> saklanmaktadır ("Şu anlık silmek gibi bir
+ * niyetimiz yok. İleride değiştirebiliriz, ama şu an buna karar vermeyeceğim."). Bu geçici bir karardır.
+ * <b>Açık Kalan Borç:</b> Kullanıcıların çoğu 18 yaş altı olduğu için süresiz saklama APP-03 §4 ile
+ * çelişmektedir; sistem yayına çıkmadan önce çocuk verisi minimizasyonu gereği saklama süresi yeniden
+ * ele alınmalı ve süresi dolan kayıtları temizleyen bir mekanizma eklenmelidir.</p>
  */
 @Service
 public class ActivityService {
