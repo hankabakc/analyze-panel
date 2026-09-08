@@ -6,7 +6,6 @@ import type { User } from "@/lib/types";
 import { toast } from "sonner";
 import { Briefcase, FileBarChart2, ChevronRight, Target, School, Search, Trophy, X, MapPin } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { RankingBoard } from "@/features/analysis/components/RankingBoard";
 
 export default function StudentDashboard() {
   const navigate = useNavigate();
@@ -116,11 +115,6 @@ export default function StudentDashboard() {
               </button>
            </div>
         </Card>
-      </div>
-
-      {/* T-038: Deneme sıralaması. Maskeleme sunucuda yapılır; burada yalnızca gelen basılır. */}
-      <div className="mb-12">
-        <RankingBoard />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">

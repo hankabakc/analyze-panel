@@ -7,8 +7,10 @@ import TeacherDashboard from './pages/TeacherDashboard';
 import StudentDashboard from './pages/StudentDashboard';
 import AnalysisDetail from './pages/AnalysisDetail';
 import CumulativeAnalysis from './pages/CumulativeAnalysis';
+import LeaderboardPage from './pages/LeaderboardPage';
+import ReportsPage from './pages/ReportsPage';
 import { Toaster } from 'sonner';
-import { LogOut, LayoutDashboard, Settings, User, Bell, Search } from 'lucide-react';
+import { LogOut, LayoutDashboard, Settings, User, Trophy, FileBarChart2 } from 'lucide-react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 
 /**
@@ -77,8 +79,8 @@ function AppContent() {
           <div className="hidden lg:flex items-center gap-10">
             {[
                 { label: 'Dashboard', icon: LayoutDashboard, path: '/' },
-                { label: 'Raporlar', icon: Search, path: undefined },
-                { label: 'Bildirimler', icon: Bell, path: undefined },
+                { label: 'Raporlar', icon: FileBarChart2, path: '/raporlar' },
+                { label: 'Liderlik Tablosu', icon: Trophy, path: '/liderlik' },
                 // T-018: Şifre değiştirme ekranı buradan açılır; nav paylaşıldığı için üç rolde de erişilebilir.
                 { label: 'Ayarlar', icon: Settings, path: '/sifre-degistir' }
             ].map((item) => {
@@ -115,6 +117,8 @@ function AppContent() {
       <main className="flex-1 container mx-auto py-16 px-12">
         <Routes>
           <Route path="/" element={<RoleBasedDashboard />} />
+          <Route path="/liderlik" element={<LeaderboardPage />} />
+          <Route path="/raporlar" element={<ReportsPage />} />
           <Route path="/sifre-degistir" element={<ChangePasswordScreen />} />
           <Route path="/analysis/:reportId" element={<AnalysisDetail />} />
           <Route path="/analysis/cumulative/:studentId" element={<CumulativeAnalysis />} />
