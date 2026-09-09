@@ -85,31 +85,31 @@ export default function StudentDashboard() {
     <div className="w-full space-y-12 animate-in fade-in duration-700 pb-20">
       
       {/* ÜST KARŞILAMA VE HEDEF KARTI */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
         <div className="flex flex-col justify-center gap-2">
-          <h2 className="text-4xl font-black text-slate-900 tracking-tighter uppercase">
+          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 tracking-tighter uppercase">
             Merhaba, <span className="text-cyan-500 italic">{user?.fullName.split(' ')[0]}</span>
           </h2>
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Akademik Gelişim Merkezi</p>
         </div>
 
-        <Card className="rounded-[3rem] border-0 shadow-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-8 relative overflow-hidden group">
+        <Card className="rounded-[2rem] sm:rounded-[3rem] border-0 shadow-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-5 sm:p-8 relative overflow-hidden group">
            <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/10 rounded-full blur-3xl -mr-20 -mt-20"></div>
-           <div className="relative z-10 flex items-center justify-between">
-              <div className="flex items-center gap-6">
-                 <div className="w-16 h-16 rounded-[1.5rem] bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center">
-                    <Target className="h-8 w-8 text-cyan-400" />
+           <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+                 <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-[1.2rem] sm:rounded-[1.5rem] bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center shrink-0">
+                    <Target className="h-6 w-6 sm:h-8 sm:w-8 text-cyan-400" />
                  </div>
-                 <div>
+                 <div className="min-w-0">
                     <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-400 mb-1">Akademik Hedefin</h4>
-                    <p className="font-bold text-lg leading-tight">
+                    <p className="font-bold text-base sm:text-lg leading-tight truncate">
                        {profile?.targetSchoolName ? profile.targetSchoolName : (profile?.targetScore ? `Hedef Puan: ${profile.targetScore}` : 'Henüz hedef belirlenmedi')}
                     </p>
                  </div>
               </div>
               <button 
                 onClick={() => setShowTargetModal(true)}
-                className="bg-white text-slate-900 px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-cyan-400 hover:text-white transition-all shadow-xl shadow-black/20"
+                className="tap-44 min-h-[44px] self-start sm:self-auto bg-white text-slate-900 px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-cyan-400 hover:text-white transition-all shadow-xl shadow-black/20 shrink-0"
               >
                 {profile?.targetSchoolId ? 'Hedefi Güncelle' : 'Hedef Belirle'}
               </button>
@@ -117,22 +117,22 @@ export default function StudentDashboard() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 sm:gap-12">
         <div className="lg:col-span-2 space-y-8">
            <h3 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3"><FileBarChart2 className="h-6 w-6 text-cyan-500" /> Analiz Raporlarım</h3>
            {reports.length === 0 ? (
-             <Card className="rounded-[4rem] border-2 border-dashed border-slate-200 bg-slate-50/50 p-24 text-center">
+             <Card className="rounded-[3rem] sm:rounded-[4rem] border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 sm:p-24 text-center">
                 <p className="text-slate-400 font-black text-[10px] uppercase tracking-[0.4em]">Henüz bir analiz raporun bulunmuyor.</p>
              </Card>
            ) : (
              <div className="grid grid-cols-1 gap-4">
                 {reports.map(report => (
-                  <Card key={report.id} onClick={() => navigate(`/analysis/${report.id}`)} className="rounded-[2.5rem] border-0 shadow-lg hover:shadow-xl transition-all bg-white group cursor-pointer overflow-hidden">
-                    <CardContent className="p-8 flex items-center justify-between">
-                       <div className="flex items-center gap-6">
-                          <div className="w-14 h-14 bg-cyan-50 text-cyan-600 rounded-2xl flex items-center justify-center"><FileBarChart2 className="h-6 w-6" /></div>
-                          <div>
-                             <h4 className="text-lg font-black text-slate-900 tracking-tight">{report.examTitle}</h4>
+                  <Card key={report.id} onClick={() => navigate(`/analysis/${report.id}`)} className="rounded-[2rem] sm:rounded-[2.5rem] border-0 shadow-lg hover:shadow-xl transition-all bg-white group cursor-pointer overflow-hidden">
+                    <CardContent className="p-5 sm:p-8 flex items-center justify-between">
+                       <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+                          <div className="w-12 h-12 sm:w-14 sm:h-14 bg-cyan-50 text-cyan-600 rounded-2xl flex items-center justify-center shrink-0"><FileBarChart2 className="h-6 w-6" /></div>
+                          <div className="min-w-0">
+                             <h4 className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate">{report.examTitle}</h4>
                              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">
                                 {new Date(report.processedAt).toLocaleDateString('tr-TR')} • {report.intendedExamCount} Deneme Verisi
                              </p>

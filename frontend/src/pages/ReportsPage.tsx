@@ -88,8 +88,8 @@ export default function ReportsPage() {
       <div className="w-full space-y-8 animate-in fade-in duration-500 pb-20">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex flex-col gap-2">
-            <h2 className="text-4xl font-black text-slate-900 tracking-tighter flex items-center gap-3">
-              <FileBarChart2 className="h-8 w-8 text-cyan-500" />
+            <h2 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tighter flex items-center gap-3">
+              <FileBarChart2 className="h-7 w-7 sm:h-8 sm:w-8 text-cyan-500" />
               Analiz <span className="text-cyan-500 italic">Raporlarım</span>
             </h2>
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">
@@ -99,7 +99,7 @@ export default function ReportsPage() {
           {reports.length > 0 && (
             <button
               onClick={() => navigate(`/analysis/cumulative/${user.id}`)}
-              className="tap-44 bg-cyan-600 text-white px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-cyan-700 transition-all shadow-xl shadow-cyan-100 flex items-center gap-2"
+              className="tap-44 self-start md:self-auto bg-cyan-600 text-white px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-cyan-700 transition-all shadow-xl shadow-cyan-100 flex items-center gap-2"
             >
               <Layers className="h-4 w-4" /> Gelişim Dosyası
             </button>
@@ -107,7 +107,7 @@ export default function ReportsPage() {
         </div>
 
         {reports.length === 0 ? (
-          <Card className="rounded-[3rem] border-2 border-dashed border-slate-200 bg-slate-50/50 p-24 text-center">
+          <Card className="rounded-[3rem] border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 sm:p-24 text-center">
             <Info className="h-10 w-10 text-slate-300 mx-auto mb-4" />
             <p className="text-slate-400 font-black text-[10px] uppercase tracking-[0.4em]">
               Henüz bir analiz raporun bulunmuyor.
@@ -121,19 +121,19 @@ export default function ReportsPage() {
                 onClick={() => navigate(`/analysis/${report.id}`)}
                 className="rounded-[2.5rem] border-0 shadow-lg hover:shadow-xl transition-all bg-white group cursor-pointer overflow-hidden"
               >
-                <CardContent className="p-8 flex items-center justify-between">
-                  <div className="flex items-center gap-6">
-                    <div className="w-14 h-14 bg-cyan-50 text-cyan-600 rounded-2xl flex items-center justify-center">
-                      <FileBarChart2 className="h-6 w-6" />
+                <CardContent className="p-5 sm:p-8 flex items-center justify-between">
+                  <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 bg-cyan-50 text-cyan-600 rounded-2xl flex items-center justify-center shrink-0">
+                      <FileBarChart2 className="h-5 w-5 sm:h-6 sm:w-6" />
                     </div>
-                    <div>
-                      <h4 className="text-lg font-black text-slate-900 tracking-tight">{report.examTitle}</h4>
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">
+                    <div className="min-w-0">
+                      <h4 className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate">{report.examTitle}</h4>
+                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1 truncate">
                         {new Date(report.processedAt).toLocaleDateString("tr-TR")} • {report.intendedExamCount} Deneme Verisi
                       </p>
                     </div>
                   </div>
-                  <ChevronRight className="h-6 w-6 text-slate-300 group-hover:text-cyan-500 transition-colors" />
+                  <ChevronRight className="h-6 w-6 text-slate-300 group-hover:text-cyan-500 transition-colors shrink-0" />
                 </CardContent>
               </Card>
             ))}
@@ -149,8 +149,8 @@ export default function ReportsPage() {
   return (
     <div className="w-full space-y-8 animate-in fade-in duration-500 pb-20">
       <div className="flex flex-col gap-2">
-        <h2 className="text-4xl font-black text-slate-900 tracking-tighter flex items-center gap-3">
-          <FileBarChart2 className="h-8 w-8 text-blue-500" />
+        <h2 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tighter flex items-center gap-3">
+          <FileBarChart2 className="h-7 w-7 sm:h-8 sm:w-8 text-blue-500" />
           Analiz <span className="text-blue-500 italic">Raporları</span>
         </h2>
         <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">
@@ -184,14 +184,14 @@ export default function ReportsPage() {
                       : "border-slate-100 bg-white hover:border-slate-200"
                   }`}
                 >
-                  <div>
-                    <h5 className="font-black text-sm text-slate-900 tracking-tight">{student.fullName}</h5>
-                    <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
+                  <div className="min-w-0">
+                    <h5 className="font-black text-sm text-slate-900 tracking-tight truncate">{student.fullName}</h5>
+                    <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-0.5 truncate">
                       {student.email}
                     </p>
                   </div>
                   {selectedStudentId === student.id && (
-                    <div className="w-2 h-2 rounded-full bg-blue-500"></div>
+                    <div className="w-2 h-2 rounded-full bg-blue-500 shrink-0 ml-2"></div>
                   )}
                 </div>
               ))}
@@ -202,7 +202,7 @@ export default function ReportsPage() {
         {/* SAĞ: Seçilen Öğrencinin Raporları */}
         <div className="lg:col-span-2 space-y-6">
           {!selectedStudentId ? (
-            <Card className="rounded-[3rem] border-2 border-dashed border-slate-200 bg-slate-50/50 p-24 text-center">
+            <Card className="rounded-[3rem] border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 sm:p-24 text-center">
               <Info className="h-10 w-10 text-slate-300 mx-auto mb-4" />
               <p className="text-slate-400 font-black text-[10px] uppercase tracking-[0.4em]">
                 Soldan bir öğrenci seçerek analiz raporlarını görüntüleyin.
@@ -210,7 +210,7 @@ export default function ReportsPage() {
             </Card>
           ) : (
             <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
                 <div>
                   <h4 className="text-lg font-black text-slate-900 tracking-tight">
                     {selectedStudent?.fullName}
@@ -222,7 +222,7 @@ export default function ReportsPage() {
                 {reports.length > 0 && (
                   <button
                     onClick={() => navigate(`/analysis/cumulative/${selectedStudentId}`)}
-                    className="tap-44 bg-indigo-600 text-white px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100 flex items-center gap-2"
+                    className="tap-44 self-start sm:self-auto bg-indigo-600 text-white px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100 flex items-center gap-2"
                   >
                     <Layers className="h-4 w-4" /> Gelişim Dosyası
                   </button>
@@ -235,7 +235,7 @@ export default function ReportsPage() {
                   <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Raporlar yükleniyor…</p>
                 </div>
               ) : reports.length === 0 ? (
-                <Card className="rounded-[3rem] border-2 border-dashed border-slate-200 bg-slate-50/50 p-20 text-center">
+                <Card className="rounded-[3rem] border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 sm:p-20 text-center">
                   <Info className="h-8 w-8 text-slate-300 mx-auto mb-3" />
                   <p className="text-slate-400 font-black text-[10px] uppercase tracking-widest">
                     Bu öğrenciye ait onaylanmış veya bekleyen analiz raporu bulunmuyor.
@@ -251,16 +251,16 @@ export default function ReportsPage() {
                         report.status === "PROCESSING" ? "opacity-60 pointer-events-none" : ""
                       }`}
                     >
-                      <CardContent className="p-7 flex items-center justify-between">
-                        <div className="flex items-center gap-6">
-                          <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${
+                      <CardContent className="p-5 sm:p-7 flex items-center justify-between">
+                        <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+                          <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shrink-0 ${
                             report.status === "PROCESSING" ? "bg-blue-50 text-blue-500 animate-spin" : "bg-slate-50 text-slate-900"
                           }`}>
-                            <FileBarChart2 className="h-6 w-6" />
+                            <FileBarChart2 className="h-5 w-5 sm:h-6 sm:w-6" />
                           </div>
-                          <div>
-                            <div className="flex items-center gap-3">
-                              <h4 className="text-lg font-black text-slate-900 tracking-tight">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+                              <h4 className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate">
                                 {report.examTitle}
                               </h4>
                               <span

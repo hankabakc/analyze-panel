@@ -340,7 +340,7 @@ export default function ManagerDashboard() {
   }
 
   return (
-    <div className="flex min-h-[80vh] gap-12 animate-in fade-in duration-700">
+    <div className="flex flex-col lg:flex-row min-h-[80vh] gap-8 lg:gap-12 animate-in fade-in duration-700">
       {/* TEK SEFERLİK ŞİFRE GÖSTERİM MODALI (T-010 / T-013 / K3, K4) */}
       {createdUserInfo && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
@@ -390,10 +390,10 @@ export default function ManagerDashboard() {
               </div>
 
               {/* Şifre */}
-              <div className="bg-emerald-50/60 rounded-2xl p-4 border border-emerald-100 flex items-center justify-between">
+              <div className="bg-emerald-50/50 rounded-2xl p-4 border border-emerald-100 flex items-center justify-between">
                 <div>
-                  <p className="text-[9px] font-black text-emerald-700 uppercase tracking-widest">Geçici Şifre (Tek Seferlik)</p>
-                  <p className="text-base font-black text-slate-900 font-mono tracking-wider">{createdUserInfo.password}</p>
+                  <p className="text-[9px] font-black text-emerald-700 uppercase tracking-widest">İlk Giriş Şifresi</p>
+                  <p className="text-sm font-black text-emerald-900 font-mono tracking-wider">{createdUserInfo.password}</p>
                 </div>
                 <button
                   type="button"
@@ -418,13 +418,13 @@ export default function ManagerDashboard() {
       )}
 
       {/* SaaS SIDEBAR */}
-      <aside className="w-80 shrink-0 space-y-8">
-        <div className="bg-white rounded-[3rem] p-4 shadow-xl shadow-slate-100/50 border border-slate-50">
-          <div className="p-6 mb-4">
+      <aside className="w-full lg:w-80 shrink-0 space-y-6 lg:space-y-8">
+        <div className="bg-white rounded-[2.5rem] sm:rounded-[3rem] p-4 shadow-xl shadow-slate-100/50 border border-slate-50">
+          <div className="p-4 sm:p-6 mb-2 sm:mb-4">
              <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.4em] mb-2">Yönetim Paneli</p>
              <h3 className="text-xl font-black text-slate-900 tracking-tighter">Navigasyon</h3>
           </div>
-          <div className="space-y-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-2">
             <SidebarItem id="OVERVIEW" label="Genel Bakış" icon={LayoutDashboard} />
             <SidebarItem id="CREATE_USER" label="Kullanıcı Ekle" icon={UserPlus} />
             <SidebarItem id="PAIRING" label="Eşleştirme Merkezi" icon={Link2} />
@@ -434,9 +434,9 @@ export default function ManagerDashboard() {
         </div>
 
         {/* Bilgi Kartı (Sidebar altı) */}
-        <div className="bg-slate-900 rounded-[3rem] p-10 text-white relative overflow-hidden group">
+        <div className="bg-slate-900 rounded-[2.5rem] sm:rounded-[3rem] p-6 sm:p-10 text-white relative overflow-hidden group">
            <div className="absolute top-0 right-0 w-32 h-32 bg-cyan-500/10 rounded-full blur-3xl group-hover:bg-cyan-500/20 transition-all"></div>
-           <ShieldAlert className="h-10 w-10 text-cyan-400 mb-6" />
+           <ShieldAlert className="h-8 w-8 sm:h-10 sm:w-10 text-cyan-400 mb-4 sm:mb-6" />
            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-cyan-400/80 mb-2">Hesap Yönetimi</p>
            <p className="text-xs font-bold leading-relaxed text-slate-300">
              Yeni öğretmen ve öğrenci hesapları SMS OTP ile anında aktifleşir.
@@ -445,14 +445,14 @@ export default function ManagerDashboard() {
       </aside>
 
       {/* ANA İÇERİK ALANI */}
-      <main className="flex-1">
+      <main className="flex-1 min-w-0">
         {activeTab === "OVERVIEW" && (
           <div className="space-y-8 animate-in slide-in-from-right-10 duration-500">
-             <h2 className="text-4xl font-black text-slate-900 tracking-tighter">Sistem <span className="text-cyan-500 italic">Özeti</span></h2>
-             <div className="grid grid-cols-2 gap-8">
-                <Card className="rounded-[3rem] border-0 shadow-xl p-10 bg-white">
+             <h2 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tighter">Sistem <span className="text-cyan-500 italic">Özeti</span></h2>
+             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8">
+                <Card className="rounded-[2.5rem] sm:rounded-[3rem] border-0 shadow-xl p-6 sm:p-10 bg-white">
                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Aktif Kullanıcı Sayısı</p>
-                   <p className="text-5xl font-black text-slate-900 tracking-tighter">
+                   <p className="text-4xl sm:text-5xl font-black text-slate-900 tracking-tighter">
                      {activeTeachers.length + activeStudents.length}
                    </p>
                    <div className="mt-4 flex gap-4 text-xs font-bold text-slate-500">
@@ -461,9 +461,9 @@ export default function ManagerDashboard() {
                      <span>Öğrenci: <b className="text-slate-900">{activeStudents.length}</b></span>
                    </div>
                 </Card>
-                <Card className="rounded-[3rem] border-0 shadow-xl p-10 bg-slate-900 text-white">
+                <Card className="rounded-[2.5rem] sm:rounded-[3rem] border-0 shadow-xl p-6 sm:p-10 bg-slate-900 text-white">
                    <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest mb-4">Eşleşme Bekleyenler</p>
-                   <p className="text-5xl font-black tracking-tighter">{unpairedStudents.length}</p>
+                   <p className="text-4xl sm:text-5xl font-black tracking-tighter">{unpairedStudents.length}</p>
                    <div className="mt-4 text-xs font-bold text-slate-400">
                      <span>Eşleşmemiş Öğrenci Sayısı</span>
                    </div>

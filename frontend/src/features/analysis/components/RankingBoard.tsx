@@ -62,7 +62,7 @@ export function RankingBoard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-baseline justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 sm:gap-4">
         <h3 className="text-xl font-black tracking-tight text-slate-900">Deneme Sıralaması</h3>
         <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">
           {toplamKatilimci} katılımcı · onaylı denemelerin net ortalaması
@@ -86,7 +86,7 @@ export function RankingBoard() {
               {group.entries.map((r) => (
                 <li
                   key={`${group.classId ?? "unassigned"}-${r.rank}`}
-                  className={`flex items-center justify-between gap-4 px-8 py-4 ${
+                  className={`flex items-center justify-between gap-3 sm:gap-4 px-4 sm:px-8 py-4 ${
                     r.isSelf ? "bg-cyan-50" : ""
                   }`}
                 >
