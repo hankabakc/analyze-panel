@@ -344,6 +344,50 @@ export interface PsychTestResultDto {
   traitScore?: number | null;
 }
 
+export interface MyPsychTestAssignmentDto {
+  id: string;
+  testCode: string;
+  testTitle: string;
+  status: 'PENDING' | 'COMPLETED';
+  assignedAt: string;
+  completedAt: string | null;
+}
+
+export interface PsychTestOptionDto {
+  value: number;
+  label: string;
+}
+
+export interface PsychTestItemDto {
+  itemNo: number;
+  text: string;
+  section: string;
+  options: PsychTestOptionDto[];
+}
+
+export interface PsychTestScaleInfoDto {
+  testCode: string;
+  title: string;
+  description: string;
+  items: PsychTestItemDto[];
+}
+
+export interface PsychTestAnswerItemDto {
+  itemNo: number;
+  answer: number;
+}
+
+export interface SubmitPsychTestPayload {
+  answers: PsychTestAnswerItemDto[];
+}
+
+export interface PsychTestSubmitResponseDto {
+  id: string;
+  status: string;
+  completedAt: string;
+  message: string;
+}
+
 export const psychTestsApi = {
   // Yöneticinin öğrencilere psikolojik test atamasını sağlar (T-052A / T-052B)
   assignTest: (payload: AssignPsychTestPayload) =>
@@ -352,6 +396,18 @@ export const psychTestsApi = {
   // Yöneticinin tüm test atama ve sonuçlarını listelemesini sağlar (T-052A / T-052B)
   getAllResults: () =>
     api.get<ApiResponse<PsychTestResultDto[]>>('/psych-tests/results'),
+
+  // Öğrencinin kendisine atanan testleri listelemesini sağlar (T-052A / T-052C)
+  getMyAssignments: () =>
+    api.get<ApiResponse<MyPsychTestAssignmentDto[]>>('/psych-tests/my-assignments'),
+
+  // Bir psikolojik ölçeğin madde ve seçenek metinlerini getirir (T-052A / T-052C)
+  getScaleItems: (testCode: string = 'STAI') =>
+    api.get<ApiResponse<PsychTestScaleInfoDto>>(`/psych-tests/items?testCode=${testCode}`),
+
+  // Öğrencinin doldurduğu test cevaplarını teslim etmesini sağlar (T-052A / T-052C)
+  submitTest: (id: string, payload: SubmitPsychTestPayload) =>
+    api.post<ApiResponse<PsychTestSubmitResponseDto>>(`/psych-tests/assignments/${id}/submit`, payload),
 };
 
 export default api;

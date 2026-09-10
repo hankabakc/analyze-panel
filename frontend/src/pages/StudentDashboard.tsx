@@ -1,10 +1,18 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { membershipApi, analysisApi, studyPlansApi, type StudyPlanDto } from "@/lib/api";
+import { 
+  membershipApi, 
+  analysisApi, 
+  studyPlansApi, 
+  psychTestsApi,
+  type StudyPlanDto, 
+  type MyPsychTestAssignmentDto 
+} from "@/lib/api";
+import { StudentPsychTestModal } from "@/features/psychtest/components/StudentPsychTestModal";
 import { useAuth } from "@/lib/auth-context";
 import type { User } from "@/lib/types";
 import { toast } from "sonner";
-import { Briefcase, FileBarChart2, ChevronRight, Target, School, Search, Trophy, X, MapPin, Calendar, CheckCircle, CheckCircle2, Clock, BookOpen, AlertCircle, Loader2 } from "lucide-react";
+import { Briefcase, FileBarChart2, ChevronRight, Target, School, Search, Trophy, X, MapPin, Calendar, CheckCircle, CheckCircle2, Clock, BookOpen, AlertCircle, Loader2, ClipboardCheck } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 
 export default function StudentDashboard() {
@@ -14,6 +22,11 @@ export default function StudentDashboard() {
   const [reports, setReports] = useState<any[]>([]);
   const [profile, setProfile] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  // Psikolojik Ölçek State'leri (T-052C)
+  const [psychAssignments, setPsychAssignments] = useState<MyPsychTestAssignmentDto[]>([]);
+  const [isLoadingPsych, setIsLoadingPsych] = useState(true);
+  const [activePsychAssignment, setActivePsychAssignment] = useState<MyPsychTestAssignmentDto | null>(null);
   
   // Çalışma Planı State'leri (T-050C)
   const [studyPlans, setStudyPlans] = useState<StudyPlanDto[]>([]);
@@ -29,22 +42,25 @@ export default function StudentDashboard() {
   const fetchData = async () => {
     if (!user) return;
     try {
-      const [teachersRes, reportsRes, profileRes, studyPlansRes] = await Promise.all([
+      const [teachersRes, reportsRes, profileRes, studyPlansRes, psychRes] = await Promise.all([
         membershipApi.getMyTeachers(),
         analysisApi.getStudentReports(user.id),
         analysisApi.getProfile(),
-        studyPlansApi.getPlansForStudent(user.id)
+        studyPlansApi.getPlansForStudent(user.id),
+        psychTestsApi.getMyAssignments()
       ]);
       
       if (teachersRes.data.success) setTeachers(teachersRes.data.data);
       if (reportsRes.data.success) setReports(reportsRes.data.data);
       if (profileRes.data.success) setProfile(profileRes.data.data);
       if (studyPlansRes.data.success) setStudyPlans(studyPlansRes.data.data);
+      if (psychRes.data.success) setPsychAssignments(psychRes.data.data);
     } catch (error) {
       toast.error("Verileriniz yüklenirken bir hata oluştu.");
     } finally {
       setIsLoading(false);
       setIsLoadingPlans(false);
+      setIsLoadingPsych(false);
     }
   };
 
@@ -301,6 +317,104 @@ export default function StudentDashboard() {
             )}
           </div>
 
+          {/* PSİKOLOJİK ÖLÇEKLERİM BÖLÜMÜ (T-052C) */}
+          <div className="space-y-6">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+                <ClipboardCheck className="h-6 w-6 text-cyan-500" /> Psikolojik Ölçeklerim
+              </h3>
+              {psychAssignments.length > 0 && (
+                <span className="text-xs font-bold text-slate-400">
+                  Toplam {psychAssignments.length} Ölçek
+                </span>
+              )}
+            </div>
+
+            {isLoadingPsych ? (
+              <Card className="rounded-[2.5rem] border border-slate-100 bg-white p-12 text-center shadow-sm">
+                <div className="flex flex-col items-center justify-center gap-3">
+                  <Loader2 className="h-8 w-8 animate-spin text-cyan-500" />
+                  <p className="text-xs font-black uppercase tracking-widest text-slate-400">Ölçekler Yükleniyor...</p>
+                </div>
+              </Card>
+            ) : psychAssignments.length === 0 ? (
+              <Card className="rounded-[2.5rem] sm:rounded-[3rem] border-2 border-dashed border-slate-200 bg-slate-50/50 p-10 sm:p-14 text-center">
+                <p className="text-slate-400 font-black text-xs uppercase tracking-widest">
+                  Henüz sana atanmış bir psikolojik test veya ölçek bulunmuyor.
+                </p>
+              </Card>
+            ) : (
+              <div className="space-y-4" data-testid="psych-tests-section">
+                {psychAssignments.map(assignment => {
+                  const isCompleted = assignment.status === "COMPLETED";
+                  const formattedDate = new Date(assignment.assignedAt).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
+                  const completedDate = assignment.completedAt ? new Date(assignment.completedAt).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }) : null;
+
+                  return (
+                    <Card
+                      key={assignment.id}
+                      data-testid={`psych-assignment-${assignment.id}`}
+                      className="rounded-[2rem] border border-slate-200/80 bg-white shadow-sm hover:shadow-md transition-all overflow-hidden"
+                    >
+                      <CardContent className="p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
+                            isCompleted ? "bg-emerald-50 text-emerald-600" : "bg-cyan-50 text-cyan-600"
+                          }`}>
+                            <ClipboardCheck className="h-6 w-6" />
+                          </div>
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-2.5 flex-wrap">
+                              <h4 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+                                {assignment.testTitle || assignment.testCode}
+                              </h4>
+                              {isCompleted ? (
+                                <span 
+                                  data-testid={`assignment-completed-badge-${assignment.id}`}
+                                  className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60 flex items-center gap-1"
+                                >
+                                  <CheckCircle className="h-3.5 w-3.5 text-emerald-600" /> Tamamlandı
+                                </span>
+                              ) : (
+                                <span 
+                                  data-testid={`assignment-pending-badge-${assignment.id}`}
+                                  className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200/60 flex items-center gap-1"
+                                >
+                                  <Clock className="h-3.5 w-3.5 text-amber-600" /> Bekliyor
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                              Atanma Tarihi: {formattedDate}
+                              {completedDate && ` • Tamamlanma: ${completedDate}`}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end shrink-0 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                          {isCompleted ? (
+                            <span className="tap-44 min-h-[44px] px-4 py-2 text-xs font-black text-slate-400 flex items-center gap-1.5">
+                              <CheckCircle className="h-4 w-4 text-emerald-600" /> Yanıtlandı
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid={`start-test-btn-${assignment.id}`}
+                              onClick={() => setActivePsychAssignment(assignment)}
+                              className="tap-44 min-h-[44px] px-6 py-2.5 bg-cyan-500 hover:bg-cyan-600 active:bg-cyan-700 text-white rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-sm shadow-cyan-500/20 flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-none"
+                            >
+                              Testi Doldur
+                            </button>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* ANALİZ RAPORLARIM BÖLÜMÜ */}
           <div className="space-y-6">
             <h3 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3"><FileBarChart2 className="h-6 w-6 text-cyan-500" /> Analiz Raporlarım</h3>
@@ -405,6 +519,20 @@ export default function StudentDashboard() {
               </div>
            </div>
         </div>
+      )}
+
+      {/* PSİKOLOJİK TEST DOLDURMA MODALI (T-052C) */}
+      {activePsychAssignment && (
+        <StudentPsychTestModal
+          assignmentId={activePsychAssignment.id}
+          testCode={activePsychAssignment.testCode}
+          testTitle={activePsychAssignment.testTitle}
+          isOpen={!!activePsychAssignment}
+          onClose={() => setActivePsychAssignment(null)}
+          onSuccess={() => {
+            fetchData();
+          }}
+        />
       )}
     </div>
   );
