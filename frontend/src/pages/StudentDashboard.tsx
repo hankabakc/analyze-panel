@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { membershipApi, analysisApi } from "@/lib/api";
+import { membershipApi, analysisApi, studyPlansApi, type StudyPlanDto } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { User } from "@/lib/types";
 import { toast } from "sonner";
-import { Briefcase, FileBarChart2, ChevronRight, Target, School, Search, Trophy, X, MapPin } from "lucide-react";
+import { Briefcase, FileBarChart2, ChevronRight, Target, School, Search, Trophy, X, MapPin, Calendar, CheckCircle, CheckCircle2, Clock, BookOpen, AlertCircle, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 
 export default function StudentDashboard() {
@@ -15,6 +15,11 @@ export default function StudentDashboard() {
   const [profile, setProfile] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   
+  // Çalışma Planı State'leri (T-050C)
+  const [studyPlans, setStudyPlans] = useState<StudyPlanDto[]>([]);
+  const [isLoadingPlans, setIsLoadingPlans] = useState(true);
+  const [completingItemIds, setCompletingItemIds] = useState<string[]>([]);
+
   // Hedef Belirleme Modal State'leri
   const [showTargetModal, setShowTargetModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -24,19 +29,54 @@ export default function StudentDashboard() {
   const fetchData = async () => {
     if (!user) return;
     try {
-      const [teachersRes, reportsRes, profileRes] = await Promise.all([
+      const [teachersRes, reportsRes, profileRes, studyPlansRes] = await Promise.all([
         membershipApi.getMyTeachers(),
         analysisApi.getStudentReports(user.id),
-        analysisApi.getProfile()
+        analysisApi.getProfile(),
+        studyPlansApi.getPlansForStudent(user.id)
       ]);
       
       if (teachersRes.data.success) setTeachers(teachersRes.data.data);
       if (reportsRes.data.success) setReports(reportsRes.data.data);
       if (profileRes.data.success) setProfile(profileRes.data.data);
+      if (studyPlansRes.data.success) setStudyPlans(studyPlansRes.data.data);
     } catch (error) {
       toast.error("Verileriniz yüklenirken bir hata oluştu.");
     } finally {
       setIsLoading(false);
+      setIsLoadingPlans(false);
+    }
+  };
+
+  const handleCompleteItem = async (itemId: string) => {
+    if (completingItemIds.includes(itemId)) return;
+
+    setCompletingItemIds(prev => [...prev, itemId]);
+    try {
+      const res = await studyPlansApi.completeItem(itemId);
+      if (res.data.success) {
+        const updatedItem = res.data.data;
+        // İstemci zaman damgası uydurmaz, sunucudan dönen completedAt kullanılır (APP-01 §2.1)
+        setStudyPlans(prevPlans =>
+          prevPlans.map(plan => {
+            if (plan.items.some(item => item.id === itemId)) {
+              return {
+                ...plan,
+                items: plan.items.map(item =>
+                  item.id === itemId ? updatedItem : item
+                )
+              };
+            }
+            return plan;
+          })
+        );
+        toast.success("Tebrikler! Görev tamamlandı olarak işaretlendi.");
+      }
+    } catch (error: any) {
+      const msg = error.response?.data?.message || "Görev işaretlenirken bir hata oluştu.";
+      toast.error(msg);
+    } finally {
+      setCompletingItemIds(prev => prev.filter(id => id !== itemId));
     }
   };
 
@@ -118,8 +158,152 @@ export default function StudentDashboard() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 sm:gap-12">
-        <div className="lg:col-span-2 space-y-8">
-           <h3 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3"><FileBarChart2 className="h-6 w-6 text-cyan-500" /> Analiz Raporlarım</h3>
+        <div className="lg:col-span-2 space-y-12">
+          {/* ÇALIŞMA PLANIM BÖLÜMÜ (T-050C) */}
+          <div className="space-y-6">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+                <Calendar className="h-6 w-6 text-cyan-500" /> Çalışma Planım
+              </h3>
+              {studyPlans.length > 0 && (
+                <span className="text-xs font-bold text-slate-400">
+                  Toplam {studyPlans.length} Plan
+                </span>
+              )}
+            </div>
+
+            {isLoadingPlans ? (
+              <Card className="rounded-[2.5rem] border border-slate-100 bg-white p-12 text-center shadow-sm">
+                <div className="flex flex-col items-center justify-center gap-3">
+                  <Loader2 className="h-8 w-8 animate-spin text-cyan-500" />
+                  <p className="text-xs font-black uppercase tracking-widest text-slate-400">Çalışma Planları Yükleniyor...</p>
+                </div>
+              </Card>
+            ) : studyPlans.length === 0 ? (
+              <Card className="rounded-[2.5rem] sm:rounded-[3rem] border-2 border-dashed border-slate-200 bg-slate-50/50 p-10 sm:p-14 text-center">
+                <p className="text-slate-400 font-black text-xs uppercase tracking-widest">
+                  Henüz sana atanmış bir çalışma planı bulunmuyor.
+                </p>
+              </Card>
+            ) : (
+              <div className="space-y-4">
+                {studyPlans.map(plan => {
+                  const completedCount = plan.items.filter(i => i.completedAt).length;
+                  const totalCount = plan.items.length;
+                  const isAllCompleted = totalCount > 0 && completedCount === totalCount;
+                  const isPastDue = new Date(plan.dueDate + 'T23:59:59') < new Date();
+
+                  return (
+                    <Card
+                      key={plan.id}
+                      className="rounded-[2rem] border border-slate-200/80 bg-white shadow-sm hover:shadow-md transition-all overflow-hidden"
+                    >
+                      <CardContent className="p-5 sm:p-7 space-y-4">
+                        {/* Plan Başlık Çubuğu */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                          <div className="flex items-center gap-2.5">
+                            <Calendar className="h-4 w-4 text-cyan-600 shrink-0" />
+                            <span className="font-black text-sm text-slate-900">
+                              Teslim Tarihi: {new Date(plan.dueDate).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {isPastDue && !isAllCompleted && (
+                              <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-rose-50 text-rose-700 border border-rose-200/60 flex items-center gap-1">
+                                <AlertCircle className="h-3.5 w-3.5" /> Süresi Geçti
+                              </span>
+                            )}
+                            <span className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
+                              isAllCompleted
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200/60"
+                                : "bg-cyan-50 text-cyan-700 border border-cyan-200/60"
+                            }`}>
+                              {isAllCompleted ? (
+                                <>
+                                  <CheckCircle className="h-3.5 w-3.5 text-emerald-600" /> Tamamlandı
+                                </>
+                              ) : (
+                                <>
+                                  <Clock className="h-3.5 w-3.5 text-cyan-600" /> {completedCount}/{totalCount} Tamamlandı
+                                </>
+                              )}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Plan Kalemleri Listesi */}
+                        <div className="space-y-2.5">
+                          {plan.items.map(item => {
+                            const isCompleted = !!item.completedAt;
+                            const isCompleting = completingItemIds.includes(item.id);
+
+                            return (
+                              <div
+                                key={item.id}
+                                className={`p-3.5 sm:p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all ${
+                                  isCompleted
+                                    ? "bg-slate-50/60 border-slate-100"
+                                    : "bg-white border-slate-200/70 hover:border-cyan-200 shadow-xs"
+                                }`}
+                              >
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                    isCompleted ? "bg-emerald-100 text-emerald-700" : "bg-cyan-50 text-cyan-600"
+                                  }`}>
+                                    <BookOpen className="h-4 w-4" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <h5 className={`font-bold text-sm truncate ${
+                                      isCompleted ? "text-slate-500 line-through decoration-slate-300" : "text-slate-900"
+                                    }`} title={item.topicName}>
+                                      {item.topicName}
+                                    </h5>
+                                    <p className="text-[11px] font-black text-slate-500">
+                                      Hedef: <span className="text-cyan-600 font-bold">{item.questionCount} Soru</span>
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center justify-end shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                                  {isCompleted ? (
+                                    <span className="tap-44 min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200/60 text-emerald-700 text-xs font-black flex items-center gap-1.5">
+                                      <CheckCircle className="h-4 w-4 text-emerald-600" /> Çözüldü
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={isCompleting}
+                                      onClick={() => handleCompleteItem(item.id)}
+                                      className="tap-44 min-h-[44px] px-5 py-2 bg-cyan-500 hover:bg-cyan-600 active:bg-cyan-700 text-white rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-sm flex items-center gap-2 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-none"
+                                    >
+                                      {isCompleting ? (
+                                        <>
+                                          <Loader2 className="h-4 w-4 animate-spin" /> İşleniyor...
+                                        </>
+                                      ) : (
+                                        <>
+                                          <CheckCircle2 className="h-4 w-4" /> Çözdüm
+                                        </>
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* ANALİZ RAPORLARIM BÖLÜMÜ */}
+          <div className="space-y-6">
+            <h3 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3"><FileBarChart2 className="h-6 w-6 text-cyan-500" /> Analiz Raporlarım</h3>
            {reports.length === 0 ? (
              <Card className="rounded-[3rem] sm:rounded-[4rem] border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 sm:p-24 text-center">
                 <p className="text-slate-400 font-black text-[10px] uppercase tracking-[0.4em]">Henüz bir analiz raporun bulunmuyor.</p>
@@ -142,8 +326,9 @@ export default function StudentDashboard() {
                     </CardContent>
                   </Card>
                 ))}
-             </div>
-           )}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="lg:col-span-1 space-y-8">
