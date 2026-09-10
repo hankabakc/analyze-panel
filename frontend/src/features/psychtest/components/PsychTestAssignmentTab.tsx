@@ -1,0 +1,421 @@
+import { useState, useEffect, useMemo } from "react";
+import type { User } from "@/lib/types";
+import { psychTestsApi, type PsychTestResultDto } from "@/lib/api";
+import { toast } from "sonner";
+import { 
+  Brain, Clock, CheckCircle2, AlertCircle, Search, 
+  Send, Loader2, CheckSquare, Square, Users, ShieldAlert
+} from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+
+interface PsychTestAssignmentTabProps {
+  students: User[];
+}
+
+type StudentPsychStatus = "NOT_ASSIGNED" | "PENDING" | "COMPLETED";
+
+/**
+ * PsychTestAssignmentTab: Yöneticinin öğrencilere STAI (Durumluk-Sürekli Kaygı Envanteri)
+ * testi atamasını ve tamamlama durumlarını izlemesini sağlayan arayüz bileşeni (T-052B).
+ * 
+ * Güvenlik ve Kurallar:
+ * - APP-03 §4: Özel Nitelikli Kişisel Veri Açık İstisnası. Test atama yetkisi yalnızca MANAGER'a aittir.
+ * - APP-03 §5: Bu ekranda kesinlikle öğrenci test puanları veya kaygı etiketleri gösterilmez.
+ * - IST-02 §4.2: Açık testi olduğu için atlanan öğrenciler isimleriyle kullanıcıya bildirilir.
+ * - IST-02 §1.1 / §3.1: 375×812 ekranda 0 px taşma ve minimum 44×44 px dokunma alanı standartları.
+ */
+export default function PsychTestAssignmentTab({ students }: PsychTestAssignmentTabProps) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedStudentIds, setSelectedStudentIds] = useState<Set<string>>(new Set());
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoadingResults, setIsLoadingResults] = useState(true);
+  const [testResults, setTestResults] = useState<PsychTestResultDto[]>([]);
+  const [skippedStudentNames, setSkippedStudentNames] = useState<string[]>([]);
+
+  /**
+   * loadResults: Yöneticinin görebildiği tüm test atama ve sonuç verilerini çeker.
+   */
+  const loadResults = async () => {
+    try {
+      setIsLoadingResults(true);
+      const res = await psychTestsApi.getAllResults();
+      if (res.data && res.data.data) {
+        setTestResults(res.data.data);
+      }
+    } catch {
+      toast.error("Test durumları yüklenirken bir hata oluştu.");
+    } finally {
+      setIsLoadingResults(false);
+    }
+  };
+
+  useEffect(() => {
+    loadResults();
+  }, []);
+
+  /**
+   * Öğrenci bazlı en güncel STAI durum haritasını oluşturur.
+   */
+  const studentStatusMap = useMemo(() => {
+    const map = new Map<string, StudentPsychStatus>();
+    for (const student of students) {
+      const studentTests = testResults.filter(
+        (r) => r.studentId === student.id && r.testCode === "STAI"
+      );
+      if (studentTests.some((t) => t.status === "PENDING")) {
+        map.set(student.id, "PENDING");
+      } else if (studentTests.some((t) => t.status === "COMPLETED")) {
+        map.set(student.id, "COMPLETED");
+      } else {
+        map.set(student.id, "NOT_ASSIGNED");
+      }
+    }
+    return map;
+  }, [students, testResults]);
+
+  /**
+   * Arama filtresine göre öğrencileri listeler.
+   */
+  const filteredStudents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return students;
+    return students.filter(
+      (s) =>
+        s.fullName.toLowerCase().includes(q) ||
+        (s.email && s.email.toLowerCase().includes(q))
+    );
+  }, [students, searchQuery]);
+
+  /**
+   * "Hepsini Seç" durumu: Filtrelenen tüm öğrenciler seçili mi?
+   */
+  const isAllFilteredSelected = useMemo(() => {
+    if (filteredStudents.length === 0) return false;
+    return filteredStudents.every((s) => selectedStudentIds.has(s.id));
+  }, [filteredStudents, selectedStudentIds]);
+
+  /**
+   * "Hepsini Seç" tetikleyicisi
+   */
+  const handleToggleSelectAll = () => {
+    if (isAllFilteredSelected) {
+      // Filtrelenenleri seçimden çıkar
+      const next = new Set(selectedStudentIds);
+      for (const s of filteredStudents) {
+        next.delete(s.id);
+      }
+      setSelectedStudentIds(next);
+    } else {
+      // Filtrelenenleri seçime ekle
+      const next = new Set(selectedStudentIds);
+      for (const s of filteredStudents) {
+        next.add(s.id);
+      }
+      setSelectedStudentIds(next);
+    }
+  };
+
+  /**
+   * Tekil öğrenci seçimini değiştirir
+   */
+  const handleToggleStudent = (studentId: string) => {
+    const next = new Set(selectedStudentIds);
+    if (next.has(studentId)) {
+      next.delete(studentId);
+    } else {
+      next.add(studentId);
+    }
+    setSelectedStudentIds(next);
+  };
+
+  /**
+   * Seçili öğrencilere STAI testi atar
+   */
+  const handleAssignStai = async () => {
+    if (selectedStudentIds.size === 0 || isSubmitting) return;
+
+    setIsSubmitting(true);
+    setSkippedStudentNames([]);
+
+    try {
+      const studentIdsArray = Array.from(selectedStudentIds);
+      const res = await psychTestsApi.assignTest({
+        testCode: "STAI",
+        studentIds: studentIdsArray,
+      });
+
+      if (res.data && res.data.data) {
+        const { assignedStudentIds, skippedStudentIds, message } = res.data.data;
+
+        // Atlanan öğrencilerin adlarını belirle (IST-02 §4.2)
+        if (skippedStudentIds && skippedStudentIds.length > 0) {
+          const names = skippedStudentIds.map((id) => {
+            const found = students.find((s) => s.id === id);
+            return found ? found.fullName : id;
+          });
+          setSkippedStudentNames(names);
+        }
+
+        if (assignedStudentIds && assignedStudentIds.length > 0) {
+          toast.success(message || `${assignedStudentIds.length} öğrenciye STAI testi atandı.`);
+        } else {
+          toast.info("Seçili tüm öğrencilerde açık test bulunduğu için yeni atama yapılmadı.");
+        }
+
+        // Seçimi temizle ve güncel verileri çek
+        setSelectedStudentIds(new Set());
+        await loadResults();
+      }
+    } catch (err: unknown) {
+      const errorObj = err as { response?: { data?: { message?: string } } };
+      toast.error(errorObj.response?.data?.message || "Test atama işlemi sırasında bir hata oluştu.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 sm:space-y-8 animate-in slide-in-from-right-10 duration-500 max-w-full overflow-hidden">
+      {/* BAŞLIK VE AÇIKLAMA KARTI */}
+      <Card className="rounded-[2.5rem] sm:rounded-[3rem] p-6 sm:p-10 bg-white border border-slate-100 shadow-xl shadow-slate-100/50 relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none"></div>
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 relative z-10">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-50 border border-cyan-200/50 text-cyan-700 text-[10px] font-black tracking-widest uppercase">
+              <Brain className="h-3.5 w-3.5" />
+              <span>Ölçek Altyapısı</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+              Psikolojik Test Yönetimi
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 font-medium max-w-2xl leading-relaxed">
+              Öğrencilere STAI (Durumluk–Sürekli Kaygı Envanteri) testi atayabilir ve doldurma durumlarını takip edebilirsiniz.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 w-full sm:w-auto">
+            <Button
+              type="button"
+              data-testid="send-stai-btn"
+              onClick={handleAssignStai}
+              disabled={isSubmitting || selectedStudentIds.size === 0}
+              className="w-full sm:w-auto tap-44 min-h-[44px] px-6 rounded-2xl bg-cyan-600 hover:bg-cyan-700 text-white font-black text-xs uppercase tracking-widest shadow-lg shadow-cyan-200 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Gönderiliyor...</span>
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4" />
+                  <span>STAI Gönder ({selectedStudentIds.size})</span>
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {/* GİZLİLİK VE KURAL NOTU (APP-03 §4, §5) */}
+        <div className="mt-6 pt-6 border-t border-slate-100 flex items-start gap-3 text-slate-500 text-xs">
+          <ShieldAlert className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong className="text-slate-700">Özel Nitelikli Veri Koruması (APP-03 §4, §5):</strong> Bu ekranda puanlar veya kaygı etiketleri gösterilmez. Yalnızca testin doldurulma durumu (*Atanmadı / Bekliyor / Tamamlandı*) takip edilir.
+          </p>
+        </div>
+      </Card>
+
+      {/* ATLANAN ÖĞRENCİLER UYARI KUTUSU (IST-02 §4.2) */}
+      {skippedStudentNames.length > 0 && (
+        <div 
+          data-testid="skipped-warning"
+          className="p-5 rounded-2xl bg-amber-50/80 border border-amber-200 text-amber-900 animate-in fade-in duration-300 space-y-2"
+        >
+          <div className="flex items-center gap-2 font-black text-xs sm:text-sm uppercase tracking-wider text-amber-800">
+            <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+            <span>Açık Testi Bulunan Öğrenciler Atlandı ({skippedStudentNames.length})</span>
+          </div>
+          <p className="text-xs text-amber-700 leading-relaxed">
+            Aşağıdaki öğrencilerde halihazırda bekleyen/tamamlanmamış açık bir STAI testi bulunduğu için mükerrer atama yapılmadı:
+          </p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {skippedStudentNames.map((name, idx) => (
+              <span 
+                key={idx} 
+                className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-100/80 border border-amber-300 text-amber-900 text-xs font-bold"
+              >
+                {name}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* AKSİYON VE ARAMA ÇUBUĞU */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+        {/* Arama Kutusu */}
+        <div className="relative flex-1 max-w-md">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Input
+            type="text"
+            placeholder="Öğrenci adı veya e-posta ile ara..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-11 h-12 rounded-2xl bg-white border-slate-200 text-sm font-medium focus-visible:ring-2 focus-visible:ring-cyan-500"
+          />
+        </div>
+
+        {/* Hepsini Seç & Sayaç */}
+        <div className="flex items-center justify-between sm:justify-end gap-4">
+          <button
+            type="button"
+            data-testid="select-all-checkbox"
+            onClick={handleToggleSelectAll}
+            className="tap-44 min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-black uppercase tracking-wider shadow-sm transition-all active:scale-95"
+          >
+            {isAllFilteredSelected ? (
+              <CheckSquare className="h-4 w-4 text-cyan-600" />
+            ) : (
+              <Square className="h-4 w-4 text-slate-400" />
+            )}
+            <span>{isAllFilteredSelected ? "Seçimi Kaldır" : "Hepsini Seç"}</span>
+          </button>
+
+          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-slate-100 text-slate-600 text-xs font-bold">
+            <Users className="h-4 w-4 text-slate-400" />
+            <span>Toplam: {filteredStudents.length}</span>
+            {selectedStudentIds.size > 0 && (
+              <span className="text-cyan-700 font-black">({selectedStudentIds.size} seçili)</span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ÖĞRENCİ LİSTESİ */}
+      {isLoadingResults ? (
+        <div className="py-20 flex flex-col items-center justify-center gap-4">
+          <Loader2 className="h-8 w-8 text-cyan-600 animate-spin" />
+          <p className="text-xs font-black uppercase tracking-widest text-slate-400">Veriler Yükleniyor...</p>
+        </div>
+      ) : filteredStudents.length === 0 ? (
+        <Card className="rounded-[2.5rem] p-12 text-center bg-white border border-slate-100 shadow-sm">
+          <Users className="h-12 w-12 text-slate-300 mx-auto mb-4" />
+          <h3 className="text-base font-black text-slate-800 tracking-tight">Kayıtlı Öğrenci Bulunamadı</h3>
+          <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
+            {searchQuery ? "Arama kriterlerinize uygun öğrenci bulunamadı." : "Henüz sisteme eklenmiş bir öğrenci hesabı yok."}
+          </p>
+        </Card>
+      ) : (
+        <Card className="rounded-[2.5rem] bg-white border border-slate-100 shadow-xl shadow-slate-100/50 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[600px] sm:min-w-full">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50/50 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
+                  <th className="py-4 px-6 w-14">Seç</th>
+                  <th className="py-4 px-6">Öğrenci Adı</th>
+                  <th className="py-4 px-6">Sınıf</th>
+                  <th className="py-4 px-6">E-posta</th>
+                  <th className="py-4 px-6 text-right">STAI Durumu</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm font-medium text-slate-700">
+                {filteredStudents.map((student) => {
+                  const isSelected = selectedStudentIds.has(student.id);
+                  const status = studentStatusMap.get(student.id) || "NOT_ASSIGNED";
+
+                  return (
+                    <tr 
+                      key={student.id}
+                      className={`hover:bg-slate-50/60 transition-colors ${
+                        isSelected ? "bg-cyan-50/40" : ""
+                      }`}
+                    >
+                      {/* Seçim Onay Kutusu */}
+                      <td className="py-3 px-6">
+                        <label 
+                          className="tap-44 min-h-[44px] min-w-[44px] -ml-2.5 inline-flex items-center justify-center cursor-pointer"
+                          htmlFor={`checkbox-${student.id}`}
+                        >
+                          <input
+                            type="checkbox"
+                            id={`checkbox-${student.id}`}
+                            data-testid={`student-checkbox-${student.id}`}
+                            checked={isSelected}
+                            onChange={() => handleToggleStudent(student.id)}
+                            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                          />
+                          <div 
+                            className={`w-5 h-5 rounded-lg border flex items-center justify-center transition-all ${
+                              isSelected 
+                                ? "bg-cyan-600 border-cyan-600 text-white shadow-sm" 
+                                : "border-slate-300 bg-white hover:border-slate-400"
+                            }`}
+                          >
+                            {isSelected && <CheckSquare className="h-3.5 w-3.5" />}
+                          </div>
+                        </label>
+                      </td>
+
+                      {/* Öğrenci Adı */}
+                      <td className="py-3 px-6">
+                        <span className="font-bold text-slate-900">{student.fullName}</span>
+                      </td>
+
+                      {/* Sınıf */}
+                      <td className="py-3 px-6">
+                        <span className="inline-flex px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold">
+                          {student.grade ? `${student.grade}. Sınıf` : "Sınıfsız"}
+                        </span>
+                      </td>
+
+                      {/* E-posta */}
+                      <td className="py-3 px-6 text-slate-500 font-mono text-xs">
+                        {student.email}
+                      </td>
+
+                      {/* STAI Durum Rozeti (Puan Kesinlikle Gösterilmez) */}
+                      <td className="py-3 px-6 text-right">
+                        <div className="inline-flex justify-end">
+                          {status === "PENDING" && (
+                            <span 
+                              data-testid={`status-badge-${student.id}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-xs font-black uppercase tracking-wider"
+                            >
+                              <Clock className="h-3.5 w-3.5 text-amber-600" />
+                              <span>Bekliyor</span>
+                            </span>
+                          )}
+
+                          {status === "COMPLETED" && (
+                            <span 
+                              data-testid={`status-badge-${student.id}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-black uppercase tracking-wider"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                              <span>Tamamlandı</span>
+                            </span>
+                          )}
+
+                          {status === "NOT_ASSIGNED" && (
+                            <span 
+                              data-testid={`status-badge-${student.id}`}
+                              className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-xs font-black uppercase tracking-wider"
+                            >
+                              <span>Atanmadı</span>
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

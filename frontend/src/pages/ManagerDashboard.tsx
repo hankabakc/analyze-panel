@@ -6,11 +6,12 @@ import { toast } from "sonner";
 import { 
   ShieldAlert, LayoutDashboard, Link2, 
   ChevronRight, UserPlus, GraduationCap, 
-  Briefcase, ArrowRight, Loader2, Smartphone, KeyRound, Copy, Check, Info, UserMinus, Eye, Clock
+  Briefcase, ArrowRight, Loader2, Smartphone, KeyRound, Copy, Check, Info, UserMinus, Eye, Clock, Brain
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import PsychTestAssignmentTab from "@/features/psychtest/components/PsychTestAssignmentTab";
 
 interface CreatedUserInfo {
   fullName: string;
@@ -22,10 +23,11 @@ interface CreatedUserInfo {
 /**
  * ManagerDashboard: SaaS tarzı, sol navigasyonlu yönetim paneli.
  * T-004 ile "Kullanıcı Ekle" sekmesi ve T-010 ile opsiyonel telefon ve tek seferlik şifre entegre edilmiştir.
+ * T-052B ile "Psikolojik Testler" sekmesi entegre edilmiştir.
  */
 export default function ManagerDashboard() {
   // activeTab: Sol menüdeki aktif sekmeyi takip eder.
-  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY" | "CLASSES">("OVERVIEW");
+  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY" | "CLASSES" | "PSYCH_TESTS">("OVERVIEW");
   
   // State Yönetimi
   const [activeTeachers, setActiveTeachers] = useState<User[]>([]);
@@ -310,13 +312,15 @@ export default function ManagerDashboard() {
    * Sidebar Item Bileşeni: Sol menüdeki her bir butonu temsil eder.
    */
   interface SidebarItemProps {
-    id: "OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY" | "CLASSES";
+    id: "OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY" | "CLASSES" | "PSYCH_TESTS";
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }
 
   const SidebarItem = ({ id, label, icon: Icon }: SidebarItemProps) => (
     <button
+      type="button"
+      data-testid={`sidebar-tab-${id.toLowerCase()}`}
       onClick={() => setActiveTab(id)}
       className={`w-full flex items-center gap-4 px-6 py-4 rounded-2xl transition-all duration-300 group ${
         activeTab === id 
@@ -426,6 +430,7 @@ export default function ManagerDashboard() {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-2">
             <SidebarItem id="OVERVIEW" label="Genel Bakış" icon={LayoutDashboard} />
+            <SidebarItem id="PSYCH_TESTS" label="Psikolojik Testler" icon={Brain} />
             <SidebarItem id="CREATE_USER" label="Kullanıcı Ekle" icon={UserPlus} />
             <SidebarItem id="PAIRING" label="Eşleştirme Merkezi" icon={Link2} />
             <SidebarItem id="CLASSES" label="Sınıflar" icon={GraduationCap} />
@@ -1053,6 +1058,10 @@ export default function ManagerDashboard() {
                )}
              </div>
           </div>
+        )}
+
+        {activeTab === "PSYCH_TESTS" && (
+          <PsychTestAssignmentTab students={activeStudents} />
         )}
       </main>
     </div>

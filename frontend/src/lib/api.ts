@@ -318,4 +318,41 @@ export const studyPlansApi = {
     api.get<ApiResponse<Record<string, number>>>('/study-plans/unseen-count'),
 };
 
+/**
+ * Psikolojik Testler (STAI vb.) Tipleri ve API Nesnesi (T-052A, T-052B)
+ */
+export interface AssignPsychTestPayload {
+  testCode: string;
+  studentIds: string[];
+}
+
+export interface AssignPsychTestResult {
+  assignedStudentIds: string[];
+  skippedStudentIds: string[];
+  message: string;
+}
+
+export interface PsychTestResultDto {
+  id: string;
+  studentId: string;
+  studentName: string;
+  testCode: string;
+  status: 'PENDING' | 'COMPLETED';
+  assignedAt: string;
+  completedAt: string | null;
+  stateScore?: number | null;
+  traitScore?: number | null;
+}
+
+export const psychTestsApi = {
+  // Yöneticinin öğrencilere psikolojik test atamasını sağlar (T-052A / T-052B)
+  assignTest: (payload: AssignPsychTestPayload) =>
+    api.post<ApiResponse<AssignPsychTestResult>>('/psych-tests/assignments', payload),
+
+  // Yöneticinin tüm test atama ve sonuçlarını listelemesini sağlar (T-052A / T-052B)
+  getAllResults: () =>
+    api.get<ApiResponse<PsychTestResultDto[]>>('/psych-tests/results'),
+};
+
 export default api;
+
