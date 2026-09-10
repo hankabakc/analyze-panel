@@ -408,6 +408,10 @@ export const psychTestsApi = {
   // Öğrencinin doldurduğu test cevaplarını teslim etmesini sağlar (T-052A / T-052C)
   submitTest: (id: string, payload: SubmitPsychTestPayload) =>
     api.post<ApiResponse<PsychTestSubmitResponseDto>>(`/psych-tests/assignments/${id}/submit`, payload),
+
+  // Öğretmen veya yöneticinin belirli bir öğrenciye ait psikolojik test sonuçlarını getirmesini sağlar (T-052A / T-052D)
+  getStudentResults: (studentId: string) =>
+    api.get<ApiResponse<PsychTestResultDto[]>>(`/psych-tests/results/student/${studentId}`),
 };
 
 export default api;

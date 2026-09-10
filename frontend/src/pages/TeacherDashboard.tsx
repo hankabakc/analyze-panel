@@ -1,13 +1,14 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { membershipApi, analysisApi, studyPlansApi } from "@/lib/api";
+import { membershipApi, analysisApi, studyPlansApi, psychTestsApi } from "@/lib/api";
 import type { User } from "@/lib/types";
-import type { StudyPlanDto } from "@/lib/api";
+import type { StudyPlanDto, PsychTestResultDto } from "@/lib/api";
 import { toast } from "sonner";
 import { 
   Users, ChevronRight, Upload, FileBarChart2, Info, Sparkles, Layers,
   FileUp, AlertCircle, CheckCircle2, Trash2, Loader2, ArrowRight,
-  Calendar, Plus, ListTodo, CheckCircle, Clock, X, BookOpen, RefreshCw
+  Calendar, Plus, ListTodo, CheckCircle, Clock, X, BookOpen, RefreshCw,
+  Brain
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -49,6 +50,11 @@ export default function TeacherDashboard() {
 
   // T-050D: Öğretmenin öğrencilerine ait okunmamış tamamlanan görev sayıları {studentId: count}
   const [unseenCounts, setUnseenCounts] = useState<Record<string, number>>({});
+
+  // T-052D: Psikolojik Ölçek Sonuçları State'leri
+  const [psychResults, setPsychResults] = useState<PsychTestResultDto[]>([]);
+  const [isLoadingPsychResults, setIsLoadingPsychResults] = useState(false);
+  const [psychResultsForbidden, setPsychResultsForbidden] = useState(false);
 
   // Toplu yükleme state'leri (T-049)
   const [bulkItems, setBulkItems] = useState<BulkUploadItem[]>([]);
@@ -182,12 +188,35 @@ export default function TeacherDashboard() {
     }
   };
 
+  /**
+   * T-052D: Öğrencinin psikolojik ölçek sonuçlarını sunucudan getirir.
+   * Yalnızca öğretmenin aktif eşleştiği öğrenciler için 200 döner, eşleşmemişse 403 döner (ENG-11 §3.1).
+   */
+  const fetchPsychResults = async (studentId: string) => {
+    setIsLoadingPsychResults(true);
+    setPsychResultsForbidden(false);
+    try {
+      const res = await psychTestsApi.getStudentResults(studentId);
+      if (res.data.success) {
+        setPsychResults(res.data.data || []);
+      }
+    } catch (err: any) {
+      if (err?.response?.status === 403) {
+        setPsychResultsForbidden(true);
+      }
+      setPsychResults([]);
+    } finally {
+      setIsLoadingPsychResults(false);
+    }
+  };
+
   const fetchStudentDetails = (studentId: string) => {
     setSelectedStudentId(studentId);
     stopPolling();
     fetchReports(studentId);
     fetchStudyPlans(studentId);
     fetchAvailableTopics(studentId);
+    fetchPsychResults(studentId);
     setIsPlanModalOpen(false);
   };
 
@@ -844,6 +873,7 @@ export default function TeacherDashboard() {
                     <div 
                       key={student.id}
                       role="button"
+                      data-testid={`student-item-${student.id}`}
                       tabIndex={0}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
@@ -1162,6 +1192,147 @@ export default function TeacherDashboard() {
                         </div>
                       )}
                     </div>
+                  </div>
+
+                  {/* Psikolojik Ölçek Sonuçları (T-052D) */}
+                  <div
+                    data-testid="psych-results-section"
+                    className="p-6 sm:p-8 rounded-[2.5rem] sm:rounded-[3rem] border border-slate-100 bg-white/60 backdrop-blur-xl shadow-xl space-y-6"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="p-3 bg-purple-50 text-purple-600 rounded-2xl">
+                          <Brain className="h-6 w-6" />
+                        </div>
+                        <div>
+                          <h3 className="text-lg font-black text-slate-900 tracking-tight">Psikolojik Ölçek Sonuçları</h3>
+                          <p className="text-xs font-bold text-slate-400">STAI Durumluk ve Sürekli Kaygı Envanteri</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {isLoadingPsychResults ? (
+                      <div className="flex justify-center py-8">
+                        <Loader2 className="h-6 w-6 animate-spin text-purple-500" />
+                      </div>
+                    ) : psychResultsForbidden ? (
+                      <div
+                        data-testid="psych-results-forbidden"
+                        className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-3"
+                      >
+                        <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                        <div>
+                          <h4 className="font-bold text-sm text-amber-900">Erişim Yetkisi Yok</h4>
+                          <p className="text-xs text-amber-700 mt-1">
+                            Bu öğrencinin psikolojik ölçek sonuçlarını görüntüleme yetkiniz bulunmamaktadır.
+                          </p>
+                        </div>
+                      </div>
+                    ) : psychResults.length === 0 ? (
+                      <p
+                        data-testid="psych-results-empty"
+                        className="text-center py-8 text-slate-400 text-xs font-black uppercase tracking-widest italic border border-dashed border-slate-200 rounded-2xl p-6"
+                      >
+                        Bu öğrenciye ait henüz bir psikolojik ölçek kaydı bulunmuyor.
+                      </p>
+                    ) : (
+                      <div className="space-y-4">
+                        {psychResults.map((result) => {
+                          const isCompleted = result.status === 'COMPLETED';
+                          return (
+                            <div
+                              key={result.id}
+                              data-testid={`psych-result-card-${result.id}`}
+                              className="p-5 sm:p-6 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-4"
+                            >
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                                <div className="flex items-center gap-3">
+                                  <span className="font-black text-sm text-slate-900">
+                                    {result.testCode === 'STAI' ? 'STAI (Durumluk–Sürekli Kaygı Envanteri)' : result.testCode}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  {isCompleted ? (
+                                    <span
+                                      data-testid="psych-result-completed"
+                                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 flex items-center gap-1.5"
+                                    >
+                                      <CheckCircle className="h-3.5 w-3.5" /> Tamamlandı
+                                    </span>
+                                  ) : (
+                                    <span
+                                      data-testid="psych-result-pending"
+                                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 flex items-center gap-1.5"
+                                    >
+                                      <Clock className="h-3.5 w-3.5" /> Bekliyor
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="text-xs text-slate-500 space-y-1">
+                                <div>
+                                  <span className="font-medium text-slate-400">Atanma Tarihi: </span>
+                                  <span className="font-bold text-slate-700">
+                                    {new Date(result.assignedAt).toLocaleDateString('tr-TR', {
+                                      day: 'numeric',
+                                      month: 'long',
+                                      year: 'numeric',
+                                      hour: '2-digit',
+                                      minute: '2-digit'
+                                    })}
+                                  </span>
+                                </div>
+                                {result.completedAt && (
+                                  <div>
+                                    <span className="font-medium text-slate-400">Tamamlanma Tarihi: </span>
+                                    <span className="font-bold text-slate-700">
+                                      {new Date(result.completedAt).toLocaleDateString('tr-TR', {
+                                        day: 'numeric',
+                                        month: 'long',
+                                        year: 'numeric',
+                                        hour: '2-digit',
+                                        minute: '2-digit'
+                                      })}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+
+                              {isCompleted ? (
+                                <div className="space-y-3 pt-2">
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                                      <span className="text-xs font-medium text-slate-500">Durumluk Kaygı Puanı</span>
+                                      <span data-testid="state-score-value" className="text-2xl font-black text-slate-900 mt-1">
+                                        {result.stateScore ?? '-'}
+                                      </span>
+                                    </div>
+                                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                                      <span className="text-xs font-medium text-slate-500">Sürekli Kaygı Puanı</span>
+                                      <span data-testid="trait-score-value" className="text-2xl font-black text-slate-900 mt-1">
+                                        {result.traitScore ?? '-'}
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-100 text-xs text-blue-800 flex items-start gap-2.5">
+                                    <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
+                                    <p className="leading-relaxed">
+                                      STAI ölçek puan aralığı 20–80 arasındadır. Yüksek puan yüksek kaygı düzeyini gösterir.
+                                    </p>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="p-3.5 rounded-xl bg-slate-50 text-xs text-slate-500 border border-dashed border-slate-200">
+                                  Öğrenci henüz testi tamamlamadı. Tamamlandığında puanlar burada görüntülenecektir.
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {/* Rapor Listesi */}
