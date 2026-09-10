@@ -114,7 +114,7 @@ function AppContent() {
         </div>
       </nav>
 
-      <main className="flex-1 container mx-auto py-6 sm:py-10 lg:py-16 px-4 sm:px-8 lg:px-12 pb-24 lg:pb-16 max-w-7xl">
+      <main className="flex-1 container mx-auto py-6 sm:py-10 lg:py-16 px-4 sm:px-8 lg:px-12 pb-24 lg:pb-16">
         <Routes>
           <Route path="/" element={<RoleBasedDashboard />} />
           <Route path="/liderlik" element={<LeaderboardPage />} />

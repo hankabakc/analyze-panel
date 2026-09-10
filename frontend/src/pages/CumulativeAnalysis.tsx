@@ -69,10 +69,10 @@ export default function CumulativeAnalysis() {
     <div className="w-full space-y-12 animate-in fade-in duration-700 pb-20">
       
       {/* ÜST NAVİGASYON */}
-      <div className="flex items-center justify-between">
-        <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-900 transition-colors"><ChevronLeft className="h-4 w-4" /> Geri Dön</button>
-        <div className="text-right">
-          <h2 className="text-3xl font-black text-slate-900 tracking-tighter uppercase italic">Gelişim <span className="text-indigo-600">Dosyası</span></h2>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <button onClick={() => navigate(-1)} className="tap-44 min-h-[44px] flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-900 transition-colors self-start sm:self-auto"><ChevronLeft className="h-4 w-4" /> Geri Dön</button>
+        <div className="text-left sm:text-right">
+          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tighter uppercase italic">Gelişim <span className="text-indigo-600">Dosyası</span></h2>
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1 italic">Tüm PDF'lerin Birleşimi</p>
         </div>
       </div>

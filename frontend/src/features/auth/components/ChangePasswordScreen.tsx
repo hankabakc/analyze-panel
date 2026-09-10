@@ -71,12 +71,12 @@ export function ChangePasswordScreen() {
     }
   };
 
-  /** Göz düğmesi: odak sırasını bozmaması için tabIndex -1, alan zaten klavyeyle doldurulabilir. */
+  /** Göz düğmesi: odak sırasını bozmaması için tabIndex -1, alan zaten klavyeyle doldurulabilir. Dokunma alanı min 44×44 px (IST-02 §3.1 / T-048B). */
   const gozDugmesi = (gorunur: boolean, degistir: () => void) => (
     <button
       type="button"
       onClick={degistir}
-      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition-colors p-1"
+      className="tap-44 min-w-[44px] min-h-[44px] flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition-colors p-2.5"
       tabIndex={-1}
       aria-hidden="true"
     >
@@ -222,7 +222,7 @@ export function ChangePasswordScreen() {
                 type="button"
                 onClick={() => navigate("/")}
                 disabled={isLoading}
-                className="w-full flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-700 transition-colors py-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2"
+                className="tap-44 min-h-[44px] w-full flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-700 transition-colors py-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2"
               >
                 <ArrowLeft className="h-3.5 w-3.5" /> Vazgeç
               </button>

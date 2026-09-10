@@ -62,3 +62,12 @@
   transform: translateY(-50%);
   height: max(44px, 100%);
 }
+
+/**
+ * safe-area-bottom: iOS Home göstergesi ve çentikli telefonlar için
+ * ekranın altındaki buton çubuklarına güvenli alan dolgusu sağlar (T-048B).
+ */
+.safe-area-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+
