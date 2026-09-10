@@ -19,9 +19,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.hankabakc.analyzepanel.auth.dto.UserDto;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -132,7 +135,8 @@ public class StudyPlanService {
                     item.getPlanId(),
                     item.getTopicName(),
                     item.getQuestionCount(),
-                    item.getCompletedAt()
+                    item.getCompletedAt(),
+                    item.getTeacherSeenAt()
             ));
         }
 
@@ -183,7 +187,8 @@ public class StudyPlanService {
                             item.getPlanId(),
                             item.getTopicName(),
                             item.getQuestionCount(),
-                            item.getCompletedAt()
+                            item.getCompletedAt(),
+                            item.getTeacherSeenAt()
                     ))
                     .toList();
 
@@ -235,7 +240,87 @@ public class StudyPlanService {
                 item.getPlanId(),
                 item.getTopicName(),
                 item.getQuestionCount(),
-                item.getCompletedAt()
+                item.getCompletedAt(),
+                item.getTeacherSeenAt()
         );
+    }
+
+    /**
+     * T-050D: Bir çalışma planının tamamlanmış kalemlerini öğretmen tarafından görüldü olarak işaretler.
+     * İdempotenttir; daha önce damgalanmış kalemlerin damgasını değiştirmez.
+     *
+     * @param planId Görüldü yapılacak çalışma planının kimliği
+     */
+    @Transactional
+    public void markPlanAsSeen(UUID planId) {
+        AppUser currentUser = securityUtils.getCurrentUser();
+        if (currentUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
+        }
+
+        if (currentUser.getRole() != UserRole.TEACHER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Yalnızca öğretmenler görüldü damgası basabilir.");
+        }
+
+        StudyPlan plan = studyPlanRepository.findById(planId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Çalışma planı bulunamadı."));
+
+        // Eşleşme ve Yetki Denetimi (IDOR / BOLA - ENG-11 §3.1, APP-03 §3):
+        // Yalnızca planın eşleştiği öğretmen çağırabilir; eşleşmeyen öğretmen veya öğrenci 403 Forbidden alır.
+        if (!membershipService.isTeacherOfStudent(currentUser.getId(), plan.getStudentId())
+                || !plan.getTeacherId().equals(currentUser.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu çalışma planını görüldü olarak işaretleme yetkiniz yok.");
+        }
+
+        List<StudyPlanItem> items = studyPlanItemRepository.findAllByPlanId(planId);
+        Instant now = Instant.now();
+        boolean changed = false;
+        for (StudyPlanItem item : items) {
+            // Yalnızca tamamlanmış VE henüz görülmemiş kalemlere damga basılır
+            if (item.getCompletedAt() != null && item.getTeacherSeenAt() == null) {
+                item.setTeacherSeenAt(now);
+                changed = true;
+            }
+        }
+
+        if (changed) {
+            studyPlanItemRepository.saveAll(items);
+        }
+    }
+
+    /**
+     * T-050D: Çağıran öğretmenin eşleştiği öğrencileri için tamamlanmış ancak görülmemiş kalem sayılarını döner.
+     * Tek çağrıda toplu sonuç verir (ENG-06). Başka öğretmenin öğrencileri kesinlikle haritada yer almaz.
+     *
+     * @return {studentId: okunmamışAdet} haritası
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Long> getUnseenCounts() {
+        AppUser currentUser = securityUtils.getCurrentUser();
+        if (currentUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
+        }
+
+        if (currentUser.getRole() != UserRole.TEACHER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Yalnızca öğretmenler okunmamış ilerleme sayısını sorgulayabilir.");
+        }
+
+        // Çağıran öğretmenin eşleştiği tüm öğrencileri al
+        List<UserDto> students = membershipService.getStudentsOfTeacher(currentUser.getId());
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (UserDto s : students) {
+            counts.put(s.id().toString(), 0L);
+        }
+
+        List<Object[]> rows = studyPlanItemRepository.countUnseenCompletedItemsByTeacherId(currentUser.getId());
+        for (Object[] row : rows) {
+            UUID studentId = (UUID) row[0];
+            Long count = ((Number) row[1]).longValue();
+            if (counts.containsKey(studentId.toString())) {
+                counts.put(studentId.toString(), count);
+            }
+        }
+
+        return counts;
     }
 }

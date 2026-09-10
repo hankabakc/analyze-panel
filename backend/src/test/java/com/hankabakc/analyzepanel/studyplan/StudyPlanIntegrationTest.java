@@ -181,6 +181,11 @@ public class StudyPlanIntegrationTest {
                 membershipService.unpairStudentWithTeacher(new PairingRequest(student1.getId(), teacherPaired.getId()));
             } catch (Exception ignored) {}
         }
+        if (student2 != null && teacherUnpaired != null) {
+            try {
+                membershipService.unpairStudentWithTeacher(new PairingRequest(student2.getId(), teacherUnpaired.getId()));
+            } catch (Exception ignored) {}
+        }
 
         // Kullanıcıları temizle
         for (UUID userId : createdUserIds) {
@@ -380,5 +385,141 @@ public class StudyPlanIntegrationTest {
 
         StudyPlanItem updatedItem = studyPlanItemRepository.findById(item.getId()).orElseThrow();
         assertNotNull(updatedItem.getCompletedAt());
+    }
+
+    // -------------------------------------------------------------
+    // TEST 8: T-050D Eşleşmiş öğretmen planı görüldü olarak işaretler -> 200, teacher_seen_at dolar ve idempotenttir
+    // -------------------------------------------------------------
+    @Test
+    @DisplayName("T-050D: Eşleşmiş öğretmen planı görüldü işaretler -> 200, damga basılır ve idempotenttir")
+    @WithMockUser(username = T_PAIRED_EMAIL, roles = {"TEACHER"})
+    void testMarkPlanAsSeen_AsPairedTeacher_SuccessAndIdempotent() throws Exception {
+        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), LocalDate.now().plusDays(5), Instant.now());
+        studyPlanRepository.save(plan);
+        createdPlanIds.add(plan.getId());
+
+        // 1 tamamlanmış, 1 tamamlanmamış kalem
+        StudyPlanItem itemCompleted = new StudyPlanItem(UUID.randomUUID(), plan.getId(), VALID_TOPIC_1, 20, Instant.now());
+        studyPlanItemRepository.save(itemCompleted);
+
+        StudyPlanItem itemPending = new StudyPlanItem(UUID.randomUUID(), plan.getId(), VALID_TOPIC_2, 30, null);
+        studyPlanItemRepository.save(itemPending);
+
+        // İlk görüldü çağrısı
+        mockMvc.perform(post("/api/v1/study-plans/" + plan.getId() + "/seen")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        StudyPlanItem updatedCompleted = studyPlanItemRepository.findById(itemCompleted.getId()).orElseThrow();
+        assertNotNull(updatedCompleted.getTeacherSeenAt(), "Tamamlanmış kalemde teacher_seen_at dolu olmalıdır.");
+
+        StudyPlanItem updatedPending = studyPlanItemRepository.findById(itemPending.getId()).orElseThrow();
+        assertNull(updatedPending.getTeacherSeenAt(), "Tamamlanmamış kalemde teacher_seen_at null kalmalıdır.");
+
+        Instant firstSeenStamp = updatedCompleted.getTeacherSeenAt();
+
+        // İkinci görüldü çağrısı (idempotency - damga değişmez)
+        mockMvc.perform(post("/api/v1/study-plans/" + plan.getId() + "/seen")
+                        .with(csrf()))
+                .andExpect(status().isOk());
+
+        StudyPlanItem secondChecked = studyPlanItemRepository.findById(itemCompleted.getId()).orElseThrow();
+        assertEquals(firstSeenStamp, secondChecked.getTeacherSeenAt(), "İkinci görüntülemede damga değişmemelidir.");
+    }
+
+    // -------------------------------------------------------------
+    // TEST 9: T-050D Eşleşmemiş öğretmen görüldü işaretlemeyi dener -> 403 Forbidden
+    // -------------------------------------------------------------
+    @Test
+    @DisplayName("T-050D: Eşleşmemiş öğretmen görüldü işaretlemeyi dener -> 403 Forbidden")
+    @WithMockUser(username = T_UNPAIRED_EMAIL, roles = {"TEACHER"})
+    void testMarkPlanAsSeen_AsUnpairedTeacher_Forbidden() throws Exception {
+        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), LocalDate.now().plusDays(5), Instant.now());
+        studyPlanRepository.save(plan);
+        createdPlanIds.add(plan.getId());
+
+        mockMvc.perform(post("/api/v1/study-plans/" + plan.getId() + "/seen")
+                        .with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message", containsString("yetkiniz yok")));
+    }
+
+    // -------------------------------------------------------------
+    // TEST 10: T-050D Öğrenci görüldü işaretlemeyi dener -> 403 Forbidden
+    // -------------------------------------------------------------
+    @Test
+    @DisplayName("T-050D: Öğrenci görüldü işaretlemeyi dener -> 403 Forbidden")
+    @WithMockUser(username = S1_EMAIL, roles = {"STUDENT"})
+    void testMarkPlanAsSeen_AsStudent_Forbidden() throws Exception {
+        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), LocalDate.now().plusDays(5), Instant.now());
+        studyPlanRepository.save(plan);
+        createdPlanIds.add(plan.getId());
+
+        mockMvc.perform(post("/api/v1/study-plans/" + plan.getId() + "/seen")
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    // -------------------------------------------------------------
+    // TEST 11: T-050D Öğrenci unseen-count sorgulamayı dener -> 403 Forbidden
+    // -------------------------------------------------------------
+    @Test
+    @DisplayName("T-050D: Öğrenci unseen-count sorgulamayı dener -> 403 Forbidden")
+    @WithMockUser(username = S1_EMAIL, roles = {"STUDENT"})
+    void testGetUnseenCount_AsStudent_Forbidden() throws Exception {
+        mockMvc.perform(get("/api/v1/study-plans/unseen-count"))
+                .andExpect(status().isForbidden());
+    }
+
+    // -------------------------------------------------------------
+    // TEST 12: T-050D Öğretmen unseen-count sorgular -> Yalnızca kendi öğrencileri döner, rozet sıfırlanır ve yeni görevle artar
+    // -------------------------------------------------------------
+    @Test
+    @DisplayName("T-050D: unseen-count yalnızca çağıran öğretmenin kendi öğrencilerini döner ve yabancı öğrenci yer almaz")
+    @WithMockUser(username = T_PAIRED_EMAIL, roles = {"TEACHER"})
+    void testGetUnseenCount_AsTeacher_ReturnsOnlyOwnStudents_AndResetsOnSeen() throws Exception {
+        // Öğrenci 2'yi eşleşmemiş öğretmen ile eşleştir
+        membershipService.pairStudentWithTeacher(new PairingRequest(student2.getId(), teacherUnpaired.getId()));
+
+        // Öğrenci 1 için Öğretmen Paired tarafından plan aç ve 1 görev tamamlat (unseen)
+        StudyPlan plan1 = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), LocalDate.now().plusDays(5), Instant.now());
+        studyPlanRepository.save(plan1);
+        createdPlanIds.add(plan1.getId());
+
+        StudyPlanItem item1 = new StudyPlanItem(UUID.randomUUID(), plan1.getId(), VALID_TOPIC_1, 20, Instant.now());
+        studyPlanItemRepository.save(item1);
+
+        // Öğrenci 2 için Öğretmen Unpaired tarafından plan aç ve 1 görev tamamlat (unseen)
+        StudyPlan plan2 = new StudyPlan(UUID.randomUUID(), student2.getId(), teacherUnpaired.getId(), LocalDate.now().plusDays(5), Instant.now());
+        studyPlanRepository.save(plan2);
+        createdPlanIds.add(plan2.getId());
+
+        StudyPlanItem item2 = new StudyPlanItem(UUID.randomUUID(), plan2.getId(), VALID_TOPIC_1, 30, Instant.now());
+        studyPlanItemRepository.save(item2);
+
+        // Öğretmen Paired olarak unseen-count sorgula
+        mockMvc.perform(get("/api/v1/study-plans/unseen-count"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data." + student1.getId()).value(1))
+                .andExpect(jsonPath("$.data." + student2.getId()).doesNotExist()); // Başka öğretmenin öğrencisi YER ALMAZ!
+
+        // Görüldü yap -> rozet 0'a düşmeli
+        mockMvc.perform(post("/api/v1/study-plans/" + plan1.getId() + "/seen")
+                        .with(csrf()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/study-plans/unseen-count"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data." + student1.getId()).value(0));
+
+        // Yeni bir kalem daha tamamlanınca rozet yeniden 1 olmalı
+        StudyPlanItem item1New = new StudyPlanItem(UUID.randomUUID(), plan1.getId(), VALID_TOPIC_2, 15, Instant.now());
+        studyPlanItemRepository.save(item1New);
+
+        mockMvc.perform(get("/api/v1/study-plans/unseen-count"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data." + student1.getId()).value(1));
     }
 }

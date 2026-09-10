@@ -11,5 +11,6 @@ public record StudyPlanItemResponse(
     UUID planId,
     String topicName,
     Integer questionCount,
-    Instant completedAt
+    Instant completedAt,
+    Instant teacherSeenAt
 ) {}

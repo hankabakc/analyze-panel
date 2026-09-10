@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -74,5 +75,29 @@ public class StudyPlanController {
             @PathVariable UUID itemId) {
         StudyPlanItemResponse response = studyPlanService.completeItem(itemId);
         return ResponseEntity.ok(ApiResponse.success(response, "Çalışma planı kalemi tamamlandı olarak işaretlendi."));
+    }
+
+    /**
+     * T-050D: Öğretmenin çalışma planını görüldü olarak işaretlediği uç noktadır.
+     *
+     * @param planId Görüldü yapılacak çalışma planının kimliği
+     * @return Başarı yanıtı
+     */
+    @PostMapping("/{planId}/seen")
+    public ResponseEntity<ApiResponse<Void>> markPlanAsSeen(
+            @PathVariable UUID planId) {
+        studyPlanService.markPlanAsSeen(planId);
+        return ResponseEntity.ok(ApiResponse.success(null, "Çalışma planı görüldü olarak işaretlendi."));
+    }
+
+    /**
+     * T-050D: Öğretmenin öğrencileri için okunmamış tamamlanan görev sayılarını getiren uç noktadır.
+     *
+     * @return {studentId: okunmamışAdet} haritası
+     */
+    @GetMapping("/unseen-count")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> getUnseenCounts() {
+        Map<String, Long> counts = studyPlanService.getUnseenCounts();
+        return ResponseEntity.ok(ApiResponse.success(counts, "Okunmamış görev sayıları başarıyla getirildi."));
     }
 }

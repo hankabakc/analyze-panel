@@ -2,6 +2,8 @@ package com.hankabakc.analyzepanel.studyplan.repository;
 
 import com.hankabakc.analyzepanel.studyplan.entity.StudyPlanItem;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -20,4 +22,24 @@ public interface StudyPlanItemRepository extends JpaRepository<StudyPlanItem, UU
      * @return Kalem listesi
      */
     List<StudyPlanItem> findAllByPlanId(UUID planId);
+
+    /**
+     * T-050D: Çağıran öğretmenin eşleştiği öğrencileri için tamamlanmış (completed_at != null)
+     * fakat henüz öğretmen tarafından görülmemiş (teacher_seen_at IS NULL) kalemlerin sayısını
+     * öğrenci bazında gruplayarak döner.
+     *
+     * @param teacherId Çağıran öğretmenin kimliği
+     * @return [student_id, count] çiftleri
+     */
+    @Query(value = """
+        SELECT sp.student_id, COUNT(spi.id)
+        FROM study_plan_items spi
+        JOIN study_plans sp ON spi.plan_id = sp.id
+        JOIN student_teacher_pairings stp ON stp.student_id = sp.student_id AND stp.teacher_id = :teacherId
+        WHERE sp.teacher_id = :teacherId
+          AND spi.completed_at IS NOT NULL
+          AND spi.teacher_seen_at IS NULL
+        GROUP BY sp.student_id
+        """, nativeQuery = true)
+    List<Object[]> countUnseenCompletedItemsByTeacherId(@Param("teacherId") UUID teacherId);
 }

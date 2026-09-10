@@ -289,6 +289,7 @@ export interface StudyPlanItemDto {
   topicName: string;
   questionCount: number;
   completedAt: string | null;
+  teacherSeenAt?: string | null;
 }
 
 export interface StudyPlanDto {
@@ -309,6 +310,12 @@ export const studyPlansApi = {
 
   completeItem: (itemId: string) =>
     api.post<ApiResponse<StudyPlanItemDto>>(`/study-plans/items/${itemId}/complete`),
+
+  markPlanAsSeen: (planId: string) =>
+    api.post<ApiResponse<void>>(`/study-plans/${planId}/seen`),
+
+  getUnseenCounts: () =>
+    api.get<ApiResponse<Record<string, number>>>('/study-plans/unseen-count'),
 };
 
 export default api;

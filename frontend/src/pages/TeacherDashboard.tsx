@@ -47,6 +47,9 @@ export default function TeacherDashboard() {
   // activeMode: "SINGLE" (öğrenci odaklı) veya "BULK" (toplu karne yükleme)
   const [activeMode, setActiveMode] = useState<"SINGLE" | "BULK">("SINGLE");
 
+  // T-050D: Öğretmenin öğrencilerine ait okunmamış tamamlanan görev sayıları {studentId: count}
+  const [unseenCounts, setUnseenCounts] = useState<Record<string, number>>({});
+
   // Toplu yükleme state'leri (T-049)
   const [bulkItems, setBulkItems] = useState<BulkUploadItem[]>([]);
   const [isBulkUploading, setIsBulkUploading] = useState(false);
@@ -54,12 +57,27 @@ export default function TeacherDashboard() {
   // Polling (Otomatik Tazeleme) için referans
   const pollingRef = useRef<any>(null);
 
+  /**
+   * T-050D: Öğretmenin eşleşmiş öğrencileri için okunmamış görev sayılarını sunucudan tek çağrıyla çeker.
+   */
+  const fetchUnseenCounts = async () => {
+    try {
+      const res = await studyPlansApi.getUnseenCounts();
+      if (res.data.success && res.data.data) {
+        setUnseenCounts(res.data.data);
+      }
+    } catch {
+      // Sessizce geç
+    }
+  };
+
   const fetchInitialData = async () => {
     try {
       const response = await membershipApi.getMyStudents();
       if (response.data.success) {
         setStudents(response.data.data);
       }
+      await fetchUnseenCounts();
     } catch (error) {
       toast.error("Öğrenci listeniz yüklenirken bir hata oluştu.");
     } finally {
@@ -106,14 +124,30 @@ export default function TeacherDashboard() {
   };
 
   /**
-   * T-050B: Öğrencinin mevcut çalışma planlarını getirir.
+   * T-050B & T-050D: Öğrencinin mevcut çalışma planlarını getirir.
+   * Görülmemiş tamamlanan kalemler varsa görüldü damgası basar ve rozeti sıfırlar.
    */
   const fetchStudyPlans = async (studentId: string) => {
     setIsLoadingPlans(true);
     try {
       const res = await studyPlansApi.getPlansForStudent(studentId);
       if (res.data.success) {
-        setStudyPlans(res.data.data || []);
+        const plans = res.data.data || [];
+        setStudyPlans(plans);
+
+        // T-050D: Tamamlanmış ancak henüz görülmemiş (teacherSeenAt null) kalemleri olan planları görüldü olarak işaretle
+        const plansToMark = plans.filter(p => p.items?.some(i => i.completedAt && !i.teacherSeenAt));
+        if (plansToMark.length > 0) {
+          for (const plan of plansToMark) {
+            try {
+              await studyPlansApi.markPlanAsSeen(plan.id);
+            } catch (e) {
+              console.error("Görüldü damgası basılamadı:", e);
+            }
+          }
+          // Rozeti yerel olarak sıfırla
+          setUnseenCounts(prev => ({ ...prev, [studentId]: 0 }));
+        }
       }
     } catch {
       setStudyPlans([]);
@@ -804,16 +838,38 @@ export default function TeacherDashboard() {
                 <Users className="h-6 w-6 text-blue-500" /> Öğrencilerim
              </h3>
              <div className="space-y-3">
-                {students.map(student => (
-                  <div 
-                    key={student.id}
-                    onClick={() => fetchStudentDetails(student.id)}
-                    className={`p-4 sm:p-6 rounded-[2rem] sm:rounded-[2.5rem] border-2 cursor-pointer transition-all ${selectedStudentId === student.id ? 'border-blue-500 bg-blue-50/30 shadow-lg' : 'border-slate-50 bg-white hover:border-slate-200'}`}
-                  >
-                     <h5 className="font-black text-sm text-slate-900 tracking-tight truncate">{student.fullName}</h5>
-                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1 truncate">{student.email}</p>
-                  </div>
-                ))}
+                {students.map(student => {
+                  const count = unseenCounts[student.id] || 0;
+                  return (
+                    <div 
+                      key={student.id}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          fetchStudentDetails(student.id);
+                        }
+                      }}
+                      onClick={() => fetchStudentDetails(student.id)}
+                      className={`p-4 sm:p-6 rounded-[2rem] sm:rounded-[2.5rem] border-2 cursor-pointer transition-all tap-44 min-h-[44px] ${selectedStudentId === student.id ? 'border-blue-500 bg-blue-50/30 shadow-lg' : 'border-slate-50 bg-white hover:border-slate-200'}`}
+                    >
+                       <div className="flex items-center justify-between gap-2">
+                         <h5 className="font-black text-sm text-slate-900 tracking-tight truncate">{student.fullName}</h5>
+                         {count > 0 && (
+                           <span 
+                             data-testid={`unseen-badge-${student.id}`}
+                             className="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-600 text-white shadow-sm shrink-0 animate-pulse"
+                             title={`${count} yeni tamamlanan görev`}
+                           >
+                             {count}
+                           </span>
+                         )}
+                       </div>
+                       <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1 truncate">{student.email}</p>
+                    </div>
+                  );
+                })}
              </div>
           </div>
 
