@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { membershipApi, analysisApi } from "@/lib/api";
+import { membershipApi, analysisApi, studyPlansApi } from "@/lib/api";
 import type { User } from "@/lib/types";
+import type { StudyPlanDto } from "@/lib/api";
 import { toast } from "sonner";
 import { 
   Users, ChevronRight, Upload, FileBarChart2, Info, Sparkles, Layers,
-  FileUp, AlertCircle, CheckCircle2, Trash2, Loader2, ArrowRight
+  FileUp, AlertCircle, CheckCircle2, Trash2, Loader2, ArrowRight,
+  Calendar, Plus, ListTodo, CheckCircle, Clock, X, BookOpen
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -27,6 +29,17 @@ export default function TeacherDashboard() {
   const [reports, setReports] = useState<any[]>([]); 
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  // Çalışma Planı State'leri (T-050B)
+  const [studyPlans, setStudyPlans] = useState<StudyPlanDto[]>([]);
+  const [availableTopics, setAvailableTopics] = useState<{ lessonName: string; topicName: string }[]>([]);
+  const [isLoadingPlans, setIsLoadingPlans] = useState(false);
+  const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
+  const [planDueDate, setPlanDueDate] = useState("");
+  const [planItems, setPlanItems] = useState<{ id: string; topicName: string; questionCount: number | "" }[]>([
+    { id: "1", topicName: "", questionCount: 20 }
+  ]);
+  const [isSubmittingPlan, setIsSubmittingPlan] = useState(false);
 
   // activeMode: "SINGLE" (öğrenci odaklı) veya "BULK" (toplu karne yükleme)
   const [activeMode, setActiveMode] = useState<"SINGLE" | "BULK">("SINGLE");
@@ -86,6 +99,148 @@ export default function TeacherDashboard() {
       clearInterval(pollingRef.current);
       pollingRef.current = null;
       console.log(">> [POLLING] Tüm analizler tamamlandı, takip durduruldu.");
+    }
+  };
+
+  /**
+   * T-050B: Öğrencinin mevcut çalışma planlarını getirir.
+   */
+  const fetchStudyPlans = async (studentId: string) => {
+    setIsLoadingPlans(true);
+    try {
+      const res = await studyPlansApi.getPlansForStudent(studentId);
+      if (res.data.success) {
+        setStudyPlans(res.data.data || []);
+      }
+    } catch {
+      setStudyPlans([]);
+    } finally {
+      setIsLoadingPlans(false);
+    }
+  };
+
+  /**
+   * T-050B: Öğrencinin kümülatif analizinden ayrıştırılmış konuları derler (Yeni uç açılmaz, APP-01 §2.1).
+   */
+  const fetchAvailableTopics = async (studentId: string) => {
+    try {
+      const res = await analysisApi.getCumulativeProfile(studentId);
+      if (res.data.success && res.data.data?.consolidatedResult?.lessons) {
+        const list: { lessonName: string; topicName: string }[] = [];
+        for (const lesson of res.data.data.consolidatedResult.lessons) {
+          if (lesson.topics) {
+            for (const t of lesson.topics) {
+              if (t.topicName && !list.some(x => x.topicName === t.topicName)) {
+                list.push({ lessonName: lesson.lessonName, topicName: t.topicName });
+              }
+            }
+          }
+        }
+        setAvailableTopics(list);
+      } else {
+        setAvailableTopics([]);
+      }
+    } catch {
+      setAvailableTopics([]);
+    }
+  };
+
+  const fetchStudentDetails = (studentId: string) => {
+    setSelectedStudentId(studentId);
+    stopPolling();
+    fetchReports(studentId);
+    fetchStudyPlans(studentId);
+    fetchAvailableTopics(studentId);
+    setIsPlanModalOpen(false);
+  };
+
+  const openCreatePlanModal = () => {
+    const defaultDate = new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0];
+    setPlanDueDate(defaultDate);
+    setPlanItems([
+      { id: "1", topicName: availableTopics[0]?.topicName || "", questionCount: 20 }
+    ]);
+    setIsPlanModalOpen(true);
+  };
+
+  const addPlanRow = () => {
+    setPlanItems(prev => [
+      ...prev,
+      { id: String(Date.now() + Math.random()), topicName: "", questionCount: 20 }
+    ]);
+  };
+
+  const removePlanRow = (id: string) => {
+    if (planItems.length <= 1) {
+      toast.error("Çalışma planında en az bir konu kalemi bulunmalıdır.");
+      return;
+    }
+    setPlanItems(prev => prev.filter(item => item.id !== id));
+  };
+
+  const handlePlanItemChange = (id: string, field: "topicName" | "questionCount", value: any) => {
+    setPlanItems(prev => prev.map(item => {
+      if (item.id === id) {
+        return { ...item, [field]: value };
+      }
+      return item;
+    }));
+  };
+
+  const submitPlan = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!selectedStudentId) return;
+
+    if (!planDueDate) {
+      toast.error("Lütfen teslim tarihi seçiniz.");
+      return;
+    }
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    if (planDueDate < todayStr) {
+      toast.error("Teslim tarihi bugünden önceki bir tarih olamaz.");
+      return;
+    }
+
+    if (planItems.length === 0) {
+      toast.error("En az bir konu kalemi eklemelisiniz.");
+      return;
+    }
+
+    for (let i = 0; i < planItems.length; i++) {
+      const item = planItems[i];
+      if (!item.topicName || item.topicName.trim() === "") {
+        toast.error(`${i + 1}. satırda lütfen bir konu seçiniz.`);
+        return;
+      }
+      const count = Number(item.questionCount);
+      if (!count || count <= 0) {
+        toast.error(`${i + 1}. satır için soru sayısı en az 1 olmalıdır.`);
+        return;
+      }
+    }
+
+    setIsSubmittingPlan(true);
+    try {
+      const response = await studyPlansApi.createPlan({
+        studentId: selectedStudentId,
+        dueDate: planDueDate,
+        items: planItems.map(item => ({
+          topicName: item.topicName.trim(),
+          questionCount: Number(item.questionCount)
+        }))
+      });
+
+      if (response.data.success) {
+        toast.success("Çalışma planı başarıyla kaydedildi!");
+        setIsPlanModalOpen(false);
+        fetchStudyPlans(selectedStudentId);
+      }
+    } catch (error: any) {
+      const errMsg = error?.response?.data?.message || "Çalışma planı kaydedilirken bir hata oluştu.";
+      toast.error(errMsg);
+    } finally {
+      setIsSubmittingPlan(false);
     }
   };
 
@@ -523,10 +678,7 @@ export default function TeacherDashboard() {
                 {students.map(student => (
                   <div 
                     key={student.id}
-                    onClick={() => {
-                      stopPolling(); // Yeni öğrenciye geçerken eski polling'i durdur
-                      fetchReports(student.id);
-                    }}
+                    onClick={() => fetchStudentDetails(student.id)}
                     className={`p-4 sm:p-6 rounded-[2rem] sm:rounded-[2.5rem] border-2 cursor-pointer transition-all ${selectedStudentId === student.id ? 'border-blue-500 bg-blue-50/30 shadow-lg' : 'border-slate-50 bg-white hover:border-slate-200'}`}
                   >
                      <h5 className="font-black text-sm text-slate-900 tracking-tight truncate">{student.fullName}</h5>
@@ -573,7 +725,258 @@ export default function TeacherDashboard() {
                        >
                          Birden fazla karne mi var? Toplu yüklemeye geçin <ArrowRight className="h-3.5 w-3.5" />
                        </button>
-                     </div>
+                      </div>
+                   </div>
+
+                  {/* T-050B: Çalışma Planları Bölümü */}
+                  <div className="bg-white p-6 sm:p-10 rounded-[2.5rem] sm:rounded-[3.5rem] shadow-xl border border-slate-100 space-y-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                          <ListTodo className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <h3 className="text-lg font-black text-slate-900 tracking-tight">Çalışma Planları</h3>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Konu Hedefleri & Teslim Takvimi</p>
+                        </div>
+                      </div>
+
+                      {!isPlanModalOpen && (
+                        <button
+                          type="button"
+                          onClick={openCreatePlanModal}
+                          className="tap-44 min-h-[44px] px-5 py-2.5 bg-blue-600 text-white rounded-xl font-black text-xs uppercase tracking-wider hover:bg-blue-700 transition-all shadow-md shadow-blue-200 flex items-center gap-2 self-start sm:self-auto focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                        >
+                          <Plus className="h-4 w-4" /> Yeni Plan Ver
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Yeni Plan Verme Formu */}
+                    {isPlanModalOpen && (
+                      <form onSubmit={submitPlan} className="p-5 sm:p-7 rounded-2xl border-2 border-blue-100 bg-blue-50/20 space-y-5 animate-in fade-in duration-300">
+                        <div className="flex items-center justify-between gap-2 border-b border-blue-100 pb-3">
+                          <h4 className="font-black text-sm text-slate-900 flex items-center gap-2">
+                            <Plus className="h-4 w-4 text-blue-600" /> Öğrenciye Yeni Çalışma Planı Ata
+                          </h4>
+                          <button
+                            type="button"
+                            onClick={() => setIsPlanModalOpen(false)}
+                            className="tap-44 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-slate-600 rounded-xl"
+                            title="Kapat"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        {availableTopics.length === 0 ? (
+                          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-3">
+                            <AlertCircle className="h-5 w-5 text-amber-600 shrink-0" />
+                            <span>Bu öğrencinin henüz onaylanmış bir karne analizi veya ayrıştırılmış konusu bulunmamaktadır. Çalışma planı oluşturabilmek için önce bir karne yükleyip onaylayınız.</span>
+                          </div>
+                        ) : (
+                          <>
+                            {/* Teslim Tarihi */}
+                            <div className="space-y-1.5">
+                              <label htmlFor="plan-due-date" className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                                Teslim Tarihi <span className="text-red-500">*</span>
+                              </label>
+                              <div className="relative max-w-xs">
+                                <input
+                                  type="date"
+                                  id="plan-due-date"
+                                  min={new Date().toISOString().split("T")[0]}
+                                  value={planDueDate}
+                                  onChange={(e) => setPlanDueDate(e.target.value)}
+                                  className="tap-44 min-h-[44px] w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl font-bold text-xs text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none shadow-sm"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Konu Kalemleri */}
+                            <div className="space-y-3">
+                              <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                                Konu ve Soru Hedefleri <span className="text-red-500">*</span>
+                              </label>
+
+                              <div className="space-y-2.5">
+                                {planItems.map((item, index) => (
+                                  <div
+                                    key={item.id}
+                                    className="p-3 sm:p-4 rounded-xl border border-slate-200 bg-white shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
+                                  >
+                                    <span className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center font-bold text-slate-600 text-xs shrink-0 self-start sm:self-auto">
+                                      {index + 1}
+                                    </span>
+
+                                    {/* Konu Seçici (Yalnızca ayrıştırılmış konular, serbest metin yok!) */}
+                                    <div className="flex-1 min-w-0">
+                                      <select
+                                        id={`plan-topic-select-${index}`}
+                                        value={item.topicName}
+                                        onChange={(e) => handlePlanItemChange(item.id, "topicName", e.target.value)}
+                                        className="tap-44 min-h-[44px] w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                                      >
+                                        <option value="">-- Konu Seçiniz --</option>
+                                        {availableTopics.map(t => (
+                                          <option key={`${t.lessonName}-${t.topicName}`} value={t.topicName}>
+                                            {t.lessonName} : {t.topicName}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+
+                                    {/* Soru Sayısı */}
+                                    <div className="w-full sm:w-36 shrink-0 flex items-center gap-2">
+                                      <input
+                                        type="number"
+                                        id={`plan-question-count-${index}`}
+                                        min="1"
+                                        placeholder="Soru Sayısı"
+                                        value={item.questionCount}
+                                        onChange={(e) => handlePlanItemChange(item.id, "questionCount", e.target.value)}
+                                        className="tap-44 min-h-[44px] w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none text-center"
+                                      />
+                                      <span className="text-xs font-bold text-slate-400 shrink-0">Soru</span>
+                                    </div>
+
+                                    {/* Sil Butonu */}
+                                    <button
+                                      type="button"
+                                      onClick={() => removePlanRow(item.id)}
+                                      className="tap-44 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:outline-none self-end sm:self-auto"
+                                      title="Konuyu kaldır"
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={addPlanRow}
+                                className="tap-44 min-h-[44px] px-4 py-2 text-xs font-bold text-blue-600 bg-white border border-blue-200 hover:bg-blue-50 rounded-xl transition-colors flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                              >
+                                <Plus className="h-4 w-4" /> Yeni Konu Ekle
+                              </button>
+                            </div>
+
+                            {/* Form Aksiyonları */}
+                            <div className="flex items-center justify-end gap-3 pt-3 border-t border-blue-100">
+                              <button
+                                type="button"
+                                disabled={isSubmittingPlan}
+                                onClick={() => setIsPlanModalOpen(false)}
+                                className="tap-44 min-h-[44px] px-5 py-2.5 text-xs font-bold text-slate-500 hover:text-slate-800 rounded-xl transition-colors"
+                              >
+                                Vazgeç
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={isSubmittingPlan}
+                                className="tap-44 min-h-[44px] px-6 py-2.5 bg-blue-600 text-white rounded-xl font-black text-xs uppercase tracking-wider hover:bg-blue-700 transition-all shadow-md shadow-blue-200 flex items-center gap-2 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                              >
+                                {isSubmittingPlan ? (
+                                  <>
+                                    <Loader2 className="h-4 w-4 animate-spin" /> Kaydediliyor...
+                                  </>
+                                ) : (
+                                  <>
+                                    <CheckCircle2 className="h-4 w-4" /> Planı Kaydet
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </form>
+                    )}
+
+                    {/* Mevcut Planlar Listesi */}
+                    <div className="space-y-4">
+                      {isLoadingPlans ? (
+                        <div className="flex justify-center py-8">
+                          <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
+                        </div>
+                      ) : studyPlans.length === 0 ? (
+                        <p className="text-center py-8 text-slate-400 text-xs font-black uppercase tracking-widest italic border border-dashed border-slate-200 rounded-2xl p-6">
+                          Henüz bu öğrenciye atanmış bir çalışma planı bulunmuyor.
+                        </p>
+                      ) : (
+                        <div className="space-y-4">
+                          {studyPlans.map(plan => {
+                            const completedCount = plan.items.filter(i => i.completedAt).length;
+                            const totalCount = plan.items.length;
+                            const isAllCompleted = totalCount > 0 && completedCount === totalCount;
+
+                            return (
+                              <div
+                                key={plan.id}
+                                className="p-5 sm:p-6 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-4 transition-all"
+                              >
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                                  <div className="flex items-center gap-3">
+                                    <Calendar className="h-4 w-4 text-blue-500 shrink-0" />
+                                    <span className="font-black text-sm text-slate-900">
+                                      Teslim: {new Date(plan.dueDate).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <span className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
+                                      isAllCompleted
+                                        ? "bg-emerald-50 text-emerald-700"
+                                        : "bg-blue-50 text-blue-700"
+                                    }`}>
+                                      {isAllCompleted ? (
+                                        <>
+                                          <CheckCircle className="h-3.5 w-3.5" /> Tamamlandı
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Clock className="h-3.5 w-3.5" /> {completedCount}/{totalCount} Tamamlandı
+                                        </>
+                                      )}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                  {plan.items.map(item => (
+                                    <div
+                                      key={item.id}
+                                      className="p-3 rounded-xl bg-slate-50 flex items-center justify-between gap-3 text-xs"
+                                    >
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <BookOpen className="h-4 w-4 text-slate-400 shrink-0" />
+                                        <span className="font-bold text-slate-800 truncate" title={item.topicName}>
+                                          {item.topicName}
+                                        </span>
+                                      </div>
+
+                                      <div className="flex items-center gap-3 shrink-0">
+                                        <span className="font-black text-slate-600">
+                                          {item.questionCount} Soru
+                                        </span>
+                                        {item.completedAt ? (
+                                          <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold flex items-center gap-1">
+                                            <CheckCircle className="h-3 w-3" /> Çözüldü
+                                          </span>
+                                        ) : (
+                                          <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold flex items-center gap-1">
+                                            <Clock className="h-3 w-3" /> Bekliyor
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {/* Rapor Listesi */}
@@ -582,7 +985,7 @@ export default function TeacherDashboard() {
                         <h3 className="text-lg font-black text-slate-900 tracking-tight">Analiz Geçmişi</h3>
                         <button 
                           onClick={() => navigate(`/analysis/cumulative/${selectedStudentId}`)}
-                          className="tap-44 self-start sm:self-auto bg-indigo-600 text-white px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 flex items-center gap-2"
+                          className="tap-44 min-h-[44px] self-start sm:self-auto bg-indigo-600 text-white px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
                         >
                           <Layers className="h-4 w-4" /> Tüm PDF'lerin Analizi
                         </button>

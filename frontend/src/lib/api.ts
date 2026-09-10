@@ -269,4 +269,46 @@ export const analysisApi = {
     api.post<ApiResponse<string>>(`/analysis/merge-cumulative/${studentId}`)
 };
 
+/**
+ * Çalışma Planı (Study Plan) Tipleri ve API Nesnesi (T-050A, T-050B)
+ */
+export interface CreateStudyPlanItemPayload {
+  topicName: string;
+  questionCount: number;
+}
+
+export interface CreateStudyPlanPayload {
+  studentId: string;
+  dueDate: string; // YYYY-MM-DD
+  items: CreateStudyPlanItemPayload[];
+}
+
+export interface StudyPlanItemDto {
+  id: string;
+  planId: string;
+  topicName: string;
+  questionCount: number;
+  completedAt: string | null;
+}
+
+export interface StudyPlanDto {
+  id: string;
+  studentId: string;
+  teacherId: string;
+  dueDate: string;
+  createdAt: string;
+  items: StudyPlanItemDto[];
+}
+
+export const studyPlansApi = {
+  createPlan: (payload: CreateStudyPlanPayload) =>
+    api.post<ApiResponse<StudyPlanDto>>('/study-plans', payload),
+
+  getPlansForStudent: (studentId: string) =>
+    api.get<ApiResponse<StudyPlanDto[]>>(`/study-plans/student/${studentId}`),
+
+  completeItem: (itemId: string) =>
+    api.post<ApiResponse<StudyPlanItemDto>>(`/study-plans/items/${itemId}/complete`),
+};
+
 export default api;
