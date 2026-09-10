@@ -388,6 +388,26 @@ export interface PsychTestSubmitResponseDto {
   message: string;
 }
 
+export interface BourdonStartResponseDto {
+  assignmentId: string;
+  testCode: string;
+  testTitle: string;
+  startedAt: string;
+  durationSeconds: number;
+  grid: string[];
+  totalRows: number;
+  totalColumns: number;
+}
+
+export interface BourdonMarkedCellDto {
+  row: number;
+  col: number;
+}
+
+export interface BourdonSubmissionPayload {
+  markedCells: BourdonMarkedCellDto[];
+}
+
 export const psychTestsApi = {
   // Yöneticinin öğrencilere psikolojik test atamasını sağlar (T-052A / T-052B)
   assignTest: (payload: AssignPsychTestPayload) =>
@@ -412,6 +432,14 @@ export const psychTestsApi = {
   // Öğretmen veya yöneticinin belirli bir öğrenciye ait psikolojik test sonuçlarını getirmesini sağlar (T-052A / T-052D)
   getStudentResults: (studentId: string) =>
     api.get<ApiResponse<PsychTestResultDto[]>>(`/psych-tests/results/student/${studentId}`),
+
+  // Öğrencinin Bourdon dikkat testini başlatmasını sağlar (T-053A / T-053B)
+  startBourdonTest: (id: string) =>
+    api.post<ApiResponse<BourdonStartResponseDto>>(`/psych-tests/assignments/${id}/start`),
+
+  // Öğrencinin işaretlediği Bourdon hücrelerini teslim etmesini sağlar (T-053A / T-053B)
+  submitBourdonTest: (id: string, payload: BourdonSubmissionPayload) =>
+    api.post<ApiResponse<PsychTestSubmitResponseDto>>(`/psych-tests/assignments/${id}/submit-bourdon`, payload),
 };
 
 export default api;

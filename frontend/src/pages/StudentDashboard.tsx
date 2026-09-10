@@ -9,6 +9,7 @@ import {
   type MyPsychTestAssignmentDto 
 } from "@/lib/api";
 import { StudentPsychTestModal } from "@/features/psychtest/components/StudentPsychTestModal";
+import { StudentBourdonTestModal } from "@/features/psychtest/components/StudentBourdonTestModal";
 import { useAuth } from "@/lib/auth-context";
 import type { User } from "@/lib/types";
 import { toast } from "sonner";
@@ -399,11 +400,11 @@ export default function StudentDashboard() {
                           ) : (
                             <button
                               type="button"
-                              data-testid={`start-test-btn-${assignment.id}`}
+                              data-testid={assignment.testCode === 'BOURDON' ? `start-bourdon-btn-${assignment.id}` : `start-test-btn-${assignment.id}`}
                               onClick={() => setActivePsychAssignment(assignment)}
-                              className="tap-44 min-h-[44px] px-6 py-2.5 bg-cyan-500 hover:bg-cyan-600 active:bg-cyan-700 text-white rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-sm shadow-cyan-500/20 flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-none"
+                              className="tap-44 min-h-[44px] px-6 py-2.5 bg-cyan-500 hover:bg-cyan-600 active:bg-cyan-700 text-white rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-sm shadow-cyan-500/20 flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-none cursor-pointer"
                             >
-                              Testi Doldur
+                              {assignment.testCode === 'BOURDON' ? 'Teste Başla' : 'Testi Doldur'}
                             </button>
                           )}
                         </div>
@@ -521,9 +522,23 @@ export default function StudentDashboard() {
         </div>
       )}
 
-      {/* PSİKOLOJİK TEST DOLDURMA MODALI (T-052C) */}
-      {activePsychAssignment && (
+      {/* PSİKOLOJİK TEST DOLDURMA MODALI (T-052C / STAI) */}
+      {activePsychAssignment && activePsychAssignment.testCode !== "BOURDON" && (
         <StudentPsychTestModal
+          assignmentId={activePsychAssignment.id}
+          testCode={activePsychAssignment.testCode}
+          testTitle={activePsychAssignment.testTitle}
+          isOpen={!!activePsychAssignment}
+          onClose={() => setActivePsychAssignment(null)}
+          onSuccess={() => {
+            fetchData();
+          }}
+        />
+      )}
+
+      {/* BOURDON DİKKAT TESTİ MODALI (T-053B) */}
+      {activePsychAssignment && activePsychAssignment.testCode === "BOURDON" && (
+        <StudentBourdonTestModal
           assignmentId={activePsychAssignment.id}
           testCode={activePsychAssignment.testCode}
           testTitle={activePsychAssignment.testTitle}
