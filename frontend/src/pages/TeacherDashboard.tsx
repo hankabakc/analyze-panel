@@ -7,17 +7,20 @@ import { toast } from "sonner";
 import { 
   Users, ChevronRight, Upload, FileBarChart2, Info, Sparkles, Layers,
   FileUp, AlertCircle, CheckCircle2, Trash2, Loader2, ArrowRight,
-  Calendar, Plus, ListTodo, CheckCircle, Clock, X, BookOpen
+  Calendar, Plus, ListTodo, CheckCircle, Clock, X, BookOpen, RefreshCw
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+
+export const BULK_POLLING_TIMEOUT_MS = 120_000; // 2 dakika üst sınır (T-051)
 
 interface BulkUploadItem {
   id: string;
   file: File;
   studentId: string;
-  status: "PENDING" | "UPLOADING" | "PROCESSING" | "PENDING_APPROVAL" | "SUCCESS" | "FAILED";
+  status: "PENDING" | "UPLOADING" | "PROCESSING" | "PENDING_APPROVAL" | "SUCCESS" | "FAILED" | "TIMEOUT";
   errorMessage?: string;
   reportId?: string;
+  processingStartedAt?: number;
 }
 
 /**
@@ -342,6 +345,7 @@ export default function TeacherDashboard() {
                     ...it,
                     status: "PROCESSING",
                     reportId: response.data.data,
+                    processingStartedAt: Date.now(),
                   }
                 : it
             )
@@ -390,15 +394,65 @@ export default function TeacherDashboard() {
     }
   };
 
-  // Toplu yüklemede PROCESSING olan raporları periyodik takip et (T-049)
+  // Toplu yüklemede PROCESSING olan raporları periyodik takip et (T-049, T-051)
+  const bulkItemsRef = useRef(bulkItems);
+  bulkItemsRef.current = bulkItems;
+
+  const hasProcessingItems = bulkItems.some(
+    (item) => item.status === "PROCESSING" && item.reportId && item.studentId
+  );
+
   useEffect(() => {
-    const processingItems = bulkItems.filter(
-      (item) => item.status === "PROCESSING" && item.reportId && item.studentId
-    );
-    if (processingItems.length === 0) return;
+    if (!hasProcessingItems) return;
+
+    // IST-03 §2.1: Test ve doğrulama için aralık kurulum sayacı
+    if (typeof window !== "undefined") {
+      (window as any).__bulkPollingIntervalSetupCount =
+        ((window as any).__bulkPollingIntervalSetupCount || 0) + 1;
+    }
 
     const interval = setInterval(async () => {
-      const studentIds = [...new Set(processingItems.map((i) => i.studentId))];
+      const currentItems = bulkItemsRef.current;
+      const now = Date.now();
+
+      // 1. Süresi 2 dakikayı (120 saniye) aşan kalemleri TIMEOUT durumuna al (T-051, IST-03)
+      const timedOutItemIds = new Set<string>();
+      for (const item of currentItems) {
+        if (item.status === "PROCESSING" && item.reportId && item.studentId) {
+          const startTime = item.processingStartedAt || now;
+          if (now - startTime >= BULK_POLLING_TIMEOUT_MS) {
+            timedOutItemIds.add(item.id);
+          }
+        }
+      }
+
+      if (timedOutItemIds.size > 0) {
+        setBulkItems((prev) =>
+          prev.map((item) => {
+            if (timedOutItemIds.has(item.id)) {
+              return {
+                ...item,
+                status: "TIMEOUT",
+                errorMessage: "Durum alınamadı — zaman aşımı",
+              };
+            }
+            return item;
+          })
+        );
+      }
+
+      // 2. Hâlâ PROCESSING durumunda olan aktif kalemleri filtrele
+      const activeItems = currentItems.filter(
+        (item) =>
+          item.status === "PROCESSING" &&
+          item.reportId &&
+          item.studentId &&
+          !timedOutItemIds.has(item.id)
+      );
+
+      if (activeItems.length === 0) return;
+
+      const studentIds = [...new Set(activeItems.map((i) => i.studentId))];
       for (const stId of studentIds) {
         try {
           const res = await analysisApi.getStudentReports(stId);
@@ -434,17 +488,73 @@ export default function TeacherDashboard() {
     }, 2000);
 
     return () => clearInterval(interval);
-  }, [bulkItems]);
+  }, [hasProcessingItems]);
+
+  const handleRetryBulkItem = async (itemId: string) => {
+    const item = bulkItems.find((i) => i.id === itemId);
+    if (!item || !item.studentId || !item.reportId) return;
+
+    // Durumu yeniden PROCESSING'e al ve zaman aşımı sayacını sıfırla
+    setBulkItems((prev) =>
+      prev.map((i) =>
+        i.id === itemId
+          ? {
+              ...i,
+              status: "PROCESSING",
+              errorMessage: undefined,
+              processingStartedAt: Date.now(),
+            }
+          : i
+      )
+    );
+
+    // İlk denemeyi hemen gönder (IST-02 §4.2)
+    try {
+      const res = await analysisApi.getStudentReports(item.studentId);
+      if (res.data.success) {
+        const studentReports = res.data.data;
+        const rep = studentReports.find((r: any) => r.id === item.reportId);
+        if (rep) {
+          if (rep.status === "FAILED") {
+            setBulkItems((prev) =>
+              prev.map((i) =>
+                i.id === itemId
+                  ? {
+                      ...i,
+                      status: "FAILED",
+                      errorMessage: rep.validationErrors || "Ayrıştırma başarısız.",
+                    }
+                  : i
+              )
+            );
+          } else if (rep.status === "PENDING_APPROVAL" || rep.status === "APPROVED") {
+            setBulkItems((prev) =>
+              prev.map((i) =>
+                i.id === itemId
+                  ? {
+                      ...i,
+                      status: "PENDING_APPROVAL",
+                    }
+                  : i
+              )
+            );
+          }
+        }
+      }
+    } catch {
+      // Hata durumunda periyodik yoklama aralığı devam eder
+    }
+  };
 
   const canStartBulkUpload =
     bulkItems.length > 0 &&
-    bulkItems.some((item) => item.status === "PENDING" || item.status === "FAILED") &&
+    bulkItems.some((item) => item.status === "PENDING" || item.status === "FAILED" || item.status === "TIMEOUT") &&
     bulkItems
-      .filter((item) => item.status === "PENDING" || item.status === "FAILED")
+      .filter((item) => item.status === "PENDING" || item.status === "FAILED" || item.status === "TIMEOUT")
       .every((item) => item.studentId !== "");
 
   const unuploadedCount = bulkItems.filter(
-    (item) => item.status === "PENDING" || item.status === "FAILED"
+    (item) => item.status === "PENDING" || item.status === "FAILED" || item.status === "TIMEOUT"
   ).length;
 
   // Sayfa kapanırken veya öğrenci değişirken polling'i temizle
@@ -619,7 +729,7 @@ export default function TeacherDashboard() {
                       </select>
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 flex-wrap">
                       {item.status === "PENDING" && (
                         <span className="text-[10px] font-bold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600">
                           Bekliyor
@@ -648,6 +758,25 @@ export default function TeacherDashboard() {
                           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                           <span className="truncate">{item.errorMessage || "Başarısız"}</span>
                         </span>
+                      )}
+                      {item.status === "TIMEOUT" && (
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="text-[10px] font-bold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 flex items-center gap-1.5 border border-amber-200/60"
+                            title="Ayrıştırma durumu 2 dakika içinde doğrulanamadı"
+                          >
+                            <AlertCircle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                            <span>Durum alınamadı — yenile</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRetryBulkItem(item.id)}
+                            className="tap-44 min-h-[44px] min-w-[44px] px-3.5 py-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-sm focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none"
+                            title="Durumu yeniden sorgula"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" /> Yenile
+                          </button>
+                        </div>
                       )}
 
                       <button

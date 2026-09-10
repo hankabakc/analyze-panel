@@ -159,10 +159,14 @@ public class AnalysisService {
                 });
             } catch (Exception e) {
                 transactionTemplate.execute(status -> {
-                    report.setStatus("FAILED");
-                    report.setExamTitle("Analiz Başarısız");
-                    report.setValidationErrors(e.getMessage());
-                    reportRepository.save(report);
+                    // T-051: Virtual thread ayrı bir transaction'da çalıştığı için ana thread'den
+                    // gelen report detached durumdadır. Hibernate'in duplicate key (INSERT) hatası
+                    // vermesini önlemek için veritabanından yönetilen entity çekilip güncellenir.
+                    var managedReport = reportRepository.findById(report.getId()).orElse(report);
+                    managedReport.setStatus("FAILED");
+                    managedReport.setExamTitle("Analiz Başarısız");
+                    managedReport.setValidationErrors(e.getMessage());
+                    reportRepository.save(managedReport);
                     return null;
                 });
             }
