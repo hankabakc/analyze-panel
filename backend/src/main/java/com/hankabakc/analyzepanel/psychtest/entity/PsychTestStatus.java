@@ -7,5 +7,6 @@ package com.hankabakc.analyzepanel.psychtest.entity;
  */
 public enum PsychTestStatus {
     PENDING,
+    IN_PROGRESS,
     COMPLETED
 }

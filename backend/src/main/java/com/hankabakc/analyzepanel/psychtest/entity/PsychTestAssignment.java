@@ -38,6 +38,9 @@ public class PsychTestAssignment {
     @Column(name = "status", nullable = false, length = 20)
     private PsychTestStatus status;
 
+    @Column(name = "started_at")
+    private Instant startedAt;
+
     @Column(name = "completed_at")
     private Instant completedAt;
 
@@ -118,6 +121,14 @@ public class PsychTestAssignment {
 
     public void setStatus(PsychTestStatus status) {
         this.status = status;
+    }
+
+    public Instant getStartedAt() {
+        return startedAt;
+    }
+
+    public void setStartedAt(Instant startedAt) {
+        this.startedAt = startedAt;
     }
 
     public Instant getCompletedAt() {

@@ -7,15 +7,22 @@ import com.hankabakc.analyzepanel.core.security.SecurityUtils;
 import com.hankabakc.analyzepanel.membership.service.MembershipService;
 import com.hankabakc.analyzepanel.psychtest.dto.AssignPsychTestRequest;
 import com.hankabakc.analyzepanel.psychtest.dto.AssignPsychTestResponse;
+import com.hankabakc.analyzepanel.psychtest.dto.BourdonBlockScoreDto;
+import com.hankabakc.analyzepanel.psychtest.dto.BourdonMarkedCell;
+import com.hankabakc.analyzepanel.psychtest.dto.BourdonResultResponse;
+import com.hankabakc.analyzepanel.psychtest.dto.BourdonStartResponse;
+import com.hankabakc.analyzepanel.psychtest.dto.BourdonSubmissionRequest;
 import com.hankabakc.analyzepanel.psychtest.dto.MyPsychTestAssignmentResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.PsychTestAnswerItemDto;
 import com.hankabakc.analyzepanel.psychtest.dto.PsychTestResultResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.PsychTestScaleInfoDto;
 import com.hankabakc.analyzepanel.psychtest.dto.PsychTestSubmitResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.SubmitPsychTestRequest;
+import com.hankabakc.analyzepanel.psychtest.entity.BourdonResponse;
 import com.hankabakc.analyzepanel.psychtest.entity.PsychTestAssignment;
 import com.hankabakc.analyzepanel.psychtest.entity.PsychTestResponse;
 import com.hankabakc.analyzepanel.psychtest.entity.PsychTestStatus;
+import com.hankabakc.analyzepanel.psychtest.repository.BourdonResponseRepository;
 import com.hankabakc.analyzepanel.psychtest.repository.PsychTestAssignmentRepository;
 import com.hankabakc.analyzepanel.psychtest.repository.PsychTestResponseRepository;
 import org.springframework.http.HttpStatus;
@@ -23,52 +30,61 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * PsychTestService: Psikolojik ölçeklerin (STAI) atama, doldurma, puanlama ve sonuç görüntüleme
- * iş mantığını merkezi olarak yönetir.
+ * PsychTestService: Psikolojik ölçeklerin (STAI ve Bourdon Dikkat Testi) atama, doldurma,
+ * puanlama ve sonuç görüntüleme iş mantığını merkezi olarak yönetir.
  * 
  * Güvenlik ve Gizlilik Prensipleri:
- * - APP-03 §4: Özel Nitelikli Veri (Ruh Sağlığı/Kaygı Ölçeği) Açık İstisnası.
+ * - APP-03 §4: Özel Nitelikli Veri (Ruh Sağlığı/Psikolojik Testler) Açık İstisnası.
  * - Yalnızca YÖNETİCİ test atayabilir.
  * - Öğrenci kendi puanlarını asla göremez (puansız DTO'lar iletilir).
  * - Öğretmen yalnızca eşleştiği öğrencilerin sonuçlarını görebilir.
- * - APP-01 §2.1: Puanlama sunucu tarafında yapılır.
+ * - APP-01 §2.1: Puanlama ve süre kontrolü sunucu tarafında yapılır.
  */
 @Service
 public class PsychTestService {
 
     private final PsychTestAssignmentRepository assignmentRepository;
     private final PsychTestResponseRepository responseRepository;
+    private final BourdonResponseRepository bourdonResponseRepository;
     private final AppUserRepository appUserRepository;
     private final MembershipService membershipService;
     private final SecurityUtils securityUtils;
     private final StaiScaleDefinition staiScaleDefinition;
+    private final BourdonScaleDefinition bourdonScaleDefinition;
 
     public PsychTestService(PsychTestAssignmentRepository assignmentRepository,
                             PsychTestResponseRepository responseRepository,
+                            BourdonResponseRepository bourdonResponseRepository,
                             AppUserRepository appUserRepository,
                             MembershipService membershipService,
                             SecurityUtils securityUtils,
-                            StaiScaleDefinition staiScaleDefinition) {
+                            StaiScaleDefinition staiScaleDefinition,
+                            BourdonScaleDefinition bourdonScaleDefinition) {
         this.assignmentRepository = assignmentRepository;
         this.responseRepository = responseRepository;
+        this.bourdonResponseRepository = bourdonResponseRepository;
         this.appUserRepository = appUserRepository;
         this.membershipService = membershipService;
         this.securityUtils = securityUtils;
         this.staiScaleDefinition = staiScaleDefinition;
+        this.bourdonScaleDefinition = bourdonScaleDefinition;
     }
 
     /**
-     * assignTest: Yöneticinin öğrencilere STAI ölçeği atamasını sağlar.
-     * Açık (PENDING) ataması bulunan öğrenciler atlanır, mükerrer açık atama engellenir.
+     * assignTest: Yöneticinin öğrencilere psikolojik test (STAI veya BOURDON) atamasını sağlar.
+     * Açık (PENDING veya IN_PROGRESS) ataması bulunan öğrenciler atlanır, mükerrer açık atama engellenir.
      */
     @Transactional
     public AssignPsychTestResponse assignTest(AssignPsychTestRequest request) {
@@ -81,7 +97,8 @@ public class PsychTestService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Yalnızca yöneticiler psikolojik ölçek atayabilir.");
         }
 
-        if (request.testCode() == null || !request.testCode().equalsIgnoreCase(StaiScaleDefinition.TEST_CODE)) {
+        String testCode = request.testCode() != null ? request.testCode().trim().toUpperCase() : "";
+        if (!testCode.equals(StaiScaleDefinition.TEST_CODE) && !testCode.equals(BourdonScaleDefinition.TEST_CODE)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Geçersiz test kodu: " + request.testCode());
         }
 
@@ -99,19 +116,27 @@ public class PsychTestService {
                 continue;
             }
 
-            // Açık (PENDING) atama kontrolü: Zaten açık ataması varsa yenisi oluşturulmaz
-            boolean hasPending = assignmentRepository.existsByStudentIdAndTestCodeAndStatus(
+            // Açık atama kontrolü (PENDING veya IN_PROGRESS)
+            boolean hasActive = assignmentRepository.existsByStudentIdAndTestCodeAndStatus(
                     studentId,
-                    StaiScaleDefinition.TEST_CODE,
+                    testCode,
                     PsychTestStatus.PENDING
             );
 
-            if (hasPending) {
+            if (!hasActive) {
+                hasActive = assignmentRepository.existsByStudentIdAndTestCodeAndStatus(
+                        studentId,
+                        testCode,
+                        PsychTestStatus.IN_PROGRESS
+                );
+            }
+
+            if (hasActive) {
                 skippedStudentIds.add(studentId);
             } else {
                 PsychTestAssignment assignment = new PsychTestAssignment(
                         UUID.randomUUID(),
-                        StaiScaleDefinition.TEST_CODE,
+                        testCode,
                         studentId,
                         currentUser.getId(),
                         Instant.now(),
@@ -146,19 +171,24 @@ public class PsychTestService {
         List<PsychTestAssignment> assignments = assignmentRepository.findAllByStudentIdOrderByAssignedAtDesc(currentUser.getId());
 
         return assignments.stream()
-                .map(a -> new MyPsychTestAssignmentResponse(
-                        a.getId(),
-                        a.getTestCode(),
-                        StaiScaleDefinition.TEST_TITLE,
-                        a.getAssignedAt(),
-                        a.getStatus().name(),
-                        a.getCompletedAt()
-                ))
+                .map(a -> {
+                    String title = a.getTestCode().equalsIgnoreCase(BourdonScaleDefinition.TEST_CODE)
+                            ? BourdonScaleDefinition.TEST_TITLE
+                            : StaiScaleDefinition.TEST_TITLE;
+                    return new MyPsychTestAssignmentResponse(
+                            a.getId(),
+                            a.getTestCode(),
+                            title,
+                            a.getAssignedAt(),
+                            a.getStatus().name(),
+                            a.getCompletedAt()
+                    );
+                })
                 .toList();
     }
 
     /**
-     * getScaleItems: Test maddelerini ve seçeneklerini döner.
+     * getScaleItems: STAI test maddelerini ve seçeneklerini döner.
      * Yalnızca açık ataması olan öğrenci veya yönetici çekebilir.
      */
     @Transactional(readOnly = true)
@@ -192,7 +222,7 @@ public class PsychTestService {
     }
 
     /**
-     * submitTest: Öğrencinin ölçeği 40 cevapla tamamlayıp teslim etmesini sağlar.
+     * submitTest: Öğrencinin STAI ölçeğini 40 cevapla tamamlayıp teslim etmesini sağlar.
      * Sunucu tarafında puanlama yapılır (APP-01 §2.1).
      * Öğrenciye puan dönülmez (APP-03 §4).
      */
@@ -209,6 +239,10 @@ public class PsychTestService {
         // Sahiplik ve rol kontrolü (ENG-11 §3.1)
         if (currentUser.getRole() != UserRole.STUDENT || !assignment.getStudentId().equals(currentUser.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sadece kendinize ait test atamasını doldurabilirsiniz.");
+        }
+
+        if (!assignment.getTestCode().equalsIgnoreCase(StaiScaleDefinition.TEST_CODE)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu uç yalnızca STAI ölçeği teslimi içindir.");
         }
 
         // Durum kontrolü: Zaten tamamlanmışsa tekrar doldurulamaz
@@ -272,7 +306,247 @@ public class PsychTestService {
     }
 
     /**
-     * getAllResults: Yöneticinin tüm öğrencilere ait test sonuçlarını ve puanlarını listelemesini sağlar.
+     * startBourdonTest: Öğrencinin Bourdon dikkat testini başlatmasını sağlar.
+     * Sunucu tarafında started_at damgası vurulur ve durum IN_PROGRESS yapılır (APP-01 §2.1).
+     * İstemciden hiçbir zaman kabul edilmez.
+     */
+    @Transactional
+    public BourdonStartResponse startBourdonTest(UUID assignmentId) {
+        AppUser currentUser = securityUtils.getCurrentUser();
+        if (currentUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
+        }
+
+        PsychTestAssignment assignment = assignmentRepository.findById(assignmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Test ataması bulunamadı."));
+
+        // Sahiplik ve rol kontrolü (ENG-11 §3.1)
+        if (currentUser.getRole() != UserRole.STUDENT || !assignment.getStudentId().equals(currentUser.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sadece kendinize ait test atamasını başlatabilirsiniz.");
+        }
+
+        if (!assignment.getTestCode().equalsIgnoreCase(BourdonScaleDefinition.TEST_CODE)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu test bir Bourdon dikkat testi değildir.");
+        }
+
+        if (assignment.getStatus() == PsychTestStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu test daha önce tamamlanmıştır.");
+        }
+
+        if (assignment.getStatus() == PsychTestStatus.PENDING) {
+            assignment.setStatus(PsychTestStatus.IN_PROGRESS);
+            assignment.setStartedAt(Instant.now());
+            assignmentRepository.save(assignment);
+        }
+
+        return new BourdonStartResponse(
+                assignment.getId(),
+                assignment.getStartedAt(),
+                BourdonScaleDefinition.DURATION_SECONDS,
+                bourdonScaleDefinition.getGridRows()
+        );
+    }
+
+    /**
+     * submitBourdonTest: Öğrencinin işaretlediği hücreleri teslim etmesini sağlar.
+     * - Süre doğrulaması sunucuda yapılır: started_at üzerinden 180 sn + 5 sn tolerans = 185 sn aşılmışsa reddedilir.
+     * - Puanlama sunucuda yapılır: 3 blok bazında doğru, atlanan ve yanlış işaretler hesaplanır.
+     * - Öğrenciye puan dönülmez (APP-03 §4).
+     */
+    @Transactional
+    public PsychTestSubmitResponse submitBourdonTest(UUID assignmentId, BourdonSubmissionRequest request) {
+        AppUser currentUser = securityUtils.getCurrentUser();
+        if (currentUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
+        }
+
+        PsychTestAssignment assignment = assignmentRepository.findById(assignmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Test ataması bulunamadı."));
+
+        // Sahiplik ve rol kontrolü (ENG-11 §3.1)
+        if (currentUser.getRole() != UserRole.STUDENT || !assignment.getStudentId().equals(currentUser.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sadece kendinize ait test atamasını teslim edebilirsiniz.");
+        }
+
+        if (!assignment.getTestCode().equalsIgnoreCase(BourdonScaleDefinition.TEST_CODE)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu uç yalnızca Bourdon dikkat testi teslimi içindir.");
+        }
+
+        if (assignment.getStatus() == PsychTestStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu test daha önce tamamlanmıştır.");
+        }
+
+        if (assignment.getStartedAt() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Test henüz başlatılmamış.");
+        }
+
+        Instant now = Instant.now();
+        long elapsedSeconds = Duration.between(assignment.getStartedAt(), now).toSeconds();
+        int maxAllowedSeconds = BourdonScaleDefinition.DURATION_SECONDS + BourdonScaleDefinition.TIMEOUT_TOLERANCE_SECONDS;
+
+        if (elapsedSeconds > maxAllowedSeconds) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Test süresi (3 dakika) dolmuştur.");
+        }
+
+        // İşaretlenen hücrelerin toplanması ve koordinat doğrulaması
+        Set<String> markedSet = new HashSet<>();
+        if (request != null && request.markedCells() != null) {
+            for (BourdonMarkedCell cell : request.markedCells()) {
+                if (cell.row() < 0 || cell.row() >= BourdonScaleDefinition.TOTAL_ROWS ||
+                        cell.col() < 0 || cell.col() >= BourdonScaleDefinition.COLUMNS_PER_ROW) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Geçersiz hücre koordinatı: row=" + cell.row() + ", col=" + cell.col());
+                }
+                markedSet.add(cell.row() + ":" + cell.col());
+            }
+        }
+
+        // Blok bazlı puanlama motoru
+        int[] bCorrect = new int[3];
+        int[] bOmitted = new int[3];
+        int[] bIncorrect = new int[3];
+
+        for (int r = 0; r < BourdonScaleDefinition.TOTAL_ROWS; r++) {
+            int blockIdx = r / BourdonScaleDefinition.ROWS_PER_BLOCK;
+            for (int c = 0; c < BourdonScaleDefinition.COLUMNS_PER_ROW; c++) {
+                boolean isTarget = bourdonScaleDefinition.isTargetAt(r, c);
+                boolean isMarked = markedSet.contains(r + ":" + c);
+
+                if (isTarget) {
+                    if (isMarked) {
+                        bCorrect[blockIdx]++;
+                    } else {
+                        bOmitted[blockIdx]++;
+                    }
+                } else {
+                    if (isMarked) {
+                        bIncorrect[blockIdx]++;
+                    }
+                }
+            }
+        }
+
+        int totalCorrect = bCorrect[0] + bCorrect[1] + bCorrect[2];
+        int totalOmitted = bOmitted[0] + bOmitted[1] + bOmitted[2];
+        int totalIncorrect = bIncorrect[0] + bIncorrect[1] + bIncorrect[2];
+
+        String markedCellsStr = String.join(",", markedSet);
+
+        BourdonResponse response = new BourdonResponse(
+                UUID.randomUUID(),
+                assignment.getId(),
+                assignment.getStartedAt(),
+                now,
+                (int) elapsedSeconds,
+                markedCellsStr,
+                bCorrect[0], bOmitted[0], bIncorrect[0],
+                bCorrect[1], bOmitted[1], bIncorrect[1],
+                bCorrect[2], bOmitted[2], bIncorrect[2],
+                totalCorrect, totalOmitted, totalIncorrect,
+                now
+        );
+        bourdonResponseRepository.save(response);
+
+        assignment.setStatus(PsychTestStatus.COMPLETED);
+        assignment.setCompletedAt(now);
+        assignmentRepository.save(assignment);
+
+        return new PsychTestSubmitResponse(
+                assignment.getId(),
+                PsychTestStatus.COMPLETED.name(),
+                now,
+                "Bourdon dikkat testi başarıyla tamamlandı."
+        );
+    }
+
+    /**
+     * getBourdonResult: Yönetici veya öğrenciyle eşleşen öğretmenin Bourdon sonucunu görmesini sağlar.
+     * Öğrenci bu uca erişemez (403).
+     */
+    @Transactional(readOnly = true)
+    public BourdonResultResponse getBourdonResult(UUID assignmentId) {
+        AppUser currentUser = securityUtils.getCurrentUser();
+        if (currentUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
+        }
+
+        if (currentUser.getRole() == UserRole.STUDENT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Öğrenciler test sonuçlarını görüntüleyemez.");
+        }
+
+        PsychTestAssignment assignment = assignmentRepository.findById(assignmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Test ataması bulunamadı."));
+
+        if (!assignment.getTestCode().equalsIgnoreCase(BourdonScaleDefinition.TEST_CODE)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu test bir Bourdon dikkat testi değildir.");
+        }
+
+        if (currentUser.getRole() == UserRole.TEACHER) {
+            if (!membershipService.isTeacherOfStudent(currentUser.getId(), assignment.getStudentId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu öğrencinin test sonuçlarını görüntüleme yetkiniz yok.");
+            }
+        } else if (currentUser.getRole() != UserRole.MANAGER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu işlem için yetkiniz bulunmamaktadır.");
+        }
+
+        BourdonResponse response = bourdonResponseRepository.findByAssignmentId(assignmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Test yanıtı bulunamadı."));
+
+        String studentName = appUserRepository.findById(assignment.getStudentId())
+                .map(AppUser::getFullName)
+                .orElse("Bilinmeyen Öğrenci");
+
+        BourdonBlockScoreDto b1 = new BourdonBlockScoreDto(1, response.getB1Correct(), response.getB1Omitted(), response.getB1Incorrect(), BourdonScaleDefinition.BLOCK_1_TARGET_COUNT);
+        BourdonBlockScoreDto b2 = new BourdonBlockScoreDto(2, response.getB2Correct(), response.getB2Omitted(), response.getB2Incorrect(), BourdonScaleDefinition.BLOCK_2_TARGET_COUNT);
+        BourdonBlockScoreDto b3 = new BourdonBlockScoreDto(3, response.getB3Correct(), response.getB3Omitted(), response.getB3Incorrect(), BourdonScaleDefinition.BLOCK_3_TARGET_COUNT);
+
+        return new BourdonResultResponse(
+                assignment.getId(),
+                studentName,
+                response.getStartedAt(),
+                response.getSubmittedAt(),
+                response.getDurationSeconds(),
+                b1, b2, b3,
+                response.getTotalCorrect(),
+                response.getTotalOmitted(),
+                response.getTotalIncorrect(),
+                BourdonScaleDefinition.TOTAL_TARGET_COUNT
+        );
+    }
+
+    /**
+     * getBourdonGrid: Aktif Bourdon ataması olan öğrenci veya yöneticinin ızgara satırlarını almasını sağlar.
+     */
+    @Transactional(readOnly = true)
+    public List<String> getBourdonGrid() {
+        AppUser currentUser = securityUtils.getCurrentUser();
+        if (currentUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
+        }
+
+        if (currentUser.getRole() == UserRole.STUDENT) {
+            boolean hasActive = assignmentRepository.existsByStudentIdAndTestCodeAndStatus(
+                    currentUser.getId(),
+                    BourdonScaleDefinition.TEST_CODE,
+                    PsychTestStatus.PENDING
+            ) || assignmentRepository.existsByStudentIdAndTestCodeAndStatus(
+                    currentUser.getId(),
+                    BourdonScaleDefinition.TEST_CODE,
+                    PsychTestStatus.IN_PROGRESS
+            );
+
+            if (!hasActive) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Izgarayı görüntülemek için aktif bir Bourdon test atamanız bulunmalıdır.");
+            }
+        } else if (currentUser.getRole() != UserRole.MANAGER && currentUser.getRole() != UserRole.TEACHER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu işlem için yetkiniz bulunmamaktadır.");
+        }
+
+        return bourdonScaleDefinition.getGridRows();
+    }
+
+    /**
+     * getAllResults: Yöneticinin tüm test sonuçlarını puanlarıyla birlikte listelemesini sağlar.
      */
     @Transactional(readOnly = true)
     public List<PsychTestResultResponse> getAllResults() {
@@ -291,8 +565,7 @@ public class PsychTestService {
 
     /**
      * getStudentResults: Belirli bir öğrenciye ait test sonuçlarını döndürür.
-     * Yönetici her öğrencinin sonucunu görebilir.
-     * Öğretmen YALNIZCA eşleştiği öğrencinin sonucunu görebilir (APP-03 §3, ENG-11 §3.1).
+     * Yönetici tüm öğrencileri, öğretmen yalnızca eşleştiği öğrencileri görebilir (APP-03 §3, ENG-11 §3.1).
      * Öğrenci test sonuçlarını sorgulayamaz (APP-03 §4).
      */
     @Transactional(readOnly = true)

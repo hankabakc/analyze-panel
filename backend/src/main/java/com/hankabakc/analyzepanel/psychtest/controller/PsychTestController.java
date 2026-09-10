@@ -3,6 +3,9 @@ package com.hankabakc.analyzepanel.psychtest.controller;
 import com.hankabakc.analyzepanel.core.model.ApiResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.AssignPsychTestRequest;
 import com.hankabakc.analyzepanel.psychtest.dto.AssignPsychTestResponse;
+import com.hankabakc.analyzepanel.psychtest.dto.BourdonResultResponse;
+import com.hankabakc.analyzepanel.psychtest.dto.BourdonStartResponse;
+import com.hankabakc.analyzepanel.psychtest.dto.BourdonSubmissionRequest;
 import com.hankabakc.analyzepanel.psychtest.dto.MyPsychTestAssignmentResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.PsychTestResultResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.PsychTestScaleInfoDto;
@@ -22,12 +25,13 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * PsychTestController: Psikolojik testler (STAI vb.) REST API uç noktaları.
+ * PsychTestController: Psikolojik testler (STAI, Bourdon Dikkat Testi) REST API uç noktaları.
  * 
  * Güvenlik ve Mimari Standartlar:
  * - ENG-07: REST API Tasarımı ve Versiyonlama (/api/v1/).
  * - ENG-11 §3.1: IDOR / BOLA yetkilendirme kontrolleri servis katmanında sıkı biçimde uygulanır.
  * - APP-03 §4: Özel Nitelikli Kişisel Veri Açık İstisnası.
+ * - APP-01 §2.1: Süre ve iş kuralları sunucu tarafında doğrulanır.
  * - Tüm yanıtlar standart ApiResponse<T> zarfı içinde sunulur.
  */
 @RestController
@@ -64,7 +68,7 @@ public class PsychTestController {
 
     /**
      * GET /api/v1/psych-tests/items?testCode=STAI
-     * Ölçek madde metinlerini ve seçeneklerini döndürür.
+     * STAI ölçek madde metinlerini ve seçeneklerini döndürür.
      * Yalnızca açık ataması olan öğrenci veya yönetici erişebilir.
      */
     @GetMapping("/items")
@@ -76,7 +80,7 @@ public class PsychTestController {
 
     /**
      * POST /api/v1/psych-tests/assignments/{id}/submit
-     * Öğrencinin testi doldurup göndermesini sağlar.
+     * Öğrencinin STAI ölçeğini doldurup göndermesini sağlar.
      * Sunucu tarafında puanlanır; öğrenciye puan dönülmez.
      */
     @PostMapping("/assignments/{id}/submit")
@@ -85,6 +89,53 @@ public class PsychTestController {
             @RequestBody SubmitPsychTestRequest request) {
         PsychTestSubmitResponse response = psychTestService.submitTest(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Test başarıyla teslim edildi."));
+    }
+
+    /**
+     * POST /api/v1/psych-tests/assignments/{id}/start
+     * Öğrencinin Bourdon dikkat testini başlatmasını sağlar.
+     * Sunucuda started_at damgası vurulur ve ızgara satırları dönülür (APP-01 §2.1).
+     */
+    @PostMapping("/assignments/{id}/start")
+    public ResponseEntity<ApiResponse<BourdonStartResponse>> startBourdonTest(
+            @PathVariable UUID id) {
+        BourdonStartResponse response = psychTestService.startBourdonTest(id);
+        return ResponseEntity.ok(ApiResponse.success(response, "Bourdon testi başarıyla başlatıldı."));
+    }
+
+    /**
+     * POST /api/v1/psych-tests/assignments/{id}/submit-bourdon
+     * Öğrencinin Bourdon testinde işaretlediği hücreleri göndermesini sağlar.
+     * 3 dakikalık süre ve puanlama sunucuda doğrulanır; öğrenciye puan dönülmez.
+     */
+    @PostMapping("/assignments/{id}/submit-bourdon")
+    public ResponseEntity<ApiResponse<PsychTestSubmitResponse>> submitBourdonTest(
+            @PathVariable UUID id,
+            @RequestBody BourdonSubmissionRequest request) {
+        PsychTestSubmitResponse response = psychTestService.submitBourdonTest(id, request);
+        return ResponseEntity.ok(ApiResponse.success(response, "Bourdon testi başarıyla teslim edildi."));
+    }
+
+    /**
+     * GET /api/v1/psych-tests/assignments/{id}/bourdon-result
+     * Bourdon dikkat testinin blok bazlı ve toplam sonuçlarını döndürür.
+     * Yönetici ve öğrenciyle eşleşen öğretmen erişebilir; öğrenciye 403 döner.
+     */
+    @GetMapping("/assignments/{id}/bourdon-result")
+    public ResponseEntity<ApiResponse<BourdonResultResponse>> getBourdonResult(
+            @PathVariable UUID id) {
+        BourdonResultResponse response = psychTestService.getBourdonResult(id);
+        return ResponseEntity.ok(ApiResponse.success(response, "Bourdon test sonucu başarıyla getirildi."));
+    }
+
+    /**
+     * GET /api/v1/psych-tests/bourdon/grid
+     * Bourdon dikkat testi 30 satırlık harf ızgarasını döndürür.
+     */
+    @GetMapping("/bourdon/grid")
+    public ResponseEntity<ApiResponse<List<String>>> getBourdonGrid() {
+        List<String> grid = psychTestService.getBourdonGrid();
+        return ResponseEntity.ok(ApiResponse.success(grid, "Bourdon harf ızgarası başarıyla getirildi."));
     }
 
     /**
