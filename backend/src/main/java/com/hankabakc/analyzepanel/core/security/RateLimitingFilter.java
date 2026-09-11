@@ -38,9 +38,12 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String uri = request.getRequestURI();
-        boolean isAuthEndpoint = uri.startsWith("/api/v1/auth/otp/") || "/api/v1/auth/login".equals(uri);
+        boolean isAuthEndpoint = "/api/v1/auth/login".equals(uri);
 
-        String ip = request.getRemoteAddr();
+        String xForwardedFor = request.getHeader("X-Forwarded-For");
+        String ip = (xForwardedFor != null && !xForwardedFor.isBlank())
+                ? xForwardedFor.split(",")[0].trim()
+                : request.getRemoteAddr();
         String identifier;
         Bucket bucket;
 

@@ -2,11 +2,11 @@ package com.hankabakc.analyzepanel.auth.service;
 
 import org.springframework.stereotype.Service;
 
-/* 
-   Geliştirme aşamasında SMS maliyetini sıfırlayan simülasyon servisi.
-   Mesajları telefon yerine uygulama loglarına yazdırır.
-*/
-@Service
+/**
+ * Geliştirme aşamasında SMS maliyetini sıfırlayan simülasyon servisiydi.
+ * T-056: SMS OTP kanalı kaldırıldığı için devre dışı bırakılmıştır.
+ */
+@Deprecated
 public class MockSmsService implements SmsService {
 
     @Override

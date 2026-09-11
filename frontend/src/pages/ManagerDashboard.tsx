@@ -1,12 +1,11 @@
 import { useState, useEffect } from "react";
 import { membershipApi } from "@/lib/api";
 import type { Activity, Pairing, SchoolClass, User } from "@/lib/types";
-import { cleanPhone, formatPhone } from "@/lib/phone";
 import { toast } from "sonner";
 import { 
   ShieldAlert, LayoutDashboard, Link2, 
   ChevronRight, UserPlus, GraduationCap, 
-  Briefcase, ArrowRight, Loader2, Smartphone, KeyRound, Copy, Check, Info, UserMinus, Eye, Clock, Brain
+  Briefcase, ArrowRight, Loader2, KeyRound, Copy, Check, Info, UserMinus, Eye, Clock, Brain
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -22,8 +21,9 @@ interface CreatedUserInfo {
 
 /**
  * ManagerDashboard: SaaS tarzı, sol navigasyonlu yönetim paneli.
- * T-004 ile "Kullanıcı Ekle" sekmesi ve T-010 ile opsiyonel telefon ve tek seferlik şifre entegre edilmiştir.
+ * T-004 ile "Kullanıcı Ekle" sekmesi ve T-010 ile tek seferlik şifre entegre edilmiştir.
  * T-052B ile "Psikolojik Testler" sekmesi entegre edilmiştir.
+ * T-056 ile telefon alanı kaldırılmıştır.
  */
 export default function ManagerDashboard() {
   // activeTab: Sol menüdeki aktif sekmeyi takip eder.
@@ -45,9 +45,8 @@ export default function ManagerDashboard() {
   const [selectedTeacher, setSelectedTeacher] = useState<string | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<string | null>(null);
 
-  // Yeni Kullanıcı Ekleme Form State'i (T-004 / T-010 / T-016)
+  // Yeni Kullanıcı Ekleme Form State'i (T-004 / T-010 / T-016 / T-056)
   const [createFullName, setCreateFullName] = useState("");
-  const [createPhone, setCreatePhone] = useState("");
   const [createRole, setCreateRole] = useState<"STUDENT" | "TEACHER">("STUDENT");
   const [createGrade, setCreateGrade] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -259,17 +258,12 @@ export default function ManagerDashboard() {
   };
 
   /**
-   * handleCreateUser: Yöneticinin yeni bir öğrenci veya eğitmen hesabı açmasını sağlar (T-004 / T-010 / T-016).
+   * handleCreateUser: Yöneticinin yeni bir öğrenci veya eğitmen hesabı açmasını sağlar (T-004 / T-010 / T-016 / T-056).
    */
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    const rawPhone = cleanPhone(createPhone);
     if (!createFullName.trim()) {
       toast.error("Lütfen ad ve soyad giriniz.");
-      return;
-    }
-    if (rawPhone.length > 0 && rawPhone.length !== 10) {
-      toast.error("Telefon numarası 10 haneli olmalıdır.");
       return;
     }
     if (createRole === "STUDENT" && createGrade === null) {
@@ -281,7 +275,6 @@ export default function ManagerDashboard() {
     try {
       const response = await membershipApi.createUser({
         fullName: createFullName.trim(),
-        phoneNumber: rawPhone.length === 10 ? rawPhone : undefined,
         role: createRole,
         grade: createRole === "STUDENT" && createGrade !== null ? createGrade : undefined,
       });
@@ -295,7 +288,6 @@ export default function ManagerDashboard() {
           role: response.data.data.user.role === "STUDENT" ? "Öğrenci" : "Eğitmen",
         });
         setCreateFullName("");
-        setCreatePhone("");
         setCreateGrade(null);
         setCreateRole("STUDENT");
         loadData();
@@ -444,7 +436,7 @@ export default function ManagerDashboard() {
            <ShieldAlert className="h-8 w-8 sm:h-10 sm:w-10 text-cyan-400 mb-4 sm:mb-6" />
            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-cyan-400/80 mb-2">Hesap Yönetimi</p>
            <p className="text-xs font-bold leading-relaxed text-slate-300">
-             Yeni öğretmen ve öğrenci hesapları SMS OTP ile anında aktifleşir.
+             Yeni öğretmen ve öğrenci hesapları güvenli e-posta ve şifre ile anında aktifleşir.
            </p>
         </div>
       </aside>
@@ -563,7 +555,7 @@ export default function ManagerDashboard() {
              <div className="flex flex-col gap-2">
                 <h2 className="text-4xl font-black text-slate-900 tracking-tighter">Yeni <span className="text-cyan-500 italic">Kullanıcı Ekle</span></h2>
                 <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">
-                  Öğretmen ve öğrenci hesaplarını oluşturun. Girişler e-posta + şifre veya SMS OTP ile sağlanır.
+                  Öğretmen ve öğrenci hesaplarını oluşturun. Girişler güvenli e-posta ve şifre ile sağlanır.
                 </p>
              </div>
 
@@ -582,33 +574,6 @@ export default function ManagerDashboard() {
                      disabled={isSubmitting}
                      className="h-16 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-slate-900 font-bold px-6 text-sm"
                    />
-                 </div>
-
-                 {/* Telefon Numarası */}
-                 <div className="space-y-2">
-                   <div className="flex items-center justify-between ml-4">
-                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                       Telefon Numarası (İsteğe Bağlı)
-                     </label>
-                     <span className="text-[9px] font-bold text-slate-400">SMS OTP için gereklidir</span>
-                   </div>
-                   <div className="relative">
-                     <Smartphone className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-300" />
-                     <Input 
-                       type="tel"
-                       inputMode="tel"
-                       autoComplete="tel"
-                       maxLength={13}
-                       placeholder="5xx xxx xx xx (Opsiyonel)" 
-                       value={formatPhone(createPhone)} 
-                       onChange={(e) => setCreatePhone(cleanPhone(e.target.value))} 
-                       disabled={isSubmitting}
-                       className="h-16 pl-14 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-slate-900 font-bold transition-all text-base tracking-wider"
-                     />
-                   </div>
-                   <p className="text-[10px] font-bold text-slate-400 ml-4">
-                     Telefon girilmezse kullanıcı yalnızca üretilen e-posta ve şifre ile sisteme erişebilir.
-                   </p>
                  </div>
 
                  {/* Hesap Türü (Rol Seçimi) */}
@@ -685,7 +650,6 @@ export default function ManagerDashboard() {
                     disabled={
                       isSubmitting || 
                       !createFullName.trim() || 
-                      (cleanPhone(createPhone).length > 0 && cleanPhone(createPhone).length !== 10) || 
                       (createRole === "STUDENT" && createGrade === null)
                     }
                     className="w-full h-16 rounded-2xl font-black text-sm uppercase tracking-widest bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-xl active:scale-98 mt-4"

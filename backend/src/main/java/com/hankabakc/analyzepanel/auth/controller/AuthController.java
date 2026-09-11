@@ -2,10 +2,6 @@ package com.hankabakc.analyzepanel.auth.controller;
 
 import com.hankabakc.analyzepanel.auth.dto.ChangePasswordRequest;
 import com.hankabakc.analyzepanel.auth.dto.LoginRequest;
-import com.hankabakc.analyzepanel.auth.dto.OtpRequestRequest;
-import com.hankabakc.analyzepanel.auth.dto.OtpRequestResponse;
-import com.hankabakc.analyzepanel.auth.dto.OtpVerifyRequest;
-import com.hankabakc.analyzepanel.auth.dto.OtpVerifyResponse;
 import com.hankabakc.analyzepanel.auth.dto.UserDto;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.entity.RefreshToken;
@@ -26,14 +22,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
 
 /**
- * AuthController: Kimlik doğrulama, SMS OTP ve E-Posta + Şifre ile giriş,
- * şifre değişikliği ve oturum yönetimi uç noktalarını sunar.
- * 
- * <p>Mühendislik Standartları:</p>
- * <ul>
- *   <li>T-009 / K1: POST /login ve OTP uçları aynı JWT çerezlerini ve oturumu üretir.</li>
- *   <li>T-009 / K5: POST /password/change ile şifre güncelleme desteği.</li>
- * </ul>
+ * AuthController: Kimlik doğrulama, E-Posta + Şifre ile giriş,
+ * şifre değişikliği ve oturum yönetimi uç noktalarını sunar (T-056).
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -56,7 +46,7 @@ public class AuthController {
 
     /**
      * POST /api/v1/auth/login: E-posta ve şifre ile oturum açar (T-009 / K1).
-     * Başarılıysa OTP girişiyle aynı JWT çerezlerini (access_token, refresh_token) yazar.
+     * Başarılıysa JWT çerezlerini (access_token, refresh_token) yazar.
      */
     @PostMapping("/login")
     @AuditAction("LOGIN")
@@ -103,51 +93,9 @@ public class AuthController {
     }
 
     /**
-     * POST /api/v1/auth/otp/request: Kullanıcının telefonuna tek kullanımlık SMS OTP kodu gönderir.
-     */
-    @PostMapping("/otp/request")
-    @AuditAction("OTP_REQUEST")
-    public ApiResponse<OtpRequestResponse> requestOtp(@Valid @RequestBody OtpRequestRequest request) {
-        int nextAllowedInSeconds = authService.sendOtp(request.phoneNumber());
-        return ApiResponse.success(new OtpRequestResponse(nextAllowedInSeconds), "Doğrulama kodu gönderildi.");
-    }
-
-    /**
-     * POST /api/v1/auth/otp/verify: Girilen OTP kodunu doğrular.
-     * Kullanıcı kayıtlı ise oturum çerezlerini yazar ve { registered: true, user } döner.
-     * Kayıtlı değilse çerez yazmaz ve { registered: false } döner (T-005: kapalı sistem).
-     */
-    @PostMapping("/otp/verify")
-    @AuditAction("LOGIN")
-    public ApiResponse<OtpVerifyResponse> verifyOtp(@Valid @RequestBody OtpVerifyRequest request,
-                                                    HttpServletResponse response) {
-        Map<String, Object> authData = authService.verifyOtp(request.phoneNumber(), request.code(), request.isRememberMe());
-        boolean registered = (Boolean) authData.get("registered");
-
-        if (registered) {
-            String accessToken = (String) authData.get("accessToken");
-            String refreshToken = (String) authData.get("refreshToken");
-            boolean rememberMe = (Boolean) authData.getOrDefault("rememberMe", false);
-            UserDto user = (UserDto) authData.get("user");
-
-            // T-007 / K2: rememberMe=true ise 30 gün kalıcı çerez, false ise -1 (oturum çerezi)
-            int refreshMaxAge = rememberMe ? jwtService.getRememberedRefreshExpirationInSeconds() : -1;
-
-            // Oturum çerezlerini ekle (access: 15 dk, refresh: rememberMe'ye göre 30 gün veya oturum çerezi)
-            addCookie(response, "access_token", accessToken, jwtService.getJwtExpirationInSeconds());
-            addCookie(response, "refresh_token", refreshToken, refreshMaxAge);
-
-            return ApiResponse.success(new OtpVerifyResponse(true, user), "Giriş başarılı.");
-        } else {
-            // Kayıtsız kullanıcı: çerez basılmaz, kapalı sistem bildirimi döner
-            return ApiResponse.success(new OtpVerifyResponse(false, null), "Bu numaraya kayıtlı bir hesap bulunmuyor.");
-        }
-    }
-
-    /**
      * GET /api/v1/auth/me: Oturumdaki kullanıcının profil bilgilerini döner.
      * Oturum yoksa 401 Unauthorized döner (T-002).
-     * Denetim logunu kirletmemek için @AuditAction eklenmez.
+     * T-056: Mevcut şifre yalnızca mustChangePassword=true iken sorulmaz; normal oturumlarda zorunludur.
      */
     @GetMapping("/me")
     public ApiResponse<UserDto> me() {
@@ -155,8 +103,7 @@ public class AuthController {
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya süresi doldu.");
         }
-        String channel = securityUtils.getCurrentLoginChannel();
-        boolean currentPasswordRequired = !user.isMustChangePassword() && !"otp".equals(channel);
+        boolean currentPasswordRequired = !user.isMustChangePassword();
         UserDto userDto = new UserDto(
                 user.getId(),
                 user.getEmail(),
@@ -173,8 +120,6 @@ public class AuthController {
     /**
      * POST /api/v1/auth/refresh: Süresi dolan access token'ı geçerli refresh token ile yeniler.
      * T-006: Her yenilemede refresh token rotasyona uğrar ve yeni refresh token çereze yazılır.
-     * T-007 / K3, K4, K5: expiryDate uzamaz (sabit tavan); çerez süresi kalan süre veya oturum çerezi (-1) olarak yazılır.
-     * T-041B: Oturum kanalı (pwd / otp) yeni access token'a aynen aktarılır (S-018).
      */
     @PostMapping("/refresh")
     public ApiResponse<Void> refresh(HttpServletRequest request, HttpServletResponse response) {
@@ -187,8 +132,8 @@ public class AuthController {
         // 1. Refresh Token Rotasyonu ve Yeniden Kullanım Tespiti (K1, K2, K3, K4)
         RefreshToken newRefreshToken = refreshTokenService.rotate(refreshTokenStr);
 
-        // 2. Yeni Access Token üret (Giriş kanalı korunur)
-        String newAccessToken = jwtService.generateToken(newRefreshToken.getUser().getEmail(), newRefreshToken.getChannel());
+        // 2. Yeni Access Token üret
+        String newAccessToken = jwtService.generateToken(newRefreshToken.getUser().getEmail(), "pwd");
 
         // 3. T-007 / K5: Çerez süresini hesapla (remembered ise kalan saniye, değilse -1 oturum çerezi)
         int refreshMaxAge;

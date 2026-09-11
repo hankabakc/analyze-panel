@@ -125,7 +125,7 @@ export function ChangePasswordScreen() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
-              {/* T-041B / S-018: OTP kanalıyla giren kullanıcılarda mevcut şifre sorulmaz */}
+              {/* T-056: mustChangePassword=true haricinde mevcut şifre her zaman zorunludur */}
               {isCurrentRequired ? (
                 <div className="space-y-1.5 text-left">
                   <label
@@ -152,7 +152,7 @@ export function ChangePasswordScreen() {
                 <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-4 flex items-start gap-3 text-left">
                   <ShieldCheck className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
                   <p className="text-xs font-bold text-emerald-950 leading-relaxed">
-                    SMS doğrulama kodu ile oturum açtığınız için <strong>mevcut şifrenizi girmeden</strong> doğrudan yeni bir şifre belirleyebilirsiniz.
+                    Geçici şifrenizle ilk oturumu açtığınız için <strong>mevcut şifrenizi girmeden</strong> doğrudan yeni bir şifre belirleyebilirsiniz.
                   </p>
                 </div>
               )}

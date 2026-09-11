@@ -18,10 +18,6 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
      */
     Optional<AppUser> findByEmail(String email);
     
-    /**
-     * Telefon numarası üzerinden kullanıcıyı bulur.
-     */
-    Optional<AppUser> findByPhoneNumber(String phoneNumber);
 
     /**
      * Belirli bir roldeki ve belirli bir statüdeki kullanıcıları listeler.

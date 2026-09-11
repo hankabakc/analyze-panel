@@ -2,13 +2,13 @@ import { createContext, useContext, useState, useEffect } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
-import type { OtpVerifyResponse, User } from "./types";
+import type { User } from "./types";
 import { authApi } from "./api";
 import { toast } from "sonner";
 
 /**
  * AuthContextType: Kimlik doğrulama bağlamında sunulan tüm fonksiyon ve verilerin tipi.
- * T-005: Açık kayıt kalktığı için register metodu çıkarılmıştır.
+ * T-056: Sistem yalnızca güvenli E-posta + Şifre modelini kullanır.
  */
 interface AuthContextType {
   user: User | null;         // Giriş yapmış kullanıcının bilgileri
@@ -16,8 +16,6 @@ interface AuthContextType {
   isLoading: boolean;        // İlk yükleme aşamasında mı?
   login: (email: string, password: string, rememberMe?: boolean) => Promise<User>;
   changePassword: (newPassword: string, currentPassword?: string) => Promise<User>;
-  requestOtp: (phone: string) => Promise<number>;
-  verifyOtp: (phone: string, code: string, rememberMe?: boolean) => Promise<OtpVerifyResponse>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
 }
@@ -103,52 +101,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   /**
-   * requestOtp: Telefon numarasına tek kullanımlık SMS OTP kodu gönderir.
-   * T-017: Bir sonraki isteğin kaç saniye sonra kabul edileceğini sunucudan alıp döndürür;
-   * istemci bu süreyi tahmin etmez (APP-01 §2.1).
-   */
-  const requestOtp = async (phone: string): Promise<number> => {
-    try {
-      const response = await authApi.requestOtp(phone);
-      toast.success(response.data.message || "Doğrulama kodu gönderildi.");
-      return response.data.data?.nextAllowedInSeconds ?? 60;
-    } catch (error: unknown) {
-      let message = "Kod gönderilemedi.";
-      if (axios.isAxiosError(error)) {
-        message = error.response?.data?.message || message;
-      }
-      toast.error(message);
-      throw error;
-    }
-  };
-
-  /**
-   * verifyOtp: Girilen OTP kodunu doğrular.
-   * Kayıtlı ise oturum açar ve kullanıcıyı günceller.
-   */
-  const verifyOtp = async (phone: string, code: string, rememberMe?: boolean): Promise<OtpVerifyResponse> => {
-    try {
-      const response = await authApi.verifyOtp(phone, code, rememberMe);
-      const verifyData = response.data.data;
-
-      if (verifyData.registered && verifyData.user) {
-        setUser(verifyData.user);
-        navigate('/');
-        toast.success(response.data.message || "Giriş başarılı.");
-      }
-
-      return verifyData;
-    } catch (error: unknown) {
-      let message = "Kod doğrulanamadı.";
-      if (axios.isAxiosError(error)) {
-        message = error.response?.data?.message || message;
-      }
-      toast.error(message);
-      throw error;
-    }
-  };
-
-  /**
    * logout: Backend çerezlerini temizler ve yerel state'i sıfırlar.
    * T-060 / IST-01 §3.2: Çıkış yapıldığında her zaman dashboard/ana rota (/) rotasına geçilir.
    */
@@ -171,8 +123,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoading, 
       login,
       changePassword,
-      requestOtp, 
-      verifyOtp, 
       logout,
       setUser 
     }}>

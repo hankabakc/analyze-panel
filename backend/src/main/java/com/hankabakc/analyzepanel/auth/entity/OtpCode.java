@@ -5,41 +5,19 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * OtpCode: Telefon doğrulaması için üretilen tek kullanımlık kodları tutar.
- * 
- * <p>Mühendislik Standartları:</p>
- * <ul>
- *   <li>OWASP 2026: Brute-force koruması için deneme sayısı (attempts) eklenmiştir.</li>
- *   <li>T-014: Başarıyla doğrulanmış kodları (verified=true) iptal edilenlerden (used=true, attempts>=3)
- *       ayırmak için is_verified sütunu eklenmiştir.</li>
- * </ul>
+ * OtpCode: Telefon doğrulaması için üretilen tek kullanımlık kodları tutardı.
+ * T-056: SMS OTP kanalı kaldırılmıştır. Bu sınıf arşiv amaçlı tutulmaktadır (SİLME YASAK kuralı).
  */
-@Entity
-@Table(name = "otp_codes")
+@Deprecated
 public class OtpCode {
 
-    @Id
     private UUID id;
-
-    @Column(name = "phone_number", nullable = false, length = 15)
     private String phoneNumber;
-
-    @Column(nullable = false, length = 6)
     private String code;
-
-    @Column(name = "expiry_date", nullable = false)
     private LocalDateTime expiryDate;
-
-    @Column(name = "is_used")
     private boolean used;
-
-    @Column(name = "is_verified", nullable = false)
     private boolean verified = false;
-
-    @Column(name = "attempts", nullable = false)
     private int attempts = 0;
-
-    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
     public OtpCode() {}

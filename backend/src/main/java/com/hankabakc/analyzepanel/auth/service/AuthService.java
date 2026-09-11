@@ -5,41 +5,22 @@ import com.hankabakc.analyzepanel.auth.dto.LoginRequest;
 import com.hankabakc.analyzepanel.auth.dto.UserDto;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.entity.BlacklistedToken;
-import com.hankabakc.analyzepanel.auth.entity.OtpCode;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository;
-import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * AuthService: Kimlik doğrulama, SMS OTP yaşam döngüsü, e-posta + şifre girişi,
- * şifre değişikliği ve güvenli çıkış süreçlerini yöneten temel iş mantığı servisidir.
- * 
- * <p>Mühendislik Standartları:</p>
- * <ul>
- *   <li>ENG-11 §1.2 & T-009B / K1 (B-19): Sabit sahte BCrypt hash'i (DUMMY_BCRYPT_HASH) kullanılarak
- *       var olan ve olmayan kullanıcıların yanıt süreleri eşitlenmiş, zamanlama saldırıları (Timing Attack) önlenmiştir.</li>
- *   <li>T-009B / K2, K3 (B-20): validateUserActiveStatus metodu ile hem şifreli hem OTP girişlerinde hesap durumu
- *       ortak olarak denetlenir; aktif olmayan hesaplar 403 Forbidden ile reddedilir.</li>
- *   <li>T-009 / K1, K2: E-posta ve BCrypt cost 12 şifre ile giriş desteği kurulmuştur.</li>
- *   <li>T-009 / K3: Şifre değişiminde mock-önce sızıntı denetimi yapılır.</li>
- *   <li>T-009 / K5 & ENG-11 §2.4: Şifre değiştiğinde eski refresh token'lar silinir ve must_change_password sıfırlanır.</li>
- *   <li>T-008: Hesap kilidi (lock_time) yerine telefon bazlı kademeli gecikme ve K3 cooldown denetimi.</li>
- *   <li>T-041B & S-018: OTP kanalıyla (ch="otp") oturum açmış kullanıcıların mevcut şifre girmeden yeni şifre belirleyebilmesi.</li>
- *   <li>T-041C / B-75 (Kabul Edilen Güvenlik Ödüncü / S-018): OTP oturumunun (token/cihaz) çalınması durumunda saldırganın
- *       eski şifreyi bilmeden yeni şifre koyarak hesabı devralabilmesi (Account Takeover) riski bilinçli bir ödünç olarak
- *       kabul edilmiştir. Daraltma ve süre sınırlaması S-019 ürün kararına bırakılmıştır.</li>
- * </ul>
+ * AuthService: Kimlik doğrulama, e-posta + şifre girişi,
+ * şifre değişikliği ve güvenli çıkış süreçlerini yöneten temel iş mantığı servisidir (T-056).
  */
 @Service
 public class AuthService {
@@ -49,8 +30,6 @@ public class AuthService {
 
     private final AppUserRepository userRepository;
     private final com.hankabakc.analyzepanel.membership.service.ActivityService activityService;
-    private final OtpCodeRepository otpCodeRepository;
-    private final OtpService otpService;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final BlacklistedTokenRepository blacklistedTokenRepository;
@@ -60,8 +39,6 @@ public class AuthService {
     private final com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository auditLogRepository;
 
     public AuthService(AppUserRepository userRepository,
-                       OtpCodeRepository otpCodeRepository,
-                       OtpService otpService,
                        JwtService jwtService,
                        RefreshTokenService refreshTokenService,
                        BlacklistedTokenRepository blacklistedTokenRepository,
@@ -71,8 +48,6 @@ public class AuthService {
                        com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils,
                        com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository auditLogRepository) {
         this.userRepository = userRepository;
-        this.otpCodeRepository = otpCodeRepository;
-        this.otpService = otpService;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
         this.blacklistedTokenRepository = blacklistedTokenRepository;
@@ -148,15 +123,9 @@ public class AuthService {
         AppUser user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kullanıcı bulunamadı."));
 
-        // T-041B / S-018: Oturum kanalı denetimi (APP-01 §2.1)
-        // T-041C / B-73: Bağımlılıklar zorunludur, test koruma koşulu (null-check) kaldırılmıştır
-        String channel = securityUtils.getCurrentLoginChannel();
-        boolean isOtpChannel = "otp".equals(channel);
-
-        // T-015: Mevcut şifre kontrolü yalnızca mustChangePassword = false olan normal kullanıcılar için zorunludur.
-        // mustChangePassword = true olan ilk girişli kullanıcı şifresini saniyeler önce yazmıştır; tekrar sorulmaz (APP-01 §2.1).
-        // T-041B: SMS OTP ile giriş yapmış kullanıcı (ch = "otp") için mevcut şifre sorulmaz (S-018).
-        if (user.getPassword() != null && !user.isMustChangePassword() && !isOtpChannel) {
+        // T-015 & T-056: Mevcut şifre kontrolü yalnızca mustChangePassword = false olan normal kullanıcılar için zorunludur.
+        // mustChangePassword = true olan ilk girişli kullanıcı muaf tutulur (APP-01 §2.1).
+        if (user.getPassword() != null && !user.isMustChangePassword()) {
             if (request.currentPassword() == null || !passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mevcut şifre hatalı.");
             }
@@ -178,25 +147,12 @@ public class AuthService {
         user.setCredentialsInvalidatedAt(java.time.Instant.now());
         userRepository.save(user);
 
-        // T-041B: Kanal atlamasıyla yapılan şifre değişikliği audit_logs tablosuna açıkça kaydedilir
-        // T-041C / B-73: auditLogRepository zorunlu bağımlılıktır; sessizce denetim izsiz geçiş riski önlenmiştir
-        // T-042: Denetim kaydında düz metin e-posta yerine user_id UUID yazılır
-        if (isOtpChannel) {
-            auditLogRepository.save(new com.hankabakc.analyzepanel.core.audit.entity.AuditLog(
-                    "PASSWORD_CHANGE_VIA_OTP",
-                    user.getId(),
-                    null,
-                    getClientIp(),
-                    "OTP kanalı ile şifre sıfırlandı/belirlendi"
-            ));
-        }
-
         // ENG-11 §2.4: Şifre değiştiğinde tüm refresh token'lar silinir (aile iptali)
         refreshTokenService.deleteByUserId(user);
 
-        // Yeni oturum token'ları oluştur (mevcut oturum kanalını korur)
-        String accessToken = jwtService.generateToken(user.getEmail(), channel);
-        String refreshToken = refreshTokenService.createRefreshToken(user, false, channel);
+        // Yeni oturum token'ları oluştur
+        String accessToken = jwtService.generateToken(user.getEmail(), "pwd");
+        String refreshToken = refreshTokenService.createRefreshToken(user, false, "pwd");
         UserDto userDto = new UserDto(
                 user.getId(),
                 user.getEmail(),
@@ -205,7 +161,7 @@ public class AuthService {
                 user.getStatus(),
                 user.getGrade(),
                 user.isMustChangePassword(),
-                !isOtpChannel
+                !user.isMustChangePassword()
         );
 
         return Map.of(
@@ -230,141 +186,7 @@ public class AuthService {
     }
 
     /**
-     * sendOtp: Belirtilen telefon numarasına tek kullanımlık SMS doğrulama kodu üretir ve gönderir.
-     * ENG-11 §1.2: Numaranın sistemde kayıtlı olup olmamasından bağımsız olarak aynı işlem yürütülür (Enumeration Önleme).
-     * T-014: Kademeli gecikme ölçüsü "karşılıksız kalan kod sayısı"na bağlanmıştır. Başarılı doğrulamadan sonra
-     * eşik taban seviyeye (60 sn) döner. Kod yakma ile eşikten kaçış engellenir.
-     * Bekletme durumunda 429 Too Many Requests ve Retry-After başlığı döndürülür (ENG-07 §2).
-     * T-017: Kod başarıyla gönderildiğinde, bir sonraki isteğin ne kadar sonra kabul edileceği döndürülür.
-     * İstemci bu süreyi tahmin etmez; kararı sunucu verir (APP-01 §2.1).
-     *
-     * @param phoneNumber Doğrulama kodunun gönderileceği telefon numarası
-     * @return Bir sonraki kod isteğinin kabul edileceği ana kadar geçmesi gereken saniye
-     */
-    public int sendOtp(String phoneNumber) {
-        LocalDateTime oneHourAgo = LocalDateTime.now().minusHours(1);
-
-        // 1. Bu numaraya ait son 1 saatteki en son başarılı doğrulanmış kodu bul (T-014)
-        Optional<OtpCode> lastVerifiedOtpOpt = otpCodeRepository.findTopByPhoneNumberAndVerifiedTrueOrderByCreatedAtDesc(phoneNumber);
-
-        // Başarılı doğrulamadan sonra sayaç sıfırlanır (Cutoff: en son doğrulama zamanı veya son 1 saat)
-        LocalDateTime cutoffTime = lastVerifiedOtpOpt
-                .map(OtpCode::getCreatedAt)
-                .filter(verifiedAt -> verifiedAt.isAfter(oneHourAgo))
-                .orElse(oneHourAgo);
-
-        // 2. Cutoff zamanından sonra üretilen ve karşılıksız kalan (is_verified = false) kod sayısını sorgula
-        long countUnverified = otpCodeRepository.countByPhoneNumberAndVerifiedFalseAndCreatedAtAfter(
-                phoneNumber, 
-                cutoffTime
-        );
-
-        // 3. Kademeli gecikme eşiğini belirle
-        int requiredSeconds = cooldownSecondsFor(countUnverified);
-
-        // 4. Bu numaraya ait en son üretilen kodu bul (used/verified durumuna bakılmaksızın son istek)
-        Optional<OtpCode> lastOtpOpt = otpCodeRepository.findTopByPhoneNumberOrderByCreatedAtDesc(phoneNumber);
-        if (lastOtpOpt.isPresent()) {
-            OtpCode lastOtp = lastOtpOpt.get();
-            long secondsPassed = Duration.between(lastOtp.getCreatedAt(), LocalDateTime.now()).getSeconds();
-            if (secondsPassed < requiredSeconds) {
-                long remainingSeconds = Math.max(1, requiredSeconds - secondsPassed);
-                String timeMessage = remainingSeconds <= 60 
-                        ? remainingSeconds + " saniye" 
-                        : ((remainingSeconds + 59) / 60) + " dakika";
-
-                throw new com.hankabakc.analyzepanel.core.exception.RateLimitExceededException(
-                        remainingSeconds,
-                        "Yeni bir kod istemek için lütfen " + timeMessage + " bekleyin."
-                );
-            }
-        }
-
-        otpService.createAndSendOtp(phoneNumber);
-
-        // T-017: Yeni üretilen kod da karşılıksızdır; bir sonraki isteğin eşiği bu sayıya göre hesaplanır.
-        // Böylece istemci 60 saniyeyi tahmin etmek yerine gerçek süreyi öğrenir.
-        return cooldownSecondsFor(countUnverified + 1);
-    }
-
-    /**
-     * cooldownSecondsFor: Karşılıksız kalan kod sayısına göre kademeli gecikme süresini verir (T-014 / T-017).
-     * 0-2 kod: 60 sn · 3-5 kod: 180 sn · 6+ kod: 600 sn.
-     *
-     * @param unverifiedCount Cutoff zamanından sonra karşılıksız kalan kod sayısı
-     * @return İki kod isteği arasında geçmesi gereken saniye
-     */
-    private int cooldownSecondsFor(long unverifiedCount) {
-        if (unverifiedCount <= 2) {
-            return 60;
-        }
-        if (unverifiedCount <= 5) {
-            return 180; // 3 dakika
-        }
-        return 600; // 10 dakika
-    }
-
-    /**
-     * verifyOtp: Girilen 6 haneli kodu doğrular ve kodu tüketir (T-005 / K3).
-     * Numara sistemde kayıtlıysa oturum token'ları üretir (registered: true);
-     * değilse kapalı sistem gereği çerezsiz durum döner (registered: false).
-     * 
-     * <p>T-009B / K2, K3 (B-20): Kullanıcı kayıtlı ise hesap durumunun ACTIVE olup olmadığı denetlenir;
-     * aktif olmayan kullanıcılar 403 Forbidden ile reddedilir (T-001 K5'in geri alınması).</p>
-     *
-     * @param phoneNumber Telefon numarası
-     * @param code 6 haneli doğrulama kodu
-     * @param rememberMe Beni hatırla (30 gün) seçimi
-     * @return Doğrulama ve oturum verilerini içeren harita
-     */
-    @Transactional
-    public Map<String, Object> verifyOtp(String phoneNumber, String code, boolean rememberMe) {
-        // 1. Kodu doğrula ve tüket (K3: başarılı doğrulama kodu her zaman tüketir)
-        validateOtpInternal(phoneNumber, code);
-
-        // 2. Kullanıcı kayıtlılık kontrolü
-        Optional<AppUser> userOpt = userRepository.findByPhoneNumber(phoneNumber);
-
-        if (userOpt.isPresent()) {
-            AppUser user = userOpt.get();
-
-            // K2, K3: Ortak hesap durumu denetimi (T-001 K5'in geri alınması, B-20)
-            validateUserActiveStatus(user);
-
-            activityService.recordLogin(user.getId()); // T-037: aktiflik kaydı (hatası girişi düşürmez)
-
-            // T-041B / S-018: OTP kanalı için ch="otp" ve refresh token channel="otp"
-            String accessToken = jwtService.generateToken(user.getEmail(), "otp");
-            String refreshToken = refreshTokenService.createRefreshToken(user, rememberMe, "otp");
-            UserDto userDto = new UserDto(
-                    user.getId(),
-                    user.getEmail(),
-                    user.getFullName(),
-                    user.getRole(),
-                    user.getStatus(),
-                    user.getGrade(),
-                    user.isMustChangePassword(),
-                    false // T-041B: OTP kanalında mevcut şifre zorunlu değildir
-            );
-
-            return Map.of(
-                "registered", true,
-                "accessToken", accessToken,
-                "refreshToken", refreshToken,
-                "rememberMe", rememberMe,
-                "user", userDto
-            );
-        } else {
-            // Kayıtsız numara: kod tüketildi, çerez yazılmaz, kapalı sistem (K2)
-            return Map.of(
-                "registered", false
-            );
-        }
-    }
-
-    /**
      * validateUserActiveStatus: Kullanıcının hesap durumunun ACTIVE olup olmadığını denetler (K2, K3 / ENG-12 §6).
-     * Hem e-posta + şifre hem de SMS OTP giriş kanalları bu ortak metodu kullanır.
      *
      * @param user Denetlenecek kullanıcı
      */
@@ -372,47 +194,6 @@ public class AuthService {
         if (user.getStatus() != UserStatus.ACTIVE) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Hesabınız aktif değil.");
         }
-    }
-
-    /**
-     * Geriye dönük uyumluluk için varsayılan rememberMe = false ile doğrulama yapar.
-     */
-    @Transactional
-    public Map<String, Object> verifyOtp(String phoneNumber, String code) {
-        return verifyOtp(phoneNumber, code, false);
-    }
-
-    /**
-     * validateOtpInternal: OTP kodunun doğruluğunu, geçerlilik süresini ve kaba kuvvet denemelerini
-     * yöneten tek ve merkezi yardımcı metottur.
-     */
-    private OtpCode validateOtpInternal(String phoneNumber, String code) {
-        // 1. Aktif ve kullanılmamış en son kodu bul
-        Optional<OtpCode> otpOpt = otpCodeRepository.findTopByPhoneNumberAndUsedFalseOrderByCreatedAtDesc(phoneNumber);
-
-        if (otpOpt.isEmpty()) {
-            throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
-        }
-
-        OtpCode otp = otpOpt.get();
-
-        // 2. Kod Süresi Kontrolü (5 dakika)
-        if (otp.getExpiryDate().isBefore(LocalDateTime.now())) {
-            throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
-        }
-
-        // 3. Kod Eşleşme Kontrolü
-        if (!otp.getCode().equals(code)) {
-            otpService.recordFailedAttempt(otp.getId());
-            throw new RuntimeException("Geçersiz veya süresi dolmuş kod.");
-        }
-
-        // 4. Başarılı Doğrulama: Kodu tüket ve doğrulanmış işaretle (T-014)
-        otp.setUsed(true);
-        otp.setVerified(true);
-        otpCodeRepository.save(otp);
-
-        return otp;
     }
 
     /**

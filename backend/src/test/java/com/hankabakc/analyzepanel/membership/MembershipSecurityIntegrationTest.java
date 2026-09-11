@@ -90,11 +90,6 @@ public class MembershipSecurityIntegrationTest {
             });
         }
         trackedUserIds.clear();
-
-        userRepository.findByPhoneNumber(TEST_PHONE).ifPresent(u -> {
-            refreshTokenService.deleteByUserId(u);
-            userRepository.delete(u);
-        });
     }
 
     @Test

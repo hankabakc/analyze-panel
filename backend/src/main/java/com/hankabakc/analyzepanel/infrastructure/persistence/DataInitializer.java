@@ -31,9 +31,6 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${application.security.initial-admin-email:admin@admin.com}")
     private String adminEmail;
 
-    @Value("${application.security.initial-admin-phone:0000000000}")
-    private String adminPhone;
-
     public DataInitializer(AppUserRepository userRepository,
                            PasswordGenerator passwordGenerator,
                            PasswordEncoder passwordEncoder) {
@@ -50,7 +47,7 @@ public class DataInitializer implements CommandLineRunner {
     public void run(String... args) {
         checkDuplicatePasswordHashes();
 
-        if (userRepository.findByEmail(adminEmail).isPresent() || userRepository.findByPhoneNumber(adminPhone).isPresent()) {
+        if (userRepository.findByEmail(adminEmail).isPresent()) {
             System.out.println(">> Sistem Yöneticisi zaten mevcut: " + adminEmail);
             return;
         }
@@ -60,7 +57,6 @@ public class DataInitializer implements CommandLineRunner {
 
         AppUser admin = new AppUser(
             adminEmail,
-            adminPhone,
             "Sistem Yöneticisi",
             UserRole.MANAGER,
             UserStatus.ACTIVE,

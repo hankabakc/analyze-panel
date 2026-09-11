@@ -8,9 +8,15 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * OtpCodeRepository: OTP kodlarına ait veritabanı erişim arayüzü.
+ * OtpCodeRepository: OTP kodlarına ait veritabanı erişim arayüzüydü.
+ * T-056: SMS OTP kaldırıldığı için JpaRepository kaldırılmıştır (SİLME YASAK kuralı).
  */
-public interface OtpCodeRepository extends JpaRepository<OtpCode, UUID> {
+@Deprecated
+public interface OtpCodeRepository {
+
+    default OtpCode save(OtpCode code) { return code; }
+    default Optional<OtpCode> findById(UUID id) { return Optional.empty(); }
+    default void deleteAll() {}
 
     /**
      * Doğrulama için henüz kullanılmamış ve iptal edilmemiş en son OTP kodunu getirir.

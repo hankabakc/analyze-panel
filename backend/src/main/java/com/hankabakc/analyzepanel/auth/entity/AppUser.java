@@ -37,10 +37,6 @@ public class AppUser {
     private String email;
 
     @Convert(converter = PiiConverter.class)
-    @Column(name = "phone_number", unique = true, length = 500)
-    private String phoneNumber;
-
-    @Convert(converter = PiiConverter.class)
     @Column(name = "full_name", length = 500)
     private String fullName;
 
@@ -88,17 +84,16 @@ public class AppUser {
     public AppUser() {
     }
 
-    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status) {
-        this(email, phoneNumber, fullName, role, status, null, null, false);
+    public AppUser(String email, String fullName, UserRole role, UserStatus status) {
+        this(email, fullName, role, status, null, null, false);
     }
 
-    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, Integer grade) {
-        this(email, phoneNumber, fullName, role, status, grade, null, false);
+    public AppUser(String email, String fullName, UserRole role, UserStatus status, Integer grade) {
+        this(email, fullName, role, status, grade, null, false);
     }
 
-    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, Integer grade, String password, boolean mustChangePassword) {
+    public AppUser(String email, String fullName, UserRole role, UserStatus status, Integer grade, String password, boolean mustChangePassword) {
         this.email = email;
-        this.phoneNumber = phoneNumber;
         this.fullName = fullName;
         this.role = role;
         this.status = status;
@@ -109,14 +104,31 @@ public class AppUser {
         this.updatedAt = LocalDateTime.now();
     }
 
+    @Deprecated
+    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status) {
+        this(email, fullName, role, status, null, null, false);
+    }
+
+    @Deprecated
+    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, Integer grade) {
+        this(email, fullName, role, status, grade, null, false);
+    }
+
+    @Deprecated
+    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, Integer grade, String password, boolean mustChangePassword) {
+        this(email, fullName, role, status, grade, password, mustChangePassword);
+    }
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
 
-    public String getPhoneNumber() { return phoneNumber; }
-    public void setPhoneNumber(String phoneNumber) { this.phoneNumber = phoneNumber; }
+    @Deprecated
+    public String getPhoneNumber() { return null; }
+    @Deprecated
+    public void setPhoneNumber(String phoneNumber) {}
 
     public String getFullName() { return fullName; }
     public void setFullName(String fullName) { this.fullName = fullName; }

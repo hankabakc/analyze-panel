@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
-import type { Activity, ApiResponse, ClassRankingGroup, SchoolClass, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, OtpRequestResult, OtpVerifyResponse, Pairing, ResetPasswordResponse, User } from './types';
+import type { Activity, ApiResponse, ClassRankingGroup, SchoolClass, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, Pairing, ResetPasswordResponse, User } from './types';
 
 /**
  * api: Uygulama genelinde backend ile iletişim kurmak için kullanılan Axios instance'ı.
@@ -84,7 +84,6 @@ api.interceptors.response.use(
     // /auth/password/change bu listede yer almaz çünkü yanlış şifrede 400 döner; 401 alıyorsa jeton tazelenmelidir (T-034A).
     const isAuthEndpoint = originalRequest?.url?.includes('/auth/login') ||
                            originalRequest?.url?.includes('/auth/me') ||
-                           originalRequest?.url?.includes('/auth/otp/') ||
                            originalRequest?.url?.includes('/auth/refresh') ||
                            originalRequest?.url?.includes('/auth/logout');
 
@@ -110,24 +109,16 @@ api.interceptors.response.use(
 
 /**
  * authApi: Kimlik doğrulama süreçlerine ait HTTP isteklerini yöneten nesne.
- * T-001 ve T-002 tek akışlı telefon + SMS OTP mimarisiyle %100 uyumludur.
+ * T-056: Sistem yalnızca güvenli E-posta + Şifre modelini kullanır.
  */
 export const authApi = {
-  // E-posta ve şifre ile oturum açar (T-009 / T-011)
+  // E-posta ve şifre ile oturum açar (T-009 / T-011 / T-056)
   login: (payload: LoginPayload) =>
     api.post<ApiResponse<User>>('/auth/login', payload),
 
-  // Zorunlu ilk şifre veya şifre güncelleme (T-009 / T-011)
+  // Zorunlu ilk şifre veya şifre güncelleme (T-009 / T-011 / T-056)
   changePassword: (payload: ChangePasswordPayload) =>
     api.post<ApiResponse<User>>('/auth/password/change', payload),
-
-  // 1. Adım: Telefon numarasına tek kullanımlık SMS OTP kodu gönderir
-  requestOtp: (phoneNumber: string) => 
-    api.post<ApiResponse<OtpRequestResult>>('/auth/otp/request', { phoneNumber }),
-    
-  // 2. Adım: OTP kodunu doğrular (registered: true -> user; false -> kapalı sistem bildirimi)
-  verifyOtp: (phoneNumber: string, code: string, rememberMe?: boolean) => 
-    api.post<ApiResponse<OtpVerifyResponse>>('/auth/otp/verify', { phoneNumber, code, rememberMe }),
 
   // Oturumdaki kullanıcının profil bilgilerini sorgular
   me: () => 

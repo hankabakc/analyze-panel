@@ -85,15 +85,6 @@ public class MembershipService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Yönetici rolünde kullanıcı oluşturulamaz.");
         }
 
-        // K1 & K2: Telefon numarası temizliği ve benzersizlik kontrolü
-        String cleanPhone = (request.phoneNumber() == null || request.phoneNumber().isBlank()) 
-                ? null 
-                : request.phoneNumber().trim();
-
-        if (cleanPhone != null && userRepository.findByPhoneNumber(cleanPhone).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu telefon numarası zaten kayıtlı.");
-        }
-
         // Sınıf seviyesi denetimi (T-016: Yalnızca öğrenci için zorunlu ve 5-12 arası olmalıdır)
         Integer grade = null;
         if (request.role() == UserRole.STUDENT) {
@@ -115,7 +106,6 @@ public class MembershipService {
 
         AppUser user = new AppUser(
             generatedEmail,
-            cleanPhone,
             request.fullName().trim(),
             request.role(),
             UserStatus.ACTIVE,

@@ -87,11 +87,6 @@ public class MembershipIntegrationTest {
             });
         }
         trackedUserIds.clear();
-
-        userRepository.findByPhoneNumber(PHONE_T1).ifPresent(u -> { refreshTokenService.deleteByUserId(u); userRepository.delete(u); });
-        userRepository.findByPhoneNumber(PHONE_T2).ifPresent(u -> { refreshTokenService.deleteByUserId(u); userRepository.delete(u); });
-        userRepository.findByPhoneNumber(PHONE_S1).ifPresent(u -> { refreshTokenService.deleteByUserId(u); userRepository.delete(u); });
-        userRepository.findByPhoneNumber(PHONE_S2).ifPresent(u -> { refreshTokenService.deleteByUserId(u); userRepository.delete(u); });
     }
 
     @Test
@@ -117,7 +112,7 @@ public class MembershipIntegrationTest {
         assertEquals("mehmet.demir@analyzepanel.local", created.email());
 
         // Veritabanından doğrudan doğrula
-        Optional<AppUser> userOpt = userRepository.findByPhoneNumber(PHONE_T1);
+        Optional<AppUser> userOpt = userRepository.findById(created.id());
         assertTrue(userOpt.isPresent());
         assertEquals(UserStatus.ACTIVE, userOpt.get().getStatus());
         assertNull(userOpt.get().getGrade());
@@ -181,7 +176,7 @@ public class MembershipIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-004: Aynı telefon numarasıyla ikinci kullanıcı 400 ile reddedilir")
+    @DisplayName("T-056: Telefon alanı kaldırıldığı için istekteki telefon dikkate alınmaz; kullanıcılar e-posta ile başarıyla oluşturulur")
     void testDuplicatePhone_Rejected() {
         CreateUserRequest req1 = new CreateUserRequest(
                 "Öğrenci Bir",
@@ -189,7 +184,8 @@ public class MembershipIntegrationTest {
                 UserRole.STUDENT,
                 10
         );
-        createUser(req1);
+        CreatedUserResponse res1 = createUser(req1);
+        assertNotNull(res1);
 
         CreateUserRequest req2 = new CreateUserRequest(
                 "Öğrenci İki",
@@ -197,13 +193,9 @@ public class MembershipIntegrationTest {
                 UserRole.STUDENT,
                 11
         );
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                createUser(req2)
-        );
-
-        assertEquals(400, ex.getStatusCode().value());
-        assertTrue(ex.getReason().contains("Bu telefon numarası zaten kayıtlı"));
+        CreatedUserResponse res2 = createUser(req2);
+        assertNotNull(res2);
+        assertNotEquals(res1.user().id(), res2.user().id());
     }
 
     @Test
@@ -270,7 +262,7 @@ public class MembershipIntegrationTest {
         assertNull(created.grade(), "Dönen UserDto içinde grade null olmalıdır");
 
         // Doğrudan veritabanı kaydını doğrula
-        Optional<AppUser> userOpt = userRepository.findByPhoneNumber(PHONE_T1);
+        Optional<AppUser> userOpt = userRepository.findById(created.id());
         assertTrue(userOpt.isPresent());
         assertNull(userOpt.get().getGrade(), "Veritabanındaki AppUser kaydında grade null olmalıdır");
     }

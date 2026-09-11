@@ -69,7 +69,7 @@ public class RefreshTokenIntegrationTest {
     }
 
     private void cleanup() {
-        userRepository.findByPhoneNumber(TEST_PHONE).ifPresent(u -> {
+        userRepository.findByEmail(TEST_EMAIL).ifPresent(u -> {
             refreshTokenService.deleteByUserId(u);
             userRepository.delete(u);
         });

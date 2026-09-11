@@ -33,7 +33,6 @@ export interface ApiResponse<T> {
 export interface User {
   id: string; // UUID formatında
   email: string;
-  phoneNumber?: string;
   fullName: string;
   role: UserRole;
   status: UserStatus;
@@ -43,7 +42,7 @@ export interface User {
 }
 
 /**
- * OtpVerifyResponse: OTP doğrulama yanıt veri yapısı.
+ * @deprecated T-056: SMS OTP kanalı kaldırılmıştır.
  */
 export interface OtpVerifyResponse {
   registered: boolean;
@@ -68,19 +67,17 @@ export interface ChangePasswordPayload {
 }
 
 /**
- * OtpRequestResult: Kod gönderme isteği başarılı olduğunda dönen yanıt (T-017).
- * Bir sonraki isteğin ne kadar sonra kabul edileceğini sunucu bildirir; istemci tahmin etmez.
+ * @deprecated T-056: SMS OTP kanalı kaldırılmıştır.
  */
 export interface OtpRequestResult {
   nextAllowedInSeconds: number;
 }
 
 /**
- * CreateUserPayload: Yöneticinin yeni kullanıcı oluşturma istek yükü (T-004 / T-010 / T-016).
+ * CreateUserPayload: Yöneticinin yeni kullanıcı oluşturma istek yükü (T-004 / T-010 / T-016 / T-056).
  */
 export interface CreateUserPayload {
   fullName: string;
-  phoneNumber?: string;
   role: 'STUDENT' | 'TEACHER';
   grade?: number;
 }

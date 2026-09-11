@@ -23,7 +23,7 @@ import java.util.UUID;
  *       3 deneme sınırı denetlenir.</li>
  * </ul>
  */
-@Service
+@Deprecated
 public class OtpService {
 
     private final OtpCodeRepository otpCodeRepository;
