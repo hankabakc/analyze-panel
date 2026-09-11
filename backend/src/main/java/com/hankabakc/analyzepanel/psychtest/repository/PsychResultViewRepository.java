@@ -64,20 +64,6 @@ public interface PsychResultViewRepository extends JpaRepository<PsychResultView
     int markStudentResultsAsSeen(@Param("studentId") UUID studentId, @Param("viewerId") UUID viewerId);
 
     /**
-     * markAllCompletedResultsAsSeen: Sistemdeki tüm tamamlanmış testleri çağıran yönetici için görüldü işaretler.
-     * ON CONFLICT DO NOTHING sayesinde ilk görülme zaman damgası korunur.
-     */
-    @Modifying
-    @Query(value = """
-        INSERT INTO psych_result_views (assignment_id, viewer_id, seen_at)
-        SELECT pta.id, :viewerId, CURRENT_TIMESTAMP
-        FROM psych_test_assignments pta
-        WHERE pta.status = 'COMPLETED'
-        ON CONFLICT (assignment_id, viewer_id) DO NOTHING
-        """, nativeQuery = true)
-    int markAllCompletedResultsAsSeen(@Param("viewerId") UUID viewerId);
-
-    /**
      * markSpecificResultsAsSeen: Yalnızca belirtilen ve COMPLETED durumundaki atama kimliklerini görüldü işaretler (T-062B).
      * Var olmayan veya COMPLETED olmayan atamalar INSERT edilmez (yok sayılır).
      * ON CONFLICT DO NOTHING sayesinde ilk görülme zaman damgası korunur.

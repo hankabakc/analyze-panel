@@ -417,5 +417,36 @@ public class PsychTestNotificationIntegrationTest {
         assertFalse(resultViewRepository.findById(new PsychResultViewId(savedPending.getId(), managerUser.getId())).isPresent());
         assertFalse(resultViewRepository.findById(new PsychResultViewId(nonExistentId, managerUser.getId())).isPresent());
     }
+
+    /**
+     * T-062C: Yöneticinin "görüldü" çağrısında atama kimlikleri zorunludur. Kimliksiz (boş gövde),
+     * yalnızca studentId veya boş liste ile yapılan çağrı 400 alır ve hiçbir sonuç görüldü sayılmaz.
+     * Kural sunucuda korunur (APP-01 §2.1): istemci ne gönderirse göndersin toptan işaretleme yolu yoktur.
+     */
+    @Test
+    @DisplayName("T-062C: Yönetici atama kimliği göndermezse (boş gövde, yalnızca studentId, boş liste) 400 alır ve sayım değişmez")
+    void testManagerMarkSeen_WithoutAssignmentIds_Returns400AndMarksNothing() throws Exception {
+        PsychTestAssignment assignment = createCompletedAssignment(studentUser, managerUser, "STAI");
+
+        List<String> bodies = List.of(
+                "{}",
+                objectMapper.writeValueAsString(new MarkPsychResultsSeenRequest(studentUser.getId())),
+                objectMapper.writeValueAsString(new MarkPsychResultsSeenRequest(null, List.of()))
+        );
+        for (String body : bodies) {
+            mockMvc.perform(post("/api/v1/psych-tests/results/mark-seen")
+                            .with(csrf())
+                            .with(user(managerUser.getEmail()).roles("MANAGER"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest());
+        }
+
+        mockMvc.perform(get("/api/v1/psych-tests/unseen-counts")
+                        .with(user(managerUser.getEmail()).roles("MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.studentCounts['" + studentUser.getId() + "']", is(1)));
+        assertFalse(resultViewRepository.findById(new PsychResultViewId(assignment.getId(), managerUser.getId())).isPresent());
+    }
 }
 

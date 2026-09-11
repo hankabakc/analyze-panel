@@ -180,7 +180,7 @@ public class PsychTestController {
      * POST /api/v1/psych-tests/results/mark-seen
      * Tamamlanmış test sonuçlarını çağıran kullanıcı için görüldü olarak işaretler (T-062).
      * - Öğretmen yalnızca eşleştiği öğrencinin sonuçlarını işaretleyebilir (studentId zorunlu, eşleşmemişse 403).
-     * - Yönetici öğrenci bazında veya (studentId boşsa) tüm sonuçları işaretleyebilir.
+     * - Yönetici yalnızca gönderdiği tamamlanmış atama kimliklerini işaretler; assignmentIds zorunlu, yoksa 400 (T-062C).
      * - Öğrenci erişemez (403).
      * - Mükerrer çağrılarda ilk damga korunur (ON CONFLICT DO NOTHING).
      */

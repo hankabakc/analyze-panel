@@ -10,7 +10,8 @@ import java.util.UUID;
  * - Immutability: DTO yapısı Java record tipindedir.
  *
  * @param studentId Sonuçları görüldü sayılacak öğrencinin kimliği (öğretmenler için zorunludur).
- * @param assignmentIds Yöneticinin ekranda listelenen ve görüldü işaretlemek istediği tamamlanmış atama kimlikleri (T-062B).
+ * @param assignmentIds Yöneticinin ekranda listelenen ve görüldü işaretlemek istediği tamamlanmış atama kimlikleri
+ *                      (yöneticiler için zorunludur; T-062B / T-062C).
  */
 public record MarkPsychResultsSeenRequest(
         UUID studentId,
