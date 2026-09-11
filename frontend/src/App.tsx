@@ -1,5 +1,4 @@
 import { AuthProvider, useAuth } from './lib/auth-context';
-import { AuthController } from './features/auth/components/AuthForms';
 import { MustChangePasswordScreen } from './features/auth/components/MustChangePasswordScreen';
 import { ChangePasswordScreen } from './features/auth/components/ChangePasswordScreen';
 import ManagerDashboard from './pages/ManagerDashboard';
@@ -9,9 +8,22 @@ import AnalysisDetail from './pages/AnalysisDetail';
 import CumulativeAnalysis from './pages/CumulativeAnalysis';
 import LeaderboardPage from './pages/LeaderboardPage';
 import ReportsPage from './pages/ReportsPage';
+import { PublicSite } from './features/site/PublicSite';
+import HomePage from './features/site/pages/HomePage';
+import FeaturesPage from './features/site/pages/FeaturesPage';
+import AboutPage from './features/site/pages/AboutPage';
+import FaqPage from './features/site/pages/FaqPage';
+import ContactPage from './features/site/pages/ContactPage';
+import PrivacyPage from './features/site/pages/PrivacyPage';
+import LoginPage from './features/site/pages/LoginPage';
 import { Toaster } from 'sonner';
 import { LogOut, LayoutDashboard, Settings, User, Trophy, FileBarChart2 } from 'lucide-react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
+
+/**
+ * Oturum gerektiren panel adresleri. Oturumsuz ziyaretçi bunlara girerse giriş ekranına yönlenir (S-026).
+ */
+const PANEL_PATHS = ['/raporlar', '/liderlik', '/sifre-degistir', '/analysis/*'];
 
 /**
  * RoleBasedDashboard: Kullanıcının rolüne göre ana sayfasını belirler.
@@ -27,44 +39,22 @@ function RoleBasedDashboard() {
   }
 }
 
-/**
- * AppContent: Uygulamanın ana içerik ve navigasyon yönetim merkezidir.
- */
-function AppContent() {
-  const { user, isAuthenticated, isLoading, logout } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
-
-  if (isLoading) return (
+function LoadingScreen() {
+  return (
     <div className="h-screen w-full flex flex-col items-center justify-center gap-6 bg-[#F8FAFC]">
       <div className="w-12 h-12 border-[6px] border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
       <p className="text-[10px] font-black uppercase tracking-[0.4em] text-slate-400">Sistem Yükleniyor</p>
     </div>
   );
+}
 
-  if (!isAuthenticated) {
-    return (
-      <div className="auth-gradient min-h-screen w-full flex items-center justify-center p-4 relative overflow-hidden">
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-cyan-500/5 rounded-full blur-[120px]"></div>
-        <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-500/5 rounded-full blur-[120px]"></div>
-        <div className="w-full flex flex-col items-center gap-12 z-10">
-          <div className="text-center animate-in fade-in slide-in-from-top-10 duration-1000">
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tighter text-slate-900 flex items-center justify-center gap-2 sm:gap-3 flex-wrap">
-              <span>ANALİZ</span>
-              <span className="text-cyan-500 italic">SİSTEMİ</span>
-            </h1>
-          </div>
-          <AuthController />
-          <p className="text-slate-300 text-[10px] font-black tracking-[0.4em] uppercase">Analysis Platform &bull; Core System</p>
-        </div>
-      </div>
-    );
-  }
-
-  // T-009 / T-011: Kullanıcının ilk girişinde şifre değiştirmesi zorunludur (IST-01 §3.2)
-  if (user?.mustChangePassword) {
-    return <MustChangePasswordScreen />;
-  }
+/**
+ * AppShell: Giriş yapmış kullanıcının üst menüsü, içerik alanı ve mobil alt menüsü.
+ */
+function AppShell() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
@@ -99,7 +89,7 @@ function AppContent() {
             })}
           </div>
         </div>
-        
+
         <div className="flex items-center gap-2 sm:gap-4 lg:gap-8 min-w-0">
           <div className="flex flex-col items-end min-w-0">
             <span className="text-xs sm:text-sm font-black text-slate-800 tracking-tight truncate max-w-[110px] sm:max-w-[160px] lg:max-w-none">{user?.fullName}</span>
@@ -115,15 +105,7 @@ function AppContent() {
       </nav>
 
       <main className="flex-1 container mx-auto py-6 sm:py-10 lg:py-16 px-4 sm:px-8 lg:px-12 pb-24 lg:pb-16">
-        <Routes>
-          <Route path="/" element={<RoleBasedDashboard />} />
-          <Route path="/liderlik" element={<LeaderboardPage />} />
-          <Route path="/raporlar" element={<ReportsPage />} />
-          <Route path="/sifre-degistir" element={<ChangePasswordScreen />} />
-          <Route path="/analysis/:reportId" element={<AnalysisDetail />} />
-          <Route path="/analysis/cumulative/:studentId" element={<CumulativeAnalysis />} />
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
+        <Outlet />
       </main>
 
       {/* Mobil Alt Gezinti Çubuğu (Bottom Navigation Bar - IST-02 §1.1 / T-048) */}
@@ -155,11 +137,69 @@ function AppContent() {
   );
 }
 
+/**
+ * AppRoutes: Uygulamanın yönlendirme merkezi (T-063B / S-026).
+ *
+ * - Bilgi sayfaları (/karsilama, /ozellikler, /hakkinda, /sss, /iletisim, /gizlilik) herkese açıktır.
+ * - Oturumsuz ziyaretçi / adresinde karşılama sayfasını, /giris adresinde giriş formunu görür;
+ *   panel adreslerine girerse girişe, bilinmeyen adreste karşılamaya yönlenir.
+ * - Giriş yapmış kullanıcı / adresinde kendi panelini görür (T-060 kararı korunur).
+ * - İlk girişte şifre değiştirmek zorunda olan kullanıcı panel yerine şifre ekranını görür (IST-01 §3.2).
+ */
+export function AppRoutes() {
+  const { user, isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) return <LoadingScreen />;
+
+  const mustChangePassword = isAuthenticated && !!user?.mustChangePassword;
+
+  return (
+    <Routes>
+      <Route element={<PublicSite />}>
+        <Route path="/karsilama" element={<HomePage />} />
+        <Route path="/ozellikler" element={<FeaturesPage />} />
+        <Route path="/hakkinda" element={<AboutPage />} />
+        <Route path="/sss" element={<FaqPage />} />
+        <Route path="/iletisim" element={<ContactPage />} />
+        <Route path="/gizlilik" element={<PrivacyPage />} />
+        {!isAuthenticated && <Route path="/" element={<HomePage />} />}
+      </Route>
+
+      {!isAuthenticated && (
+        <>
+          <Route path="/giris" element={<LoginPage />} />
+          {PANEL_PATHS.map((path) => (
+            <Route key={path} path={path} element={<Navigate to="/giris" replace />} />
+          ))}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </>
+      )}
+
+      {mustChangePassword && <Route path="*" element={<MustChangePasswordScreen />} />}
+
+      {isAuthenticated && !mustChangePassword && (
+        <>
+          <Route path="/giris" element={<Navigate to="/" replace />} />
+          <Route element={<AppShell />}>
+            <Route path="/" element={<RoleBasedDashboard />} />
+            <Route path="/liderlik" element={<LeaderboardPage />} />
+            <Route path="/raporlar" element={<ReportsPage />} />
+            <Route path="/sifre-degistir" element={<ChangePasswordScreen />} />
+            <Route path="/analysis/:reportId" element={<AnalysisDetail />} />
+            <Route path="/analysis/cumulative/:studentId" element={<CumulativeAnalysis />} />
+            <Route path="*" element={<Navigate to="/" />} />
+          </Route>
+        </>
+      )}
+    </Routes>
+  );
+}
+
 function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppContent />
+        <AppRoutes />
         <Toaster position="top-right" richColors theme="light" />
       </AuthProvider>
     </BrowserRouter>

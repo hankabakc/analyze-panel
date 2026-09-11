@@ -487,5 +487,24 @@ export const psychTestsApi = {
 };
 
 
+/**
+ * SiteContentFieldDto: Doldurulabilir site alanı ve azami uzunluğu (T-063A). Sınırın tek kaynağı sunucudur.
+ */
+export interface SiteContentFieldDto {
+  key: string;
+  maxLength: number;
+}
+
+/**
+ * siteContentApi: Karşılama sitesi içeriği (T-063A / S-026).
+ * Okuma herkese açıktır; alan listesi ve yazma yalnızca yöneticiye açıktır.
+ */
+export const siteContentApi = {
+  get: () => api.get<ApiResponse<Record<string, string>>>('/site-content'),
+  getFields: () => api.get<ApiResponse<SiteContentFieldDto[]>>('/site-content/fields'),
+  update: (values: Record<string, string>) =>
+    api.put<ApiResponse<Record<string, string>>>('/site-content', { values }),
+};
+
 export default api;
 

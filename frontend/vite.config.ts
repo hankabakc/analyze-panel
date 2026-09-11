@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react-swc'
 import tailwindcss from '@tailwindcss/vite'
@@ -27,5 +28,11 @@ export default defineConfig({
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },
+  },
+  // T-063B / S-026: İstemci bileşen testleri (Vitest + Testing Library).
+  // Testler gerçek ağa çıkmaz; API katmanı her testte sahteyle değiştirilir (IST-08 §1.1).
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
   },
 })
