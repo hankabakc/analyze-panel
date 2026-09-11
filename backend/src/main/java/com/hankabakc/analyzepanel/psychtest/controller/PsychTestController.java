@@ -188,8 +188,10 @@ public class PsychTestController {
     public ResponseEntity<ApiResponse<Void>> markResultsAsSeen(
             @RequestBody(required = false) MarkPsychResultsSeenRequest request) {
         UUID studentId = request != null ? request.studentId() : null;
-        psychTestService.markResultsAsSeen(studentId);
+        List<UUID> assignmentIds = request != null ? request.assignmentIds() : null;
+        psychTestService.markResultsAsSeen(studentId, assignmentIds);
         return ResponseEntity.ok(ApiResponse.success(null, "Test sonuçları görüldü olarak işaretlendi."));
     }
 }
+
 

@@ -656,17 +656,21 @@ public class PsychTestService {
     }
 
     /**
-     * markResultsAsSeen: Belirli bir öğrencinin veya tüm öğrencilerin test sonuçlarını çağıran kullanıcı
-     * için görüldü olarak işaretler (T-062).
+     * markResultsAsSeen: Belirli bir öğrencinin veya belirtilen testlerin sonuçlarını çağıran kullanıcı
+     * için görüldü olarak işaretler (T-062 / T-062B).
      * - Öğrenci: 403 Forbidden
      * - Öğretmen: Yalnızca eşleştiği öğrencinin sonuçlarını görüldü yapabilir (studentId zorunlu, eşleşmemişse 403)
-     * - Yönetici: Belirli bir öğrencinin veya (studentId null ise) tüm öğrencilerin sonuçlarını görüldü yapabilir
+     * - Yönetici:
+     *     - assignmentIds belirtilmişse: Yalnızca ekranda listelenen ve tamamlanmış atamalar görüldü işaretlenir (T-062B).
+     *     - studentId belirtilmişse: O öğrencinin tamamlanmış testleri görüldü işaretlenir.
+     *     - İkisi de boşsa: Sistemdeki tüm tamamlanmış testler görüldü işaretlenir.
      * - Mükerrer çağrılarda ilk damga korunur (ON CONFLICT DO NOTHING).
      *
      * @param studentId Görüldü yapılacak öğrenci kimliği
+     * @param assignmentIds Yöneticinin ekranda listelenen ve görüldü işaretlemek istediği atama kimlikleri
      */
     @Transactional
-    public void markResultsAsSeen(UUID studentId) {
+    public void markResultsAsSeen(UUID studentId, List<UUID> assignmentIds) {
         AppUser currentUser = securityUtils.getCurrentUser();
         if (currentUser == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
@@ -685,7 +689,9 @@ public class PsychTestService {
             }
             psychResultViewRepository.markStudentResultsAsSeen(studentId, currentUser.getId());
         } else if (currentUser.getRole() == UserRole.MANAGER) {
-            if (studentId != null) {
+            if (assignmentIds != null && !assignmentIds.isEmpty()) {
+                psychResultViewRepository.markSpecificResultsAsSeen(assignmentIds, currentUser.getId());
+            } else if (studentId != null) {
                 psychResultViewRepository.markStudentResultsAsSeen(studentId, currentUser.getId());
             } else {
                 psychResultViewRepository.markAllCompletedResultsAsSeen(currentUser.getId());
@@ -694,6 +700,15 @@ public class PsychTestService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu işlem için yetkiniz bulunmamaktadır.");
         }
     }
+
+    /**
+     * Geriye dönük uyumluluk için tek parametreli overload.
+     */
+    @Transactional
+    public void markResultsAsSeen(UUID studentId) {
+        markResultsAsSeen(studentId, null);
+    }
+
 
     /**
      * calculateStaiLevel: STAI puanına karşılık gelen kaygı seviyesi etiketini üretir (T-061 / S-024).

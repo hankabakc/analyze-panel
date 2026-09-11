@@ -38,21 +38,24 @@ export default function PsychTestAssignmentTab({
   const [testResults, setTestResults] = useState<PsychTestResultDto[]>([]);
   const [skippedStudentNames, setSkippedStudentNames] = useState<string[]>([]);
 
-  // T-062: Ölçek sonuçları sekmesi açılınca görüldü olarak işaretler ve rozeti sıfırlar
+  // T-062B: Ölçek sonuçları sekmesine geçiş
   const handleOpenResultsTab = () => {
     setActiveSubTab("RESULTS");
-    if (unseenCount > 0) {
-      psychTestsApi.markResultsSeen().catch(() => {});
-      onSeen?.();
-    }
   };
 
+  // T-062B: Sonuç sekmesi açıkken ekranda listelenen tamamlanmış testleri görüldü işaretler (çift çağrı engellenir)
   useEffect(() => {
-    if (activeSubTab === "RESULTS" && unseenCount > 0) {
-      psychTestsApi.markResultsSeen().catch(() => {});
-      onSeen?.();
+    if (activeSubTab === "RESULTS" && unseenCount > 0 && !isLoadingResults) {
+      const completedIds = testResults
+        .filter((r) => r.status === "COMPLETED")
+        .map((r) => r.id);
+      if (completedIds.length > 0) {
+        psychTestsApi.markResultsSeen(undefined, completedIds).catch(() => {});
+        onSeen?.();
+      }
     }
-  }, [activeSubTab, unseenCount, onSeen]);
+  }, [activeSubTab, unseenCount, isLoadingResults, testResults, onSeen]);
+
 
   // T-053C: Yönetici Bourdon Detay Modalı State'leri
   const [selectedBourdonDetail, setSelectedBourdonDetail] = useState<BourdonResultDto | null>(null);

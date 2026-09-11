@@ -347,4 +347,75 @@ public class PsychTestNotificationIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalUnseen", is(1)));
     }
+
+    /**
+     * T-062B Kriteri: Yönetici 'görüldü' çağrısı yalnızca ekranda listelenen (isteğe eklenen)
+     * tamamlanmış sonuçları işaretler. İsteğe eklenmeyen sonucun sayımı 1 kalır;
+     * listedeki var olmayan veya henüz tamamlanmamış (PENDING) kimlikler yok sayılır (filtrelenir).
+     */
+    @Test
+    @DisplayName("T-062B: Yönetici yalnızca belirtilen tamamlanmış sonuçları işaretler; isteğe eklenmeyen 1 kalır; geçersiz kimlikler yok sayılır")
+    void testManagerMarksOnlySpecifiedAssignmentIds_UnspecifiedRemainsUnseen() throws Exception {
+        // İki farklı tamamlanmış test oluştur: Test A ve Test B
+        PsychTestAssignment assignmentA = createCompletedAssignment(studentUser, managerUser, "STAI");
+        PsychTestAssignment assignmentB = createCompletedAssignment(studentUser, managerUser, "BOURDON");
+
+        // Henüz tamamlanmamış (PENDING) bir test ve rastgele var olmayan bir UUID
+        PsychTestAssignment pendingAssignment = new PsychTestAssignment(
+                UUID.randomUUID(),
+                "STAI",
+                studentUser.getId(),
+                managerUser.getId(),
+                Instant.now(),
+                PsychTestStatus.PENDING,
+                null,
+                null,
+                null
+        );
+        PsychTestAssignment savedPending = assignmentRepository.save(pendingAssignment);
+        createdAssignmentIds.add(savedPending.getId());
+        UUID nonExistentId = UUID.randomUUID();
+
+        // 1. Başlangıçta yönetici için 2 görülmemiş tamamlanmış test olmalıdır
+        mockMvc.perform(get("/api/v1/psych-tests/unseen-counts")
+                        .with(user(managerUser.getEmail()).roles("MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalUnseen", is(2)))
+                .andExpect(jsonPath("$.data.studentCounts['" + studentUser.getId() + "']", is(2)));
+
+        // 2. Yönetici görüldü çağrısında: Yalnızca assignmentA, pendingAssignment ve nonExistentId kimliklerini gönderir
+        // (assignmentB İSTEYE EKLENMEZ!)
+        MarkPsychResultsSeenRequest request = new MarkPsychResultsSeenRequest(
+                null,
+                List.of(assignmentA.getId(), savedPending.getId(), nonExistentId)
+        );
+
+        mockMvc.perform(post("/api/v1/psych-tests/results/mark-seen")
+                        .with(csrf())
+                        .with(user(managerUser.getEmail()).roles("MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", is(true)));
+
+        // 3. Kontrol:
+        // assignmentA görüldü oldu.
+        // assignmentB görüldü OLMADI (hala görülmemiş!).
+        // pendingAssignment ve nonExistentId yok sayıldı (hata vermedi, DB'ye eklenmedi).
+        // Yönetici için sayım 1 kalmalıdır!
+        mockMvc.perform(get("/api/v1/psych-tests/unseen-counts")
+                        .with(user(managerUser.getEmail()).roles("MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalUnseen", is(1)))
+                .andExpect(jsonPath("$.data.studentCounts['" + studentUser.getId() + "']", is(1)));
+
+        // AssignmentA'nın görüldü tablosunda var olduğunu doğrula
+        assertTrue(resultViewRepository.findById(new PsychResultViewId(assignmentA.getId(), managerUser.getId())).isPresent());
+        // AssignmentB'nin görüldü tablosunda olmadığını doğrula
+        assertFalse(resultViewRepository.findById(new PsychResultViewId(assignmentB.getId(), managerUser.getId())).isPresent());
+        // Pending ve nonExistent kayıtlarının eklenmediğini doğrula
+        assertFalse(resultViewRepository.findById(new PsychResultViewId(savedPending.getId(), managerUser.getId())).isPresent());
+        assertFalse(resultViewRepository.findById(new PsychResultViewId(nonExistentId, managerUser.getId())).isPresent());
+    }
 }
+

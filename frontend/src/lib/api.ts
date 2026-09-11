@@ -478,10 +478,14 @@ export const psychTestsApi = {
   getUnseenCounts: () =>
     api.get<ApiResponse<UnseenPsychTestCountsDto>>('/psych-tests/unseen-counts'),
 
-  // Test sonuçlarını çağıran kullanıcı için görüldü olarak işaretler (T-062)
-  markResultsSeen: (studentId?: string) =>
-    api.post<ApiResponse<void>>('/psych-tests/results/mark-seen', studentId ? { studentId } : {}),
+  // Test sonuçlarını çağıran kullanıcı için görüldü olarak işaretler (T-062 / T-062B)
+  markResultsSeen: (studentId?: string, assignmentIds?: string[]) =>
+    api.post<ApiResponse<void>>('/psych-tests/results/mark-seen', {
+      studentId: studentId || undefined,
+      assignmentIds: assignmentIds && assignmentIds.length > 0 ? assignmentIds : undefined,
+    }),
 };
+
 
 export default api;
 
