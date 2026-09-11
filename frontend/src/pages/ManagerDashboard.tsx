@@ -5,12 +5,13 @@ import { toast } from "sonner";
 import { 
   ShieldAlert, LayoutDashboard, Link2, 
   ChevronRight, UserPlus, GraduationCap, 
-  Briefcase, ArrowRight, Loader2, KeyRound, Copy, Check, Info, UserMinus, Eye, Clock, Brain
+  Briefcase, ArrowRight, Loader2, KeyRound, Copy, Check, Info, UserMinus, Eye, Clock, Brain, Globe
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import PsychTestAssignmentTab from "@/features/psychtest/components/PsychTestAssignmentTab";
+import { SiteContentEditor } from "@/features/site/admin/SiteContentEditor";
 
 interface CreatedUserInfo {
   fullName: string;
@@ -28,10 +29,16 @@ interface CreatedUserInfo {
  */
 export default function ManagerDashboard() {
   // activeTab: Sol menüdeki aktif sekmeyi takip eder.
-  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY" | "CLASSES" | "PSYCH_TESTS">("OVERVIEW");
+  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY" | "CLASSES" | "PSYCH_TESTS" | "SITE_CONTENT">("OVERVIEW");
   
   // T-062: Yönetici için sistem genelindeki görülmemiş psikolojik test sayısı
   const [unseenPsychCount, setUnseenPsychCount] = useState<number>(0);
+
+  // T-063C: Site içeriği editörü ilk açıldıktan sonra bağlı kalır; sekme değişince taslak kaybolmaz (IST-02 §4.3).
+  const [siteEditorOpened, setSiteEditorOpened] = useState(false);
+  useEffect(() => {
+    if (activeTab === "SITE_CONTENT") setSiteEditorOpened(true);
+  }, [activeTab]);
 
   // State Yönetimi
   const [activeTeachers, setActiveTeachers] = useState<User[]>([]);
@@ -310,7 +317,7 @@ export default function ManagerDashboard() {
    * Sidebar Item Bileşeni: Sol menüdeki her bir butonu temsil eder.
    */
   interface SidebarItemProps {
-    id: "OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY" | "CLASSES" | "PSYCH_TESTS";
+    id: "OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY" | "CLASSES" | "PSYCH_TESTS" | "SITE_CONTENT";
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
@@ -443,6 +450,7 @@ export default function ManagerDashboard() {
             <SidebarItem id="PAIRING" label="Eşleştirme Merkezi" icon={Link2} />
             <SidebarItem id="CLASSES" label="Sınıflar" icon={GraduationCap} />
             <SidebarItem id="ACTIVITY" label="Aktiflik" icon={Eye} />
+            <SidebarItem id="SITE_CONTENT" label="Site İçeriği" icon={Globe} />
           </div>
         </div>
 
@@ -1046,6 +1054,12 @@ export default function ManagerDashboard() {
             unseenCount={unseenPsychCount}
             onSeen={() => setUnseenPsychCount(0)}
           />
+        )}
+
+        {siteEditorOpened && (
+          <div hidden={activeTab !== "SITE_CONTENT"}>
+            <SiteContentEditor />
+          </div>
         )}
       </main>
     </div>

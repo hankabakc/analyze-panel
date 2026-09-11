@@ -17,8 +17,9 @@ import ContactPage from './features/site/pages/ContactPage';
 import PrivacyPage from './features/site/pages/PrivacyPage';
 import LoginPage from './features/site/pages/LoginPage';
 import { Toaster } from 'sonner';
+import { confirmLeave } from './lib/unsavedChanges';
 import { LogOut, LayoutDashboard, Settings, User, Trophy, FileBarChart2 } from 'lucide-react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 
 /**
  * Oturum gerektiren panel adresleri. Oturumsuz ziyaretçi bunlara girerse giriş ekranına yönlenir (S-026).
@@ -55,6 +56,11 @@ function AppShell() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Çıkış adres değiştirmeden paneli kapatır; kaydedilmemiş değişiklik varsa önce sorulur (IST-02 §4.3, T-063C).
+  const handleLogout = () => {
+    if (confirmLeave()) logout();
+  };
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
@@ -98,7 +104,7 @@ function AppShell() {
           <div className="hidden sm:flex h-10 w-10 sm:h-12 sm:w-12 rounded-2xl bg-slate-100 border-2 border-white shadow-xl items-center justify-center text-slate-500 group cursor-pointer hover:scale-110 transition-transform shrink-0">
              <User className="h-5 w-5 sm:h-6 sm:w-6 group-hover:text-cyan-600 transition-colors" />
           </div>
-          <button onClick={logout} aria-label="Çıkış Yap" className="tap-44 min-w-[44px] min-h-[44px] flex items-center justify-center p-2.5 sm:p-3 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-2xl transition-all active:scale-90 shrink-0">
+          <button onClick={handleLogout} aria-label="Çıkış Yap" className="tap-44 min-w-[44px] min-h-[44px] flex items-center justify-center p-2.5 sm:p-3 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-2xl transition-all active:scale-90 shrink-0">
             <LogOut className="h-5 w-5 sm:h-6 sm:w-6" />
           </button>
         </div>
@@ -195,15 +201,24 @@ export function AppRoutes() {
   );
 }
 
-function App() {
-  return (
-    <BrowserRouter>
+/**
+ * Veri yönlendiricisi: kaydedilmemiş değişiklik engeli (`useBlocker`, IST-02 §4.3) yalnızca bununla çalışır.
+ * Rotaların kendisi AppRoutes içinde kalır (T-063C).
+ */
+const router = createBrowserRouter([
+  {
+    path: '*',
+    element: (
       <AuthProvider>
         <AppRoutes />
         <Toaster position="top-right" richColors theme="light" />
       </AuthProvider>
-    </BrowserRouter>
-  );
+    ),
+  },
+]);
+
+function App() {
+  return <RouterProvider router={router} />;
 }
 
 export default App;
