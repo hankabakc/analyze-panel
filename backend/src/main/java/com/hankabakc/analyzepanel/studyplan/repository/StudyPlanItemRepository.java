@@ -24,6 +24,14 @@ public interface StudyPlanItemRepository extends JpaRepository<StudyPlanItem, UU
     List<StudyPlanItem> findAllByPlanId(UUID planId);
 
     /**
+     * T-060 / ENG-06: N+1 problemini önlemek için birden fazla plana ait tüm kalemleri tek sorguda getirir.
+     *
+     * @param planIds Çalışma planı kimlikleri koleksiyonu
+     * @return Kalem listesi
+     */
+    List<StudyPlanItem> findAllByPlanIdIn(java.util.Collection<UUID> planIds);
+
+    /**
      * T-050D: Çağıran öğretmenin eşleştiği öğrencileri için tamamlanmış (completed_at != null)
      * fakat henüz öğretmen tarafından görülmemiş (teacher_seen_at IS NULL) kalemlerin sayısını
      * öğrenci bazında gruplayarak döner.

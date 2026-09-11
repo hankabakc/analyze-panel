@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * StudyPlanService: Çalışma planı oluşturma, sorgulama ve tamamlama iş kurallarını yürütür.
@@ -177,10 +178,18 @@ public class StudyPlanService {
         }
 
         List<StudyPlan> plans = studyPlanRepository.findAllByStudentIdOrderByCreatedAtDesc(studentId);
-        List<StudyPlanResponse> responses = new ArrayList<>();
+        if (plans.isEmpty()) {
+            return List.of();
+        }
 
+        // T-060 / ENG-06: Kalemler N+1 döngüsü yerine tek bir IN sorgusu ile çekilir
+        List<UUID> planIds = plans.stream().map(StudyPlan::getId).toList();
+        Map<UUID, List<StudyPlanItem>> itemsByPlanId = studyPlanItemRepository.findAllByPlanIdIn(planIds).stream()
+                .collect(Collectors.groupingBy(StudyPlanItem::getPlanId));
+
+        List<StudyPlanResponse> responses = new ArrayList<>(plans.size());
         for (StudyPlan plan : plans) {
-            List<StudyPlanItem> items = studyPlanItemRepository.findAllByPlanId(plan.getId());
+            List<StudyPlanItem> items = itemsByPlanId.getOrDefault(plan.getId(), List.of());
             List<StudyPlanItemResponse> itemResponses = items.stream()
                     .map(item -> new StudyPlanItemResponse(
                             item.getId(),

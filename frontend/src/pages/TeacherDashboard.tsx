@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { membershipApi, analysisApi, studyPlansApi, psychTestsApi } from "@/lib/api";
 import type { User } from "@/lib/types";
@@ -40,10 +40,21 @@ export default function TeacherDashboard() {
   const [isLoadingPlans, setIsLoadingPlans] = useState(false);
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
   const [planDueDate, setPlanDueDate] = useState("");
-  const [planItems, setPlanItems] = useState<{ id: string; topicName: string; questionCount: number | "" }[]>([
-    { id: "1", topicName: "", questionCount: 20 }
+  const [planItems, setPlanItems] = useState<{
+    id: string;
+    lessonName?: string;
+    topicSearch?: string;
+    topicName: string;
+    questionCount: number | "";
+  }[]>([
+    { id: "1", lessonName: "", topicSearch: "", topicName: "", questionCount: 20 }
   ]);
   const [isSubmittingPlan, setIsSubmittingPlan] = useState(false);
+
+  // T-060 / APP-01 §2.7: Konu seçimi için benzersiz ders listesi
+  const availableLessons = useMemo(() => {
+    return Array.from(new Set(availableTopics.map(t => t.lessonName))).sort();
+  }, [availableTopics]);
 
   // activeMode: "SINGLE" (öğrenci odaklı) veya "BULK" (toplu karne yükleme)
   const [activeMode, setActiveMode] = useState<"SINGLE" | "BULK">("SINGLE");
@@ -245,8 +256,15 @@ export default function TeacherDashboard() {
   const openCreatePlanModal = () => {
     const defaultDate = new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0];
     setPlanDueDate(defaultDate);
+    const initialLesson = availableTopics[0]?.lessonName || "";
     setPlanItems([
-      { id: "1", topicName: availableTopics[0]?.topicName || "", questionCount: 20 }
+      {
+        id: "1",
+        lessonName: initialLesson,
+        topicSearch: "",
+        topicName: availableTopics[0]?.topicName || "",
+        questionCount: 20,
+      },
     ]);
     setIsPlanModalOpen(true);
   };
@@ -254,7 +272,7 @@ export default function TeacherDashboard() {
   const addPlanRow = () => {
     setPlanItems(prev => [
       ...prev,
-      { id: String(Date.now() + Math.random()), topicName: "", questionCount: 20 }
+      { id: String(Date.now() + Math.random()), lessonName: "", topicSearch: "", topicName: "", questionCount: 20 }
     ]);
   };
 
@@ -266,9 +284,16 @@ export default function TeacherDashboard() {
     setPlanItems(prev => prev.filter(item => item.id !== id));
   };
 
-  const handlePlanItemChange = (id: string, field: "topicName" | "questionCount", value: any) => {
+  const handlePlanItemChange = (
+    id: string,
+    field: "lessonName" | "topicSearch" | "topicName" | "questionCount",
+    value: any
+  ) => {
     setPlanItems(prev => prev.map(item => {
       if (item.id === id) {
+        if (field === "lessonName") {
+          return { ...item, lessonName: value, topicSearch: "", topicName: "" };
+        }
         return { ...item, [field]: value };
       }
       return item;
@@ -489,12 +514,6 @@ export default function TeacherDashboard() {
 
   useEffect(() => {
     if (!hasProcessingItems) return;
-
-    // IST-03 §2.1: Test ve doğrulama için aralık kurulum sayacı
-    if (typeof window !== "undefined") {
-      (window as any).__bulkPollingIntervalSetupCount =
-        ((window as any).__bulkPollingIntervalSetupCount || 0) + 1;
-    }
 
     const interval = setInterval(async () => {
       const currentItems = bulkItemsRef.current;
@@ -981,6 +1000,8 @@ export default function TeacherDashboard() {
                       {!isPlanModalOpen && (
                         <button
                           type="button"
+                          id="btn-create-plan"
+                          data-testid="btn-create-plan"
                           onClick={openCreatePlanModal}
                           className="tap-44 min-h-[44px] px-5 py-2.5 bg-blue-600 text-white rounded-xl font-black text-xs uppercase tracking-wider hover:bg-blue-700 transition-all shadow-md shadow-blue-200 flex items-center gap-2 self-start sm:self-auto focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
                         >
@@ -1036,62 +1057,111 @@ export default function TeacherDashboard() {
                                 Konu ve Soru Hedefleri <span className="text-red-500">*</span>
                               </label>
 
-                              <div className="space-y-2.5">
-                                {planItems.map((item, index) => (
-                                  <div
-                                    key={item.id}
-                                    className="p-3 sm:p-4 rounded-xl border border-slate-200 bg-white shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
-                                  >
-                                    <span className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center font-bold text-slate-600 text-xs shrink-0 self-start sm:self-auto">
-                                      {index + 1}
-                                    </span>
+                                <div className="space-y-2.5">
+                                  {planItems.map((item, index) => {
+                                    const lessonTopics = item.lessonName
+                                      ? availableTopics.filter(t => t.lessonName === item.lessonName)
+                                      : [];
+                                    const filteredLessonTopics = item.topicSearch?.trim()
+                                      ? lessonTopics.filter(t => t.topicName.toLowerCase().includes(item.topicSearch!.trim().toLowerCase()))
+                                      : lessonTopics;
 
-                                    {/* Konu Seçici (Yalnızca ayrıştırılmış konular, serbest metin yok!) */}
-                                    <div className="flex-1 min-w-0">
-                                      <select
-                                        id={`plan-topic-select-${index}`}
-                                        value={item.topicName}
-                                        onChange={(e) => handlePlanItemChange(item.id, "topicName", e.target.value)}
-                                        className="tap-44 min-h-[44px] w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                                    return (
+                                      <div
+                                        key={item.id}
+                                        className="p-3 sm:p-4 rounded-xl border border-slate-200 bg-white shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5 sm:gap-3"
                                       >
-                                        <option value="">-- Konu Seçiniz --</option>
-                                        {availableTopics.map(t => (
-                                          <option key={`${t.lessonName}-${t.topicName}`} value={t.topicName}>
-                                            {t.lessonName} : {t.topicName}
-                                          </option>
-                                        ))}
-                                      </select>
-                                    </div>
+                                        <span className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center font-bold text-slate-600 text-xs shrink-0 self-start lg:self-auto">
+                                          {index + 1}
+                                        </span>
 
-                                    {/* Soru Sayısı */}
-                                    <div className="w-full sm:w-36 shrink-0 flex items-center gap-2">
-                                      <input
-                                        type="number"
-                                        id={`plan-question-count-${index}`}
-                                        min="1"
-                                        placeholder="Soru Sayısı"
-                                        value={item.questionCount}
-                                        onChange={(e) => handlePlanItemChange(item.id, "questionCount", e.target.value)}
-                                        className="tap-44 min-h-[44px] w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none text-center"
-                                      />
-                                      <span className="text-xs font-bold text-slate-400 shrink-0">Soru</span>
-                                    </div>
+                                        {/* T-060: 1. Ders Seçici */}
+                                        <div className="w-full lg:w-44 shrink-0">
+                                          <select
+                                            id={`plan-lesson-select-${index}`}
+                                            data-testid={`plan-lesson-select-${index}`}
+                                            value={item.lessonName || ""}
+                                            onChange={(e) => handlePlanItemChange(item.id, "lessonName", e.target.value)}
+                                            className="tap-44 min-h-[44px] w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                                          >
+                                            <option value="">-- Ders Seçiniz --</option>
+                                            {availableLessons.map((lesson: string) => (
+                                              <option key={lesson} value={lesson}>
+                                                {lesson}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </div>
 
-                                    {/* Sil Butonu */}
-                                    <button
-                                      type="button"
-                                      onClick={() => removePlanRow(item.id)}
-                                      className="tap-44 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:outline-none self-end sm:self-auto"
-                                      title="Konuyu kaldır"
-                                    >
-                                      <Trash2 className="h-4 w-4" />
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
+                                        {/* T-060: 2. Konu Arama / Filtreleme Kutusu */}
+                                        <div className="w-full lg:w-36 shrink-0">
+                                          <input
+                                            type="text"
+                                            id={`plan-topic-search-${index}`}
+                                            data-testid={`plan-topic-search-${index}`}
+                                            placeholder="Konu ara..."
+                                            value={item.topicSearch || ""}
+                                            onChange={(e) => handlePlanItemChange(item.id, "topicSearch", e.target.value)}
+                                            disabled={!item.lessonName}
+                                            className="tap-44 min-h-[44px] w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 disabled:bg-slate-100"
+                                          />
+                                        </div>
+
+                                        {/* T-060: 3. Konu Seçici (Filtrelenmiş ayrıştırılmış konular) */}
+                                        <div className="flex-1 min-w-0">
+                                          <select
+                                            id={`plan-topic-select-${index}`}
+                                            data-testid={`plan-topic-select-${index}`}
+                                            value={item.topicName}
+                                            onChange={(e) => handlePlanItemChange(item.id, "topicName", e.target.value)}
+                                            disabled={!item.lessonName}
+                                            className="tap-44 min-h-[44px] w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 disabled:bg-slate-100"
+                                          >
+                                            <option value="">
+                                              {item.lessonName ? `-- Konu Seçiniz (${filteredLessonTopics.length}) --` : "-- Önce Ders Seçiniz --"}
+                                            </option>
+                                            {filteredLessonTopics.map(t => (
+                                              <option key={`${t.lessonName}-${t.topicName}`} value={t.topicName}>
+                                                {t.topicName}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </div>
+
+                                        {/* Soru Sayısı */}
+                                        <div className="w-full lg:w-32 shrink-0 flex items-center gap-2">
+                                          <input
+                                            type="number"
+                                            id={`plan-question-count-${index}`}
+                                            data-testid={`plan-question-count-${index}`}
+                                            min="1"
+                                            placeholder="Soru"
+                                            value={item.questionCount}
+                                            onChange={(e) => handlePlanItemChange(item.id, "questionCount", e.target.value)}
+                                            className="tap-44 min-h-[44px] w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none text-center"
+                                          />
+                                          <span className="text-xs font-bold text-slate-400 shrink-0">Soru</span>
+                                        </div>
+
+                                        {/* Sil Butonu */}
+                                        <button
+                                          type="button"
+                                          data-testid={`plan-remove-row-${index}`}
+                                          onClick={() => removePlanRow(item.id)}
+                                          className="tap-44 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:outline-none self-end lg:self-auto"
+                                          title="Konuyu kaldır"
+                                        >
+                                          <Trash2 className="h-4 w-4" />
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
 
                               <button
                                 type="button"
+                                id="btn-add-plan-topic"
+                                data-testid="btn-add-plan-topic"
                                 onClick={addPlanRow}
                                 className="tap-44 min-h-[44px] px-4 py-2 text-xs font-bold text-blue-600 bg-white border border-blue-200 hover:bg-blue-50 rounded-xl transition-colors flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
                               >
@@ -1111,6 +1181,8 @@ export default function TeacherDashboard() {
                               </button>
                               <button
                                 type="submit"
+                                id="btn-save-plan"
+                                data-testid="btn-save-plan"
                                 disabled={isSubmittingPlan}
                                 className="tap-44 min-h-[44px] px-6 py-2.5 bg-blue-600 text-white rounded-xl font-black text-xs uppercase tracking-wider hover:bg-blue-700 transition-all shadow-md shadow-blue-200 flex items-center gap-2 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
                               >

@@ -10,6 +10,7 @@ import com.hankabakc.analyzepanel.membership.service.MembershipService;
 import com.hankabakc.analyzepanel.psychtest.dto.AssignPsychTestRequest;
 import com.hankabakc.analyzepanel.psychtest.dto.BourdonMarkedCell;
 import com.hankabakc.analyzepanel.psychtest.dto.BourdonSubmissionRequest;
+import com.hankabakc.analyzepanel.psychtest.entity.BourdonResponse;
 import com.hankabakc.analyzepanel.psychtest.entity.PsychTestAssignment;
 import com.hankabakc.analyzepanel.psychtest.entity.PsychTestStatus;
 import com.hankabakc.analyzepanel.psychtest.repository.BourdonResponseRepository;
@@ -98,8 +99,15 @@ public class BourdonTestIntegrationTest {
 
     @AfterEach
     void tearDown() {
-        bourdonResponseRepository.deleteAll();
-        assignmentRepository.deleteAll();
+        // T-060 (g): Yalnızca bu test oturumunda oluşturulan kullanıcıların atamaları ve yanıtları temizlenir.
+        // Geliştirme veritabanındaki diğer kullanıcıların testleri silinmez.
+        List<PsychTestAssignment> testAssignments = assignmentRepository.findAllByStudentIdInOrderByAssignedAtDesc(createdUserIds);
+        List<UUID> testAssignmentIds = testAssignments.stream().map(PsychTestAssignment::getId).toList();
+        if (!testAssignmentIds.isEmpty()) {
+            List<BourdonResponse> responses = bourdonResponseRepository.findAllByAssignmentIdIn(testAssignmentIds);
+            bourdonResponseRepository.deleteAll(responses);
+            assignmentRepository.deleteAll(testAssignments);
+        }
 
         for (UUID userId : createdUserIds) {
             try {
@@ -505,6 +513,76 @@ public class BourdonTestIntegrationTest {
                         .with(user(managerUser.getEmail()).roles("MANAGER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].bourdonTotalCorrect").value(3));
+    }
+
+    @Test
+    @DisplayName("T-060 (f): Bourdon gözlem notu - 10/119 işaretleme durumunda 'beklenenin altında' notu döner")
+    void testBourdonObservationNote_LowMarkedCount_ReturnsUnderExpected() throws Exception {
+        PsychTestAssignment assignment = createInProgressAssignment(studentUser.getId(), Instant.now().minusSeconds(100));
+
+        // 7 doğru hedef ve 3 yanlış hedef (toplam 10 işaretleme / ~119 hedef)
+        List<BourdonMarkedCell> marked = new ArrayList<>();
+        int correctCount = 0;
+        int wrongCount = 0;
+
+        for (int r = 0; r < 30; r++) {
+            for (int c = 0; c < 22; c++) {
+                if (bourdonScaleDefinition.isTargetAt(r, c) && correctCount < 7) {
+                    marked.add(new BourdonMarkedCell(r, c));
+                    correctCount++;
+                } else if (!bourdonScaleDefinition.isTargetAt(r, c) && wrongCount < 3) {
+                    marked.add(new BourdonMarkedCell(r, c));
+                    wrongCount++;
+                }
+            }
+            if (correctCount >= 7 && wrongCount >= 3) break;
+        }
+
+        mockMvc.perform(post("/api/v1/psych-tests/assignments/" + assignment.getId() + "/submit-bourdon")
+                        .with(csrf())
+                        .with(user(studentUser.getEmail()).roles("STUDENT"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new BourdonSubmissionRequest(marked))))
+                .andExpect(status().isOk());
+
+        // Öğretmen sorgular
+        mockMvc.perform(get("/api/v1/psych-tests/assignments/" + assignment.getId() + "/bourdon-result")
+                        .with(user(teacherUser.getEmail()).roles("TEACHER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalCorrect").value(7))
+                .andExpect(jsonPath("$.data.totalIncorrect").value(3))
+                .andExpect(jsonPath("$.data.observationNote").value("İşaretlenen hücre sayısı beklenenin altındadır."));
+    }
+
+    @Test
+    @DisplayName("T-060 (f): Bourdon gözlem notu - Tüm hedefler işaretli ve hatasız olduğunda 'dengeli' notu döner")
+    void testBourdonObservationNote_BalancedAllTargets_ReturnsBalanced() throws Exception {
+        PsychTestAssignment assignment = createInProgressAssignment(studentUser.getId(), Instant.now().minusSeconds(100));
+
+        // Bütün hedef harfleri hatasız işaretleyelim
+        List<BourdonMarkedCell> marked = new ArrayList<>();
+        for (int r = 0; r < 30; r++) {
+            for (int c = 0; c < 22; c++) {
+                if (bourdonScaleDefinition.isTargetAt(r, c)) {
+                    marked.add(new BourdonMarkedCell(r, c));
+                }
+            }
+        }
+
+        mockMvc.perform(post("/api/v1/psych-tests/assignments/" + assignment.getId() + "/submit-bourdon")
+                        .with(csrf())
+                        .with(user(studentUser.getEmail()).roles("STUDENT"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new BourdonSubmissionRequest(marked))))
+                .andExpect(status().isOk());
+
+        // Öğretmen sorgular
+        mockMvc.perform(get("/api/v1/psych-tests/assignments/" + assignment.getId() + "/bourdon-result")
+                        .with(user(teacherUser.getEmail()).roles("TEACHER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalOmitted").value(0))
+                .andExpect(jsonPath("$.data.totalIncorrect").value(0))
+                .andExpect(jsonPath("$.data.observationNote").value("Bölümler arasında dengeli bir işaretleme dağılımı gözlenmiştir."));
     }
 
     private PsychTestAssignment createInProgressAssignment(UUID studentId, Instant startedAt) {

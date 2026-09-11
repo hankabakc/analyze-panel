@@ -12,5 +12,7 @@ public interface PsychTestResponseRepository extends JpaRepository<PsychTestResp
 
     List<PsychTestResponse> findAllByAssignmentIdOrderByItemNoAsc(UUID assignmentId);
 
+    List<PsychTestResponse> findAllByAssignmentIdIn(java.util.Collection<UUID> assignmentIds);
+
     void deleteAllByAssignmentId(UUID assignmentId);
 }

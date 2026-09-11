@@ -11,6 +11,7 @@ import com.hankabakc.analyzepanel.psychtest.dto.AssignPsychTestRequest;
 import com.hankabakc.analyzepanel.psychtest.dto.PsychTestAnswerItemDto;
 import com.hankabakc.analyzepanel.psychtest.dto.SubmitPsychTestRequest;
 import com.hankabakc.analyzepanel.psychtest.entity.PsychTestAssignment;
+import com.hankabakc.analyzepanel.psychtest.entity.PsychTestResponse;
 import com.hankabakc.analyzepanel.psychtest.entity.PsychTestStatus;
 import com.hankabakc.analyzepanel.psychtest.repository.PsychTestAssignmentRepository;
 import com.hankabakc.analyzepanel.psychtest.repository.PsychTestResponseRepository;
@@ -101,8 +102,15 @@ public class PsychTestIntegrationTest {
 
     @AfterEach
     void tearDown() {
-        responseRepository.deleteAll();
-        assignmentRepository.deleteAll();
+        // T-060 (g): Yalnızca bu test oturumunda oluşturulan kullanıcıların atamaları ve yanıtları temizlenir.
+        // Geliştirme veritabanındaki diğer kullanıcıların testleri silinmez.
+        List<PsychTestAssignment> testAssignments = assignmentRepository.findAllByStudentIdInOrderByAssignedAtDesc(createdUserIds);
+        List<UUID> testAssignmentIds = testAssignments.stream().map(PsychTestAssignment::getId).toList();
+        if (!testAssignmentIds.isEmpty()) {
+            List<PsychTestResponse> responses = responseRepository.findAllByAssignmentIdIn(testAssignmentIds);
+            responseRepository.deleteAll(responses);
+            assignmentRepository.deleteAll(testAssignments);
+        }
 
         for (UUID userId : createdUserIds) {
             try {

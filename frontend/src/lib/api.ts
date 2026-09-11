@@ -424,6 +424,7 @@ export interface BourdonStartResponseDto {
   testTitle: string;
   startedAt: string;
   durationSeconds: number;
+  remainingSeconds?: number;
   grid: string[];
   totalRows: number;
   totalColumns: number;

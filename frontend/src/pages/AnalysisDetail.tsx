@@ -378,9 +378,26 @@ export default function AnalysisDetail() {
                          <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight uppercase truncate">{data.targetComparison?.schoolName || data.targetSchoolName || "Hedef Belirlenmedi"}</h2>
                          {data.targetComparison && (
                            <div className="flex flex-wrap items-center gap-2 sm:gap-4 mt-4">
-                              <div className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-white/10 rounded-xl border border-white/10"><Trophy className="h-4 w-4 text-yellow-400 shrink-0" /><span className="text-xs sm:text-sm font-bold text-white">Taban: {data.targetComparison.targetScore}</span></div>
-                              <div className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-white/10 rounded-xl border border-white/10"><TrendingUp className="h-4 w-4 text-cyan-400 shrink-0" /><span className="text-xs sm:text-sm font-bold text-white">Net: {data.targetComparison.averageNet.toFixed(2)}</span></div>
-                              <div className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-cyan-500/20 rounded-xl border border-cyan-500/30"><span className="text-xs sm:text-sm font-bold text-cyan-300">Tahmini LGS: ≈{data.targetComparison.predictedLgsScore.toFixed(1)}</span></div>
+                              <div className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-white/10 rounded-xl border border-white/10">
+                                <Trophy className="h-4 w-4 text-yellow-400 shrink-0" />
+                                <span className="text-xs sm:text-sm font-bold text-white">
+                                  <span className="hidden md:inline">Taban Puan:</span>
+                                  <span className="md:hidden">Taban:</span> {data.targetComparison.targetScore}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-white/10 rounded-xl border border-white/10">
+                                <TrendingUp className="h-4 w-4 text-cyan-400 shrink-0" />
+                                <span className="text-xs sm:text-sm font-bold text-white">
+                                  <span className="hidden md:inline">Net Ortalaman:</span>
+                                  <span className="md:hidden">Net:</span> {data.targetComparison.averageNet.toFixed(2)}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-cyan-500/20 rounded-xl border border-cyan-500/30">
+                                <span className="text-xs sm:text-sm font-bold text-cyan-300">
+                                  <span className="hidden md:inline">Tahmini LGS Puanın:</span>
+                                  <span className="md:hidden">Tahmini LGS:</span> ≈{data.targetComparison.predictedLgsScore.toFixed(1)}
+                                </span>
+                              </div>
                            </div>
                          )}
                       </div>

@@ -99,12 +99,16 @@ export function StudentBourdonTestModal({
         const data = res.data.data;
         setStartData(data);
 
-        // APP-01 §2.1: Kalan süre sunucudaki startedAt damgasından hesaplanır (saat sıfırlanmaz)
-        const startedTime = new Date(data.startedAt).getTime();
-        const now = Date.now();
-        const elapsedSeconds = Math.max(0, Math.floor((now - startedTime) / 1000));
-        const totalDuration = data.durationSeconds || 180;
-        const remaining = Math.max(0, totalDuration - elapsedSeconds);
+        // T-060 / APP-01 §2.1: Kalan süre sunucuda hesaplanan remainingSeconds değerinden alınır.
+        // Cihaz saatine (Date.now()) kesinlikle güvenilmez; telefon saati ileride olsa bile süre doğru başlar.
+        let remaining: number;
+        if (typeof data.remainingSeconds === "number") {
+          remaining = data.remainingSeconds;
+        } else {
+          const startedTime = new Date(data.startedAt).getTime();
+          const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedTime) / 1000));
+          remaining = Math.max(0, (data.durationSeconds || 180) - elapsedSeconds);
+        }
 
         setTimeLeft(remaining);
         setPhase("ACTIVE");

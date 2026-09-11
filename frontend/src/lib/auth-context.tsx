@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import type { ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import type { OtpVerifyResponse, User } from "./types";
 import { authApi } from "./api";
@@ -32,6 +33,7 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const navigate = useNavigate();
 
   // Sayfa ilk yüklendiğinde oturum durumunu sunucudan sorgula (K5)
   useEffect(() => {
@@ -67,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await authApi.login({ email, password, rememberMe });
       const loggedInUser = response.data.data;
       setUser(loggedInUser);
+      navigate('/');
       toast.success(response.data.message || "Giriş başarılı.");
       return loggedInUser;
     } catch (error: unknown) {
@@ -130,6 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (verifyData.registered && verifyData.user) {
         setUser(verifyData.user);
+        navigate('/');
         toast.success(response.data.message || "Giriş başarılı.");
       }
 
@@ -146,6 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /**
    * logout: Backend çerezlerini temizler ve yerel state'i sıfırlar.
+   * T-060 / IST-01 §3.2: Çıkış yapıldığında her zaman dashboard/ana rota (/) rotasına geçilir.
    */
   const logout = async (): Promise<void> => {
     try {
@@ -154,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.error("Logout hatası:", error);
     } finally {
       setUser(null);
+      navigate('/');
       toast.info("Oturum kapatıldı.");
     }
   };

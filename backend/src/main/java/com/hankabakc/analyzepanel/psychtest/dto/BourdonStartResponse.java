@@ -8,6 +8,13 @@ public record BourdonStartResponse(
         UUID assignmentId,
         Instant startedAt,
         int durationSeconds,
+        int remainingSeconds,
         List<String> grid
 ) {
+    /**
+     * Geriye dönük uyumlu kurucu (Pure Java politikası).
+     */
+    public BourdonStartResponse(UUID assignmentId, Instant startedAt, int durationSeconds, List<String> grid) {
+        this(assignmentId, startedAt, durationSeconds, durationSeconds, grid);
+    }
 }

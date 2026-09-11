@@ -338,13 +338,16 @@ public class PsychTestService {
             assignment.setStartedAt(Instant.now());
             assignmentRepository.save(assignment);
         }
-        // T-053F / APP-01 §2.1: IN_PROGRESS durumunda test reddedilmez; aynı ızgarayı ve ilk started_at damgasını döndürür.
-        // Saat sıfırlanmaz, istemci kalan süreyi sunucudaki started_at damgasından hesaplar.
+        // T-053F / T-060 / APP-01 §2.1: IN_PROGRESS durumunda test reddedilmez; aynı ızgarayı ve ilk started_at damgasını döndürür.
+        // T-060: Kalan süre sunucuda hesaplanır; istemci cihaz saatine bağımlı kalmaz.
+        long elapsedSeconds = Duration.between(assignment.getStartedAt(), Instant.now()).toSeconds();
+        int remainingSeconds = Math.max(0, (int) (BourdonScaleDefinition.DURATION_SECONDS - elapsedSeconds));
 
         return new BourdonStartResponse(
                 assignment.getId(),
                 assignment.getStartedAt(),
                 BourdonScaleDefinition.DURATION_SECONDS,
+                remainingSeconds,
                 bourdonScaleDefinition.getGridRows()
         );
     }
@@ -644,18 +647,28 @@ public class PsychTestService {
     /**
      * generateObservationNote: Bourdon blok verilerinden üçüncü şahıs nötr gözlem notu üretir.
      * APP-03 §5: Kesinlikle tanı, kategorik etiket veya sıralama içermez.
+     * T-060: Eşik toplam hedef sayısına göre oransal belirlenir; blok eğilimi hata oranları üzerinden incelenir.
      */
     private String generateObservationNote(BourdonResponse response) {
+        int totalTargets = response.getTotalCorrect() + response.getTotalOmitted();
         int totalMarked = response.getTotalCorrect() + response.getTotalIncorrect();
-        if (totalMarked < 10) {
+
+        // T-060 (f): Eşik hedef sayısına göre oransaldır (işaretlenen < hedeflerin yarısı -> az işaret)
+        if (totalTargets > 0 && totalMarked < (totalTargets + 1) / 2) {
             return "İşaretlenen hücre sayısı beklenenin altındadır.";
         }
+
+        int b1Targets = response.getB1Correct() + response.getB1Omitted();
         int b1Errors = response.getB1Omitted() + response.getB1Incorrect();
+        int b3Targets = response.getB3Correct() + response.getB3Omitted();
         int b3Errors = response.getB3Omitted() + response.getB3Incorrect();
 
-        if (b3Errors > b1Errors + 5) {
+        double b1ErrorRate = b1Targets > 0 ? (double) b1Errors / b1Targets : 0.0;
+        double b3ErrorRate = b3Targets > 0 ? (double) b3Errors / b3Targets : 0.0;
+
+        if (b3ErrorRate > b1ErrorRate + 0.15) {
             return "Testin son bölümünde hata ve atlama eğiliminde artış gözlenmiştir.";
-        } else if (b1Errors > b3Errors + 5) {
+        } else if (b1ErrorRate > b3ErrorRate + 0.15) {
             return "İlk bölümde hata ve atlama sayısı daha yüksekken sonraki bölümlerde azalma gözlenmiştir.";
         } else {
             return "Bölümler arasında dengeli bir işaretleme dağılımı gözlenmiştir.";
