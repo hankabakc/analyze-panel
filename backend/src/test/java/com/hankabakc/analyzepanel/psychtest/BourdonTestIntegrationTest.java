@@ -437,6 +437,76 @@ public class BourdonTestIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    @DisplayName("T-053C: Yetkili öğretmen ve yönetici Bourdon sonucunu nötr gözlem notuyla görebilir; eşleşmeyen öğretmen ve öğrenci 403 alır")
+    void testBourdonResult_AuthorizedTeacherAndManager_WithObservationNote() throws Exception {
+        PsychTestAssignment assignment = createInProgressAssignment(studentUser.getId(), Instant.now().minusSeconds(120));
+
+        // 3 hedef harf işaretleyelim (row 0, row 1, row 2'den)
+        List<BourdonMarkedCell> marked = new ArrayList<>();
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 22; c++) {
+                if (bourdonScaleDefinition.isTargetAt(r, c)) {
+                    marked.add(new BourdonMarkedCell(r, c));
+                    break;
+                }
+            }
+        }
+
+        // Öğrenci teslim eder
+        mockMvc.perform(post("/api/v1/psych-tests/assignments/" + assignment.getId() + "/submit-bourdon")
+                        .with(csrf())
+                        .with(user(studentUser.getEmail()).roles("STUDENT"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new BourdonSubmissionRequest(marked))))
+                .andExpect(status().isOk());
+
+        // 1. Eşleşen öğretmen sonucu görür (200 OK)
+        mockMvc.perform(get("/api/v1/psych-tests/assignments/" + assignment.getId() + "/bourdon-result")
+                        .with(user(teacherUser.getEmail()).roles("TEACHER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.totalCorrect").value(3))
+                .andExpect(jsonPath("$.data.block1.correct").value(3))
+                .andExpect(jsonPath("$.data.timedOut").value(false))
+                .andExpect(jsonPath("$.data.observationNote").isNotEmpty());
+
+        // 2. Yönetici sonucu görür (200 OK)
+        mockMvc.perform(get("/api/v1/psych-tests/assignments/" + assignment.getId() + "/bourdon-result")
+                        .with(user(managerUser.getEmail()).roles("MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.totalCorrect").value(3));
+
+        // 3. Eşleşmeyen öğretmen 403 alır
+        mockMvc.perform(get("/api/v1/psych-tests/assignments/" + assignment.getId() + "/bourdon-result")
+                        .with(user(otherTeacherUser.getEmail()).roles("TEACHER")))
+                .andExpect(status().isForbidden());
+
+        // 4. Öğrenci 403 alır (APP-03 §4)
+        mockMvc.perform(get("/api/v1/psych-tests/assignments/" + assignment.getId() + "/bourdon-result")
+                        .with(user(studentUser.getEmail()).roles("STUDENT")))
+                .andExpect(status().isForbidden());
+
+        // 5. Öğrenci listeleme ucundan da 403 alır
+        mockMvc.perform(get("/api/v1/psych-tests/results/student/" + studentUser.getId())
+                        .with(user(studentUser.getEmail()).roles("STUDENT")))
+                .andExpect(status().isForbidden());
+
+        // 6. Eşleşen öğretmen öğrenci sonuç listesini sorgular -> Bourdon özet alanları dolu döner
+        mockMvc.perform(get("/api/v1/psych-tests/results/student/" + studentUser.getId())
+                        .with(user(teacherUser.getEmail()).roles("TEACHER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].bourdonTotalCorrect").value(3))
+                .andExpect(jsonPath("$.data[0].bourdonTimedOut").value(false));
+
+        // 7. Yönetici tüm sonuçları sorgular -> Bourdon özet alanları dolu döner
+        mockMvc.perform(get("/api/v1/psych-tests/results")
+                        .with(user(managerUser.getEmail()).roles("MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].bourdonTotalCorrect").value(3));
+    }
+
     private PsychTestAssignment createInProgressAssignment(UUID studentId, Instant startedAt) {
         PsychTestAssignment assignment = new PsychTestAssignment(
                 UUID.randomUUID(),

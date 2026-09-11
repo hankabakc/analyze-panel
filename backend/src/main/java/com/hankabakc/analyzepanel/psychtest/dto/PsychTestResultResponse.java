@@ -16,6 +16,24 @@ public record PsychTestResultResponse(
         Instant assignedAt,
         Instant completedAt,
         Integer stateScore,
-        Integer traitScore
+        Integer traitScore,
+        Integer bourdonTotalCorrect,
+        Integer bourdonTotalOmitted,
+        Integer bourdonTotalIncorrect,
+        Integer bourdonDurationSeconds,
+        Boolean bourdonTimedOut
 ) {
+    public PsychTestResultResponse(
+            UUID id,
+            UUID studentId,
+            String studentName,
+            String testCode,
+            String status,
+            Instant assignedAt,
+            Instant completedAt,
+            Integer stateScore,
+            Integer traitScore
+    ) {
+        this(id, studentId, studentName, testCode, status, assignedAt, completedAt, stateScore, traitScore, null, null, null, null, null);
+    }
 }

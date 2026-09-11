@@ -16,6 +16,7 @@ public record BourdonResultResponse(
         int totalCorrect,
         int totalOmitted,
         int totalIncorrect,
-        int totalTargets
+        int totalTargets,
+        String observationNote
 ) {
 }

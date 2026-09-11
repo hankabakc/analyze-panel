@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { membershipApi, analysisApi, studyPlansApi, psychTestsApi } from "@/lib/api";
 import type { User } from "@/lib/types";
-import type { StudyPlanDto, PsychTestResultDto } from "@/lib/api";
+import type { StudyPlanDto, PsychTestResultDto, BourdonResultDto } from "@/lib/api";
 import { toast } from "sonner";
 import { 
   Users, ChevronRight, Upload, FileBarChart2, Info, Sparkles, Layers,
@@ -192,13 +192,35 @@ export default function TeacherDashboard() {
    * T-052D: Öğrencinin psikolojik ölçek sonuçlarını sunucudan getirir.
    * Yalnızca öğretmenin aktif eşleştiği öğrenciler için 200 döner, eşleşmemişse 403 döner (ENG-11 §3.1).
    */
+  const [bourdonDetails, setBourdonDetails] = useState<Record<string, BourdonResultDto>>({});
+
   const fetchPsychResults = async (studentId: string) => {
     setIsLoadingPsychResults(true);
     setPsychResultsForbidden(false);
     try {
       const res = await psychTestsApi.getStudentResults(studentId);
       if (res.data.success) {
-        setPsychResults(res.data.data || []);
+        const results = res.data.data || [];
+        setPsychResults(results);
+
+        // T-053C: Tamamlanmış Bourdon testlerinin blok dökümünü paralel çek
+        const completedBourdon = results.filter(r => r.testCode === 'BOURDON' && r.status === 'COMPLETED');
+        if (completedBourdon.length > 0) {
+          const detailsMap: Record<string, BourdonResultDto> = {};
+          await Promise.all(
+            completedBourdon.map(async (b) => {
+              try {
+                const bRes = await psychTestsApi.getBourdonResult(b.id);
+                if (bRes.data?.success && bRes.data.data) {
+                  detailsMap[b.id] = bRes.data.data;
+                }
+              } catch (e) {
+                console.error("Bourdon detay hatası:", e);
+              }
+            })
+          );
+          setBourdonDetails(prev => ({ ...prev, ...detailsMap }));
+        }
       }
     } catch (err: any) {
       if (err?.response?.status === 403) {
@@ -1239,6 +1261,9 @@ export default function TeacherDashboard() {
                       <div className="space-y-4">
                         {psychResults.map((result) => {
                           const isCompleted = result.status === 'COMPLETED';
+                          const isBourdon = result.testCode === 'BOURDON';
+                          const bDetail = isBourdon ? bourdonDetails[result.id] : null;
+
                           return (
                             <div
                               key={result.id}
@@ -1248,7 +1273,11 @@ export default function TeacherDashboard() {
                               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
                                 <div className="flex items-center gap-3">
                                   <span className="font-black text-sm text-slate-900">
-                                    {result.testCode === 'STAI' ? 'STAI (Durumluk–Sürekli Kaygı Envanteri)' : result.testCode}
+                                    {isBourdon
+                                      ? 'Bourdon Dikkat Testi'
+                                      : result.testCode === 'STAI'
+                                      ? 'STAI (Durumluk–Sürekli Kaygı Envanteri)'
+                                      : result.testCode}
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-2">
@@ -1300,32 +1329,133 @@ export default function TeacherDashboard() {
                               </div>
 
                               {isCompleted ? (
-                                <div className="space-y-3 pt-2">
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
-                                      <span className="text-xs font-medium text-slate-500">Durumluk Kaygı Puanı</span>
-                                      <span data-testid="state-score-value" className="text-2xl font-black text-slate-900 mt-1">
-                                        {result.stateScore ?? '-'}
-                                      </span>
-                                    </div>
-                                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
-                                      <span className="text-xs font-medium text-slate-500">Sürekli Kaygı Puanı</span>
-                                      <span data-testid="trait-score-value" className="text-2xl font-black text-slate-900 mt-1">
-                                        {result.traitScore ?? '-'}
-                                      </span>
-                                    </div>
-                                  </div>
+                                isBourdon ? (
+                                  /* BOURDON SONUÇ GÖRÜNÜMÜ (T-053C) */
+                                  <div className="space-y-4 pt-2">
+                                    {/* SÜRE AŞIMI UYARISI */}
+                                    {result.bourdonTimedOut && (
+                                      <div
+                                        data-testid={`bourdon-timed-out-alert-${result.id}`}
+                                        className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5"
+                                      >
+                                        <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                                        <div>
+                                          <p className="font-bold">Süre aşımıyla teslim edildi</p>
+                                          <p className="mt-0.5 text-amber-800">
+                                            Test 180 saniyelik standart süre aşılarak tamamlanmıştır — gerçek süre: <strong>{result.bourdonDurationSeconds ?? 0} sn</strong>. Sayılar değerlendirilirken süre dikkate alınmalıdır.
+                                          </p>
+                                        </div>
+                                      </div>
+                                    )}
 
-                                  <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-100 text-xs text-blue-800 flex items-start gap-2.5">
-                                    <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
-                                    <p className="leading-relaxed">
-                                      STAI ölçek puan aralığı 20–80 arasındadır. Yüksek puan yüksek kaygı düzeyini gösterir.
-                                    </p>
+                                    {/* TOPLAM SAYILAR */}
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                                        <span className="text-[11px] font-medium text-slate-500">Toplam Doğru</span>
+                                        <span data-testid="bourdon-total-correct" className="text-xl font-black text-emerald-600 mt-1">
+                                          {result.bourdonTotalCorrect ?? 0}
+                                        </span>
+                                      </div>
+                                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                                        <span className="text-[11px] font-medium text-slate-500">Toplam Atlanan</span>
+                                        <span data-testid="bourdon-total-omitted" className="text-xl font-black text-amber-600 mt-1">
+                                          {result.bourdonTotalOmitted ?? 0}
+                                        </span>
+                                      </div>
+                                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                                        <span className="text-[11px] font-medium text-slate-500">Toplam Yanlış</span>
+                                        <span data-testid="bourdon-total-incorrect" className="text-xl font-black text-rose-600 mt-1">
+                                          {result.bourdonTotalIncorrect ?? 0}
+                                        </span>
+                                      </div>
+                                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                                        <span className="text-[11px] font-medium text-slate-500">Harcanan Süre</span>
+                                        <span data-testid="bourdon-duration" className="text-xl font-black text-slate-900 mt-1">
+                                          {result.bourdonDurationSeconds ?? 0} sn
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    {/* BLOK 1/2/3 TABLOSU */}
+                                    {bDetail ? (
+                                      <div className="space-y-3 pt-1">
+                                        <h5 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Bölüm (Blok) Analizi</h5>
+                                        <div className="overflow-x-auto rounded-xl border border-slate-100">
+                                          <table className="w-full text-xs text-left" data-testid="bourdon-blocks-table">
+                                            <thead className="bg-slate-50 text-slate-400 font-bold uppercase text-[10px]">
+                                              <tr>
+                                                <th className="py-2.5 px-3">Bölüm</th>
+                                                <th className="py-2.5 px-3">Satırlar</th>
+                                                <th className="py-2.5 px-3 text-emerald-700">Doğru</th>
+                                                <th className="py-2.5 px-3 text-amber-700">Atlanan</th>
+                                                <th className="py-2.5 px-3 text-rose-700">Yanlış</th>
+                                                <th className="py-2.5 px-3 text-slate-500">Toplam Hedef</th>
+                                              </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
+                                              {[bDetail.block1, bDetail.block2, bDetail.block3].map((block) => (
+                                                <tr key={block.blockNumber} data-testid={`bourdon-block-row-${block.blockNumber}`}>
+                                                  <td className="py-2 px-3 font-bold text-slate-900">Blok {block.blockNumber}</td>
+                                                  <td className="py-2 px-3 text-slate-400">{(block.blockNumber - 1) * 10 + 1}–{block.blockNumber * 10}</td>
+                                                  <td className="py-2 px-3 font-bold text-emerald-600">{block.correct}</td>
+                                                  <td className="py-2 px-3 font-bold text-amber-600">{block.omitted}</td>
+                                                  <td className="py-2 px-3 font-bold text-rose-600">{block.incorrect}</td>
+                                                  <td className="py-2 px-3 text-slate-500">{block.targetCount}</td>
+                                                </tr>
+                                              ))}
+                                            </tbody>
+                                          </table>
+                                        </div>
+
+                                        {/* NÖTR GÖZLEM NOTU (APP-03 §5) */}
+                                        {bDetail.observationNote && (
+                                          <div data-testid="bourdon-observation-note" className="p-3.5 rounded-xl bg-cyan-50/60 border border-cyan-100 text-xs text-cyan-900 flex items-start gap-2.5">
+                                            <Info className="h-4 w-4 text-cyan-600 shrink-0 mt-0.5" />
+                                            <p className="leading-relaxed font-medium">{bDetail.observationNote}</p>
+                                          </div>
+                                        )}
+                                      </div>
+                                    ) : null}
+
+                                    {/* APP-03 §5 YASAL BİLGİLENDİRME */}
+                                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-[11px] text-slate-500 flex items-start gap-2">
+                                      <Info className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+                                      <p className="leading-relaxed">
+                                        Bourdon Dikkat Testi (a, b, d, g harfleri, 30 satır). Puanlar tanı veya kategori içermez; sonuçlar bireysel değerlendirilir.
+                                      </p>
+                                    </div>
                                   </div>
-                                </div>
+                                ) : (
+                                  /* STAI SONUÇ GÖRÜNÜMÜ */
+                                  <div className="space-y-3 pt-2">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                                        <span className="text-xs font-medium text-slate-500">Durumluk Kaygı Puanı</span>
+                                        <span data-testid="state-score-value" className="text-2xl font-black text-slate-900 mt-1">
+                                          {result.stateScore ?? '-'}
+                                        </span>
+                                      </div>
+                                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                                        <span className="text-xs font-medium text-slate-500">Sürekli Kaygı Puanı</span>
+                                        <span data-testid="trait-score-value" className="text-2xl font-black text-slate-900 mt-1">
+                                          {result.traitScore ?? '-'}
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-100 text-xs text-blue-800 flex items-start gap-2.5">
+                                      <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
+                                      <p className="leading-relaxed">
+                                        STAI ölçek puan aralığı 20–80 arasındadır. Yüksek puan yüksek kaygı düzeyini gösterir.
+                                      </p>
+                                    </div>
+                                  </div>
+                                )
                               ) : (
-                                <div className="p-3.5 rounded-xl bg-slate-50 text-xs text-slate-500 border border-dashed border-slate-200">
-                                  Öğrenci henüz testi tamamlamadı. Tamamlandığında puanlar burada görüntülenecektir.
+                                <div data-testid={isBourdon ? `bourdon-pending-${result.id}` : `psych-pending-${result.id}`} className="p-3.5 rounded-xl bg-slate-50 text-xs text-slate-500 border border-dashed border-slate-200">
+                                  {isBourdon
+                                    ? 'Öğrenci henüz testi tamamlamadı. Tamamlandığında dikkat ve işaretleme sonuçları burada görüntülenecektir.'
+                                    : 'Öğrenci henüz testi tamamlamadı. Tamamlandığında puanlar burada görüntülenecektir.'}
                                 </div>
                               )}
                             </div>

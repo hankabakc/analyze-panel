@@ -337,11 +337,41 @@ export interface PsychTestResultDto {
   studentId: string;
   studentName: string;
   testCode: string;
-  status: 'PENDING' | 'COMPLETED';
+  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
   assignedAt: string;
   completedAt: string | null;
   stateScore?: number | null;
   traitScore?: number | null;
+  bourdonTotalCorrect?: number | null;
+  bourdonTotalOmitted?: number | null;
+  bourdonTotalIncorrect?: number | null;
+  bourdonDurationSeconds?: number | null;
+  bourdonTimedOut?: boolean | null;
+}
+
+export interface BourdonBlockScoreDto {
+  blockNumber: number;
+  correct: number;
+  omitted: number;
+  incorrect: number;
+  targetCount: number;
+}
+
+export interface BourdonResultDto {
+  assignmentId: string;
+  studentName: string;
+  startedAt: string;
+  submittedAt: string;
+  durationSeconds: number;
+  timedOut: boolean;
+  block1: BourdonBlockScoreDto;
+  block2: BourdonBlockScoreDto;
+  block3: BourdonBlockScoreDto;
+  totalCorrect: number;
+  totalOmitted: number;
+  totalIncorrect: number;
+  totalTargets: number;
+  observationNote: string;
 }
 
 export interface MyPsychTestAssignmentDto {
@@ -440,6 +470,10 @@ export const psychTestsApi = {
   // Öğrencinin işaretlediği Bourdon hücrelerini teslim etmesini sağlar (T-053A / T-053B)
   submitBourdonTest: (id: string, payload: BourdonSubmissionPayload) =>
     api.post<ApiResponse<PsychTestSubmitResponseDto>>(`/psych-tests/assignments/${id}/submit-bourdon`, payload),
+
+  // Yönetici veya yetkili öğretmenin Bourdon dikkat testi detay sonucunu getirmesini sağlar (T-053C)
+  getBourdonResult: (id: string) =>
+    api.get<ApiResponse<BourdonResultDto>>(`/psych-tests/assignments/${id}/bourdon-result`),
 };
 
 export default api;

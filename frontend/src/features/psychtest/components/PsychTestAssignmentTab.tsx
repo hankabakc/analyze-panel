@@ -1,10 +1,10 @@
 import { useState, useEffect, useMemo } from "react";
 import type { User } from "@/lib/types";
-import { psychTestsApi, type PsychTestResultDto } from "@/lib/api";
+import { psychTestsApi, type PsychTestResultDto, type BourdonResultDto } from "@/lib/api";
 import { toast } from "sonner";
 import { 
   Brain, Clock, CheckCircle2, AlertCircle, Search, 
-  Send, Loader2, CheckSquare, Square, Users, ShieldAlert, Info
+  Send, Loader2, CheckSquare, Square, Users, ShieldAlert, Info, X
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,14 +17,8 @@ interface PsychTestAssignmentTabProps {
 type StudentPsychStatus = "NOT_ASSIGNED" | "PENDING" | "COMPLETED";
 
 /**
- * PsychTestAssignmentTab: Yöneticinin öğrencilere STAI (Durumluk-Sürekli Kaygı Envanteri)
- * testi atamasını ve tamamlama durumlarını izlemesini sağlayan arayüz bileşeni (T-052B).
- * 
- * Güvenlik ve Kurallar:
- * - APP-03 §4: Özel Nitelikli Kişisel Veri Açık İstisnası. Test atama yetkisi yalnızca MANAGER'a aittir.
- * - APP-03 §5: Bu ekranda kesinlikle öğrenci test puanları veya kaygı etiketleri gösterilmez.
- * - IST-02 §4.2: Açık testi olduğu için atlanan öğrenciler isimleriyle kullanıcıya bildirilir.
- * - IST-02 §1.1 / §3.1: 375×812 ekranda 0 px taşma ve minimum 44×44 px dokunma alanı standartları.
+ * PsychTestAssignmentTab: Yöneticinin öğrencilere STAI ve Bourdon testleri atamasını
+ * ve sonuçlarını incelemesini sağlayan arayüz bileşeni (T-052B / T-052D / T-053C).
  */
 export default function PsychTestAssignmentTab({ students }: PsychTestAssignmentTabProps) {
   // T-052D: Sekme Seçimi ("ASSIGN": Öğrencilere Test Ata, "RESULTS": Ölçek Sonuçları ve Puanlar)
@@ -36,6 +30,26 @@ export default function PsychTestAssignmentTab({ students }: PsychTestAssignment
   const [isLoadingResults, setIsLoadingResults] = useState(true);
   const [testResults, setTestResults] = useState<PsychTestResultDto[]>([]);
   const [skippedStudentNames, setSkippedStudentNames] = useState<string[]>([]);
+
+  // T-053C: Yönetici Bourdon Detay Modalı State'leri
+  const [selectedBourdonDetail, setSelectedBourdonDetail] = useState<BourdonResultDto | null>(null);
+  const [isLoadingBourdonDetail, setIsLoadingBourdonDetail] = useState(false);
+
+  const handleOpenBourdonDetail = async (result: PsychTestResultDto) => {
+    setIsLoadingBourdonDetail(true);
+    try {
+      const res = await psychTestsApi.getBourdonResult(result.id);
+      if (res.data?.success && res.data.data) {
+        setSelectedBourdonDetail(res.data.data);
+      } else {
+        toast.error("Bourdon sonucu alınamadı.");
+      }
+    } catch {
+      toast.error("Sonuç yüklenirken hata oluştu.");
+    } finally {
+      setIsLoadingBourdonDetail(false);
+    }
+  };
 
   /**
    * loadResults: Yöneticinin görebildiği tüm test atama ve sonuç verilerini çeker.
@@ -579,9 +593,15 @@ export default function PsychTestAssignmentTab({ students }: PsychTestAssignment
 
                           {/* Ölçek */}
                           <td className="py-4 px-6">
-                            <span className="font-semibold text-slate-700">
-                              {result.testCode === "STAI" ? "STAI (Durumluk–Sürekli Kaygı)" : result.testCode}
-                            </span>
+                            {result.testCode === "BOURDON" ? (
+                              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-cyan-50 text-cyan-700 border border-cyan-200/60 text-xs font-bold">
+                                Bourdon Dikkat Testi
+                              </span>
+                            ) : (
+                              <span className="font-semibold text-slate-700">
+                                {result.testCode === "STAI" ? "STAI (Durumluk–Sürekli Kaygı)" : result.testCode}
+                              </span>
+                            )}
                           </td>
 
                           {/* Tarihler */}
@@ -638,17 +658,48 @@ export default function PsychTestAssignmentTab({ students }: PsychTestAssignment
                           {/* Puanlar */}
                           <td className="py-4 px-6 text-right">
                             {isCompleted ? (
-                              <div
-                                data-testid={`manager-scores-${result.id}`}
-                                className="inline-flex items-center gap-2 font-mono font-bold text-slate-900"
-                              >
-                                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs">
-                                  Durumluk: <strong data-testid="manager-state-score" className="text-slate-900">{result.stateScore ?? "-"}</strong>
-                                </span>
-                                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs">
-                                  Sürekli: <strong data-testid="manager-trait-score" className="text-slate-900">{result.traitScore ?? "-"}</strong>
-                                </span>
-                              </div>
+                              result.testCode === "BOURDON" ? (
+                                <div
+                                  data-testid={`manager-bourdon-scores-${result.id}`}
+                                  className="inline-flex flex-col sm:flex-row items-end sm:items-center gap-2"
+                                >
+                                  {result.bourdonTimedOut && (
+                                    <span
+                                      data-testid={`manager-bourdon-timeout-${result.id}`}
+                                      className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-black uppercase tracking-wider"
+                                    >
+                                      Süre Aşımı ({result.bourdonDurationSeconds} sn)
+                                    </span>
+                                  )}
+                                  <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-100 text-xs font-bold font-mono">
+                                    D: {result.bourdonTotalCorrect ?? 0} | A: {result.bourdonTotalOmitted ?? 0} | Y: {result.bourdonTotalIncorrect ?? 0}
+                                  </span>
+                                  <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold font-mono">
+                                    {result.bourdonDurationSeconds ?? 0} sn
+                                  </span>
+                                  <button
+                                    type="button"
+                                    data-testid={`manager-bourdon-detail-btn-${result.id}`}
+                                    onClick={() => handleOpenBourdonDetail(result)}
+                                    disabled={isLoadingBourdonDetail}
+                                    className="tap-44 min-h-[36px] px-3 py-1 bg-cyan-50 hover:bg-cyan-100 active:bg-cyan-200 text-cyan-800 border border-cyan-200 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-none"
+                                  >
+                                    Detay
+                                  </button>
+                                </div>
+                              ) : (
+                                <div
+                                  data-testid={`manager-scores-${result.id}`}
+                                  className="inline-flex items-center gap-2 font-mono font-bold text-slate-900"
+                                >
+                                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs">
+                                    Durumluk: <strong data-testid="manager-state-score" className="text-slate-900">{result.stateScore ?? "-"}</strong>
+                                  </span>
+                                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs">
+                                    Sürekli: <strong data-testid="manager-trait-score" className="text-slate-900">{result.traitScore ?? "-"}</strong>
+                                  </span>
+                                </div>
+                              )
                             ) : (
                               <span
                                 data-testid={`manager-pending-${result.id}`}
@@ -665,6 +716,136 @@ export default function PsychTestAssignmentTab({ students }: PsychTestAssignment
                 </table>
               </div>
             </Card>
+          )}
+
+          {/* T-053C: YÖNETİCİ BOURDON DETAY MODALI */}
+          {selectedBourdonDetail && (
+            <div
+              data-testid="manager-bourdon-detail-modal"
+              className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 backdrop-blur-xl bg-slate-900/60 animate-in fade-in duration-300"
+              role="dialog"
+              aria-modal="true"
+            >
+              <div className="bg-white w-full max-w-2xl rounded-[2rem] sm:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-slate-100 max-h-[90vh]">
+                {/* Üst Bar */}
+                <div className="bg-slate-900 p-5 sm:p-6 text-white flex justify-between items-center shrink-0">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 rounded-xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">
+                      <Brain className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-black tracking-tight">{selectedBourdonDetail.studentName}</h3>
+                      <p className="text-xs text-slate-400">Bourdon Dikkat Testi Sonuç Raporu</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedBourdonDetail(null)}
+                    className="tap-44 min-w-[44px] min-h-[44px] p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors flex items-center justify-center cursor-pointer"
+                    aria-label="Kapat"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+
+                {/* Gövde */}
+                <div className="p-5 sm:p-7 overflow-y-auto space-y-5">
+                  {/* Süre Aşımı Uyarısı */}
+                  {selectedBourdonDetail.timedOut && (
+                    <div
+                      data-testid="manager-bourdon-modal-timeout"
+                      className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5"
+                    >
+                      <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-bold">Süre aşımıyla teslim edildi</p>
+                        <p className="mt-0.5 text-amber-800">
+                          Test 180 saniyelik standart süre aşılarak tamamlanmıştır — gerçek süre: <strong>{selectedBourdonDetail.durationSeconds} sn</strong>.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 4'lü Özet İstatistik Kartları */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                      <span className="text-[11px] font-medium text-slate-500">Toplam Doğru</span>
+                      <span className="text-xl font-black text-emerald-600 mt-1">{selectedBourdonDetail.totalCorrect}</span>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                      <span className="text-[11px] font-medium text-slate-500">Toplam Atlanan</span>
+                      <span className="text-xl font-black text-amber-600 mt-1">{selectedBourdonDetail.totalOmitted}</span>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                      <span className="text-[11px] font-medium text-slate-500">Toplam Yanlış</span>
+                      <span className="text-xl font-black text-rose-600 mt-1">{selectedBourdonDetail.totalIncorrect}</span>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
+                      <span className="text-[11px] font-medium text-slate-500">Harcanan Süre</span>
+                      <span className="text-xl font-black text-slate-900 mt-1">{selectedBourdonDetail.durationSeconds} sn</span>
+                    </div>
+                  </div>
+
+                  {/* Blok 1, 2, 3 Tablosu */}
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Bölüm (Blok) Analizi</h4>
+                    <div className="overflow-x-auto rounded-2xl border border-slate-100">
+                      <table className="w-full text-xs text-left" data-testid="manager-bourdon-blocks-table">
+                        <thead className="bg-slate-50 text-slate-400 font-bold uppercase text-[10px]">
+                          <tr>
+                            <th className="py-2.5 px-3">Bölüm</th>
+                            <th className="py-2.5 px-3">Satırlar</th>
+                            <th className="py-2.5 px-3 text-emerald-700">Doğru</th>
+                            <th className="py-2.5 px-3 text-amber-700">Atlanan</th>
+                            <th className="py-2.5 px-3 text-rose-700">Yanlış</th>
+                            <th className="py-2.5 px-3 text-slate-500">Toplam Hedef</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
+                          {[selectedBourdonDetail.block1, selectedBourdonDetail.block2, selectedBourdonDetail.block3].map((block) => (
+                            <tr key={block.blockNumber}>
+                              <td className="py-2 px-3 font-bold text-slate-900">Blok {block.blockNumber}</td>
+                              <td className="py-2 px-3 text-slate-400">{(block.blockNumber - 1) * 10 + 1}–{block.blockNumber * 10}</td>
+                              <td className="py-2 px-3 font-bold text-emerald-600">{block.correct}</td>
+                              <td className="py-2 px-3 font-bold text-amber-600">{block.omitted}</td>
+                              <td className="py-2 px-3 font-bold text-rose-600">{block.incorrect}</td>
+                              <td className="py-2 px-3 text-slate-500">{block.targetCount}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Nötr Gözlem Notu */}
+                  {selectedBourdonDetail.observationNote && (
+                    <div data-testid="manager-bourdon-observation-note" className="p-3.5 rounded-2xl bg-cyan-50/60 border border-cyan-100 text-xs text-cyan-900 flex items-start gap-2.5">
+                      <Info className="h-4 w-4 text-cyan-600 shrink-0 mt-0.5" />
+                      <p className="leading-relaxed font-medium">{selectedBourdonDetail.observationNote}</p>
+                    </div>
+                  )}
+
+                  {/* Yasal Uyarı */}
+                  <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 text-[11px] text-slate-500 flex items-start gap-2">
+                    <Info className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+                    <p className="leading-relaxed">
+                      Bourdon Dikkat Testi (a, b, d, g harfleri, 30 satır). Puanlar tanı veya kategori içermez; sonuçlar bireysel değerlendirilir.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Alt Bar */}
+                <div className="bg-slate-50 p-4 px-6 border-t border-slate-100 flex justify-end">
+                  <Button
+                    type="button"
+                    onClick={() => setSelectedBourdonDetail(null)}
+                    className="tap-44 min-h-[44px] px-6 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Kapat
+                  </Button>
+                </div>
+              </div>
+            </div>
           )}
         </div>
       )}

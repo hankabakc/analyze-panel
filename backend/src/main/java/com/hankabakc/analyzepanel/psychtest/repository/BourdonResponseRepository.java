@@ -12,6 +12,8 @@ public interface BourdonResponseRepository extends JpaRepository<BourdonResponse
 
     Optional<BourdonResponse> findByAssignmentId(UUID assignmentId);
 
+    java.util.List<BourdonResponse> findAllByAssignmentIdIn(java.util.Collection<UUID> assignmentIds);
+
     void deleteByAssignmentId(UUID assignmentId);
 
     boolean existsByAssignmentId(UUID assignmentId);

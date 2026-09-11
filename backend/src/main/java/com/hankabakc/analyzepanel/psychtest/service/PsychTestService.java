@@ -499,6 +499,8 @@ public class PsychTestService {
         BourdonBlockScoreDto b2 = new BourdonBlockScoreDto(2, response.getB2Correct(), response.getB2Omitted(), response.getB2Incorrect(), BourdonScaleDefinition.BLOCK_2_TARGET_COUNT);
         BourdonBlockScoreDto b3 = new BourdonBlockScoreDto(3, response.getB3Correct(), response.getB3Omitted(), response.getB3Incorrect(), BourdonScaleDefinition.BLOCK_3_TARGET_COUNT);
 
+        String observationNote = generateObservationNote(response);
+
         return new BourdonResultResponse(
                 assignment.getId(),
                 studentName,
@@ -510,7 +512,8 @@ public class PsychTestService {
                 response.getTotalCorrect(),
                 response.getTotalOmitted(),
                 response.getTotalIncorrect(),
-                BourdonScaleDefinition.TOTAL_TARGET_COUNT
+                BourdonScaleDefinition.TOTAL_TARGET_COUNT,
+                observationNote
         );
     }
 
@@ -604,18 +607,58 @@ public class PsychTestService {
         Map<UUID, String> studentNameMap = appUserRepository.findAllById(studentIds).stream()
                 .collect(Collectors.toMap(AppUser::getId, AppUser::getFullName));
 
-        return assignments.stream()
-                .map(a -> new PsychTestResultResponse(
-                        a.getId(),
-                        a.getStudentId(),
-                        studentNameMap.getOrDefault(a.getStudentId(), "Bilinmeyen Öğrenci"),
-                        a.getTestCode(),
-                        a.getStatus().name(),
-                        a.getAssignedAt(),
-                        a.getCompletedAt(),
-                        a.getStateScore(),
-                        a.getTraitScore()
-                ))
+        List<UUID> completedBourdonAssignmentIds = assignments.stream()
+                .filter(a -> a.getTestCode().equalsIgnoreCase(BourdonScaleDefinition.TEST_CODE)
+                        && a.getStatus() == PsychTestStatus.COMPLETED)
+                .map(PsychTestAssignment::getId)
                 .toList();
+
+        Map<UUID, BourdonResponse> bourdonResponseMap = completedBourdonAssignmentIds.isEmpty()
+                ? Map.of()
+                : bourdonResponseRepository.findAllByAssignmentIdIn(completedBourdonAssignmentIds).stream()
+                        .collect(Collectors.toMap(BourdonResponse::getAssignmentId, r -> r));
+
+        return assignments.stream()
+                .map(a -> {
+                    BourdonResponse br = bourdonResponseMap.get(a.getId());
+                    return new PsychTestResultResponse(
+                            a.getId(),
+                            a.getStudentId(),
+                            studentNameMap.getOrDefault(a.getStudentId(), "Bilinmeyen Öğrenci"),
+                            a.getTestCode(),
+                            a.getStatus().name(),
+                            a.getAssignedAt(),
+                            a.getCompletedAt(),
+                            a.getStateScore(),
+                            a.getTraitScore(),
+                            br != null ? br.getTotalCorrect() : null,
+                            br != null ? br.getTotalOmitted() : null,
+                            br != null ? br.getTotalIncorrect() : null,
+                            br != null ? br.getDurationSeconds() : null,
+                            br != null ? br.isTimedOut() : null
+                    );
+                })
+                .toList();
+    }
+
+    /**
+     * generateObservationNote: Bourdon blok verilerinden üçüncü şahıs nötr gözlem notu üretir.
+     * APP-03 §5: Kesinlikle tanı, kategorik etiket veya sıralama içermez.
+     */
+    private String generateObservationNote(BourdonResponse response) {
+        int totalMarked = response.getTotalCorrect() + response.getTotalIncorrect();
+        if (totalMarked < 10) {
+            return "İşaretlenen hücre sayısı beklenenin altındadır.";
+        }
+        int b1Errors = response.getB1Omitted() + response.getB1Incorrect();
+        int b3Errors = response.getB3Omitted() + response.getB3Incorrect();
+
+        if (b3Errors > b1Errors + 5) {
+            return "Testin son bölümünde hata ve atlama eğiliminde artış gözlenmiştir.";
+        } else if (b1Errors > b3Errors + 5) {
+            return "İlk bölümde hata ve atlama sayısı daha yüksekken sonraki bölümlerde azalma gözlenmiştir.";
+        } else {
+            return "Bölümler arasında dengeli bir işaretleme dağılımı gözlenmiştir.";
+        }
     }
 }
