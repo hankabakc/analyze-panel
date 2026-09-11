@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { analysisApi } from "@/lib/api";
 import { toast } from "sonner";
@@ -8,18 +8,18 @@ import {
   AlertCircle, Trophy, Zap
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import type { AnalysisData } from "@/lib/types";
+import type { AnalysisData, AnalysisReportSummary } from "@/lib/types";
 
 export default function CumulativeAnalysis() {
   const { studentId } = useParams();
   const navigate = useNavigate();
-  const [reports, setReports] = useState<any[]>([]);
+  const [reports, setReports] = useState<AnalysisReportSummary[]>([]);
   const [cumulativeData, setCumulativeData] = useState<AnalysisData | null>(null);
   const [globalSummary, setGlobalSummary] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
   const [isMerging, setIsMerging] = useState(false);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     if (!studentId) return;
     try {
       const [reportsRes, summaryRes, profileRes] = await Promise.all([
@@ -31,12 +31,12 @@ export default function CumulativeAnalysis() {
       if (reportsRes.data.success) setReports(reportsRes.data.data);
       if (summaryRes.data.success) setGlobalSummary(summaryRes.data.data);
       if (profileRes.data.success) setCumulativeData(profileRes.data.data);
-    } catch (e) {
+    } catch {
       toast.error("Veriler yüklenirken bir hata oluştu.");
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [studentId]);
 
   const handleMerge = async () => {
     if (!studentId) return;
@@ -50,7 +50,7 @@ export default function CumulativeAnalysis() {
         toast.success("Gelişim Dosyası Güncellendi!");
         fetchData(); // Listeleri yenile
       }
-    } catch (e) {
+    } catch {
       toast.dismiss();
       toast.error("Harmanlama işlemi başarısız.");
     } finally {
@@ -58,7 +58,7 @@ export default function CumulativeAnalysis() {
     }
   };
 
-  useEffect(() => { fetchData(); }, [studentId]);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   const includedReports = reports.filter(r => r.cumulativeStatus === 'INCLUDED' && r.status === 'APPROVED');
   const pendingReports = reports.filter(r => r.cumulativeStatus === 'NOT_INCLUDED' && r.status === 'APPROVED');
@@ -226,7 +226,7 @@ export default function CumulativeAnalysis() {
                          </tr>
                       </thead>
                       <tbody>
-                         {cumulativeData.topicTrendData.heatmap.map((topic: any) => (
+                         {cumulativeData.topicTrendData.heatmap.map((topic) => (
                            <tr key={topic.topicName} className="border-b border-slate-50/50 group hover:bg-slate-50 transition-colors">
                               <td className="py-4 pr-8">
                                  <p className="text-[11px] font-black text-slate-900 uppercase leading-tight">{topic.topicName}</p>

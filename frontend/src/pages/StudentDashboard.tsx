@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { 
   membershipApi, 
@@ -11,7 +11,8 @@ import {
 import { StudentPsychTestModal } from "@/features/psychtest/components/StudentPsychTestModal";
 import { StudentBourdonTestModal } from "@/features/psychtest/components/StudentBourdonTestModal";
 import { useAuth } from "@/lib/auth-context";
-import type { User } from "@/lib/types";
+import axios from "axios";
+import type { AnalysisReportSummary, ReferenceSchool, StudentProfile, User } from "@/lib/types";
 import { toast } from "sonner";
 import { Briefcase, FileBarChart2, ChevronRight, Target, School, Search, Trophy, X, MapPin, Calendar, CheckCircle, CheckCircle2, Clock, BookOpen, AlertCircle, Loader2, ClipboardCheck } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,8 +21,8 @@ export default function StudentDashboard() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [teachers, setTeachers] = useState<User[]>([]);
-  const [reports, setReports] = useState<any[]>([]);
-  const [profile, setProfile] = useState<any>(null);
+  const [reports, setReports] = useState<AnalysisReportSummary[]>([]);
+  const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Psikolojik Ölçek State'leri (T-052C)
@@ -37,10 +38,10 @@ export default function StudentDashboard() {
   // Hedef Belirleme Modal State'leri
   const [showTargetModal, setShowTargetModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [schools, setSchools] = useState<any[]>([]);
+  const [schools, setSchools] = useState<ReferenceSchool[]>([]);
   const [isSearching, setIsSchoolsSearching] = useState(false);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     if (!user) return;
     try {
       const [teachersRes, reportsRes, profileRes, studyPlansRes, psychRes] = await Promise.all([
@@ -56,14 +57,14 @@ export default function StudentDashboard() {
       if (profileRes.data.success) setProfile(profileRes.data.data);
       if (studyPlansRes.data.success) setStudyPlans(studyPlansRes.data.data);
       if (psychRes.data.success) setPsychAssignments(psychRes.data.data);
-    } catch (error) {
+    } catch {
       toast.error("Verileriniz yüklenirken bir hata oluştu.");
     } finally {
       setIsLoading(false);
       setIsLoadingPlans(false);
       setIsLoadingPsych(false);
     }
-  };
+  }, [user]);
 
   const handleCompleteItem = async (itemId: string) => {
     if (completingItemIds.includes(itemId)) return;
@@ -89,8 +90,8 @@ export default function StudentDashboard() {
         );
         toast.success("Tebrikler! Görev tamamlandı olarak işaretlendi.");
       }
-    } catch (error: any) {
-      const msg = error.response?.data?.message || "Görev işaretlenirken bir hata oluştu.";
+    } catch (error) {
+      const msg = (axios.isAxiosError(error) && error.response?.data?.message) || "Görev işaretlenirken bir hata oluştu.";
       toast.error(msg);
     } finally {
       setCompletingItemIds(prev => prev.filter(id => id !== itemId));
@@ -114,7 +115,7 @@ export default function StudentDashboard() {
     }
   };
 
-  const selectSchool = async (school: any) => {
+  const selectSchool = async (school: ReferenceSchool) => {
     try {
       const res = await analysisApi.updateProfile(school.id, school.baseScore);
       if (res.data.success) {
@@ -122,14 +123,14 @@ export default function StudentDashboard() {
         setShowTargetModal(false);
         fetchData();
       }
-    } catch (error) {
+    } catch {
       toast.error("Hedef güncellenemedi.");
     }
   };
 
   useEffect(() => {
     fetchData();
-  }, [user]);
+  }, [fetchData]);
 
   if (isLoading) return (
     <div className="w-full flex flex-col items-center justify-center gap-6 py-32">

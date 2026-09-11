@@ -83,6 +83,40 @@ export interface ResetPasswordResponse {
   generatedPassword: string;
 }
 
+/** AnalysisReportSummary: Rapor listesindeki bir satır (sunucudaki AnalysisReport kaydı). */
+export interface AnalysisReportSummary {
+  id: string;
+  studentId: string;
+  fileName: string;
+  examTitle: string;
+  processedAt: string;
+  status: AnalysisData['status'];
+  intendedExamCount: number | null;
+  reportType: string;
+  validationErrors?: string | null;
+  cumulativeStatus?: 'INCLUDED' | 'NOT_INCLUDED' | null;
+}
+
+/** ReferenceSchool: Hedef okul aramasında dönen okul kaydı. */
+export interface ReferenceSchool {
+  id: string;
+  city: string;
+  schoolName: string;
+  schoolType: string;
+  baseScore: number;
+  percentile: number;
+}
+
+/** StudentProfile: Öğrencinin hedef okul ve puan tercihi. */
+export interface StudentProfile {
+  id: string;
+  userId: string;
+  targetSchoolId?: string | null;
+  targetScore?: number | null;
+  targetSchoolName?: string | null;
+  currentLevel?: string | null;
+}
+
 // Backend'deki AnalysisResponse DTO'su ile eşleşen tipler
 export interface AnalysisData {
   id: string;

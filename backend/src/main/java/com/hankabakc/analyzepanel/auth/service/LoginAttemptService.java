@@ -3,6 +3,7 @@ package com.hankabakc.analyzepanel.auth.service;
 import com.hankabakc.analyzepanel.auth.exception.AccountRateLimitException;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
@@ -38,6 +39,17 @@ public class LoginAttemptService {
     private static final Duration ENTRY_TTL = Duration.ofHours(1);
 
     private final Map<String, AttemptState> attempts = new ConcurrentHashMap<>();
+    private final Clock clock;
+
+    /** Uygulamada sistem saati (UTC) kullanılır. */
+    public LoginAttemptService() {
+        this(Clock.systemUTC());
+    }
+
+    /** Testler bekleme kademelerini gerçek süre beklemeden sınamak için saati verir (T-064). */
+    LoginAttemptService(Clock clock) {
+        this.clock = clock;
+    }
 
     /**
      * checkRateLimit: Verilen e-postanın aktif bir bekleme (cooldown) süresi içinde
@@ -52,7 +64,7 @@ public class LoginAttemptService {
         AttemptState state = attempts.get(key);
         if (state == null) return;
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Instant cooldownUntil = state.cooldownUntil;
         if (cooldownUntil != null && now.isBefore(cooldownUntil)) {
             long remainingSeconds = Math.max(1, Duration.between(now, cooldownUntil).getSeconds());
@@ -75,7 +87,7 @@ public class LoginAttemptService {
 
         pruneExpiredEntriesIfNeeded();
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         attempts.compute(key, (k, state) -> {
             if (state == null) {
                 return new AttemptState(1, null, now);
@@ -134,11 +146,11 @@ public class LoginAttemptService {
 
     private void pruneExpiredEntriesIfNeeded() {
         if (attempts.size() > MAX_ENTRIES_BEFORE_CLEANUP) {
-            Instant threshold = Instant.now().minus(ENTRY_TTL);
+            Instant threshold = clock.instant().minus(ENTRY_TTL);
             attempts.entrySet().removeIf(entry -> {
                 AttemptState s = entry.getValue();
                 return s.lastAttemptTime.isBefore(threshold) &&
-                        (s.cooldownUntil == null || s.cooldownUntil.isBefore(Instant.now()));
+                        (s.cooldownUntil == null || s.cooldownUntil.isBefore(clock.instant()));
             });
         }
     }

@@ -1,4 +1,5 @@
-import { AuthProvider, useAuth } from './lib/auth-context';
+import { AuthProvider } from './lib/auth-provider';
+import { useAuth } from './lib/auth-context';
 import { MustChangePasswordScreen } from './features/auth/components/MustChangePasswordScreen';
 import { ChangePasswordScreen } from './features/auth/components/ChangePasswordScreen';
 import ManagerDashboard from './pages/ManagerDashboard';

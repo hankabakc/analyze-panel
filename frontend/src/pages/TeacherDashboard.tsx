@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import { membershipApi, analysisApi, studyPlansApi, psychTestsApi } from "@/lib/api";
-import type { User } from "@/lib/types";
+import type { AnalysisReportSummary, User } from "@/lib/types";
 import type { StudyPlanDto, PsychTestResultDto, BourdonResultDto } from "@/lib/api";
 import { toast } from "sonner";
 import { 
@@ -32,7 +33,7 @@ interface BulkUploadItem {
 export default function TeacherDashboard() {
   const navigate = useNavigate();
   const [students, setStudents] = useState<User[]>([]);
-  const [reports, setReports] = useState<any[]>([]); 
+  const [reports, setReports] = useState<AnalysisReportSummary[]>([]); 
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -77,12 +78,12 @@ export default function TeacherDashboard() {
   const [isBulkUploading, setIsBulkUploading] = useState(false);
   
   // Polling (Otomatik Tazeleme) için referans
-  const pollingRef = useRef<any>(null);
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   /**
    * T-050D: Öğretmenin eşleşmiş öğrencileri için okunmamış görev sayılarını sunucudan tek çağrıyla çeker.
    */
-  const fetchUnseenCounts = async () => {
+  const fetchUnseenCounts = useCallback(async () => {
     try {
       const res = await studyPlansApi.getUnseenCounts();
       if (res.data.success && res.data.data) {
@@ -91,12 +92,12 @@ export default function TeacherDashboard() {
     } catch {
       // Sessizce geç
     }
-  };
+  }, []);
 
   /**
    * T-062: Öğretmenin eşleşmiş öğrencileri için görülmemiş psikolojik test sayılarını sunucudan tek çağrıyla çeker.
    */
-  const fetchUnseenPsychCounts = async () => {
+  const fetchUnseenPsychCounts = useCallback(async () => {
     try {
       const res = await psychTestsApi.getUnseenCounts();
       if (res.data?.success && res.data.data) {
@@ -105,21 +106,21 @@ export default function TeacherDashboard() {
     } catch {
       // Sessizce geç
     }
-  };
+  }, []);
 
-  const fetchInitialData = async () => {
+  const fetchInitialData = useCallback(async () => {
     try {
       const response = await membershipApi.getMyStudents();
       if (response.data.success) {
         setStudents(response.data.data);
       }
       await Promise.all([fetchUnseenCounts(), fetchUnseenPsychCounts()]);
-    } catch (error) {
+    } catch {
       toast.error("Öğrenci listeniz yüklenirken bir hata oluştu.");
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [fetchUnseenCounts, fetchUnseenPsychCounts]);
 
   /**
    * fetchReports: Raporları getirir ve eğer "Analiz Ediliyor..." varsa polling başlatır.
@@ -134,7 +135,7 @@ export default function TeacherDashboard() {
         setReports(fetchedReports);
 
         // Eğer listede hala "Analiz Ediliyor..." olan bir rapor varsa polling'i başlat/devam ettir
-        const isStillProcessing = fetchedReports.some((r: any) => r.examTitle === "Analiz Ediliyor...");
+        const isStillProcessing = fetchedReports.some((r) => r.examTitle === "Analiz Ediliyor...");
         
         if (isStillProcessing) {
           if (!pollingRef.current) {
@@ -145,19 +146,19 @@ export default function TeacherDashboard() {
           stopPolling();
         }
       }
-    } catch (error) {
+    } catch {
       if (!isAutoRefresh) toast.error("Raporlar yüklenemedi.");
       stopPolling();
     }
   };
 
-  const stopPolling = () => {
+  const stopPolling = useCallback(() => {
     if (pollingRef.current) {
       clearInterval(pollingRef.current);
       pollingRef.current = null;
       console.log(">> [POLLING] Tüm analizler tamamlandı, takip durduruldu.");
     }
-  };
+  }, []);
 
   /**
    * T-050B & T-050D: Öğrencinin mevcut çalışma planlarını getirir.
@@ -259,8 +260,8 @@ export default function TeacherDashboard() {
           setBourdonDetails(prev => ({ ...prev, ...detailsMap }));
         }
       }
-    } catch (err: any) {
-      if (err?.response?.status === 403) {
+    } catch (err) {
+      if (axios.isAxiosError(err) && err.response?.status === 403) {
         setPsychResultsForbidden(true);
       }
       setPsychResults([]);
@@ -313,12 +314,12 @@ export default function TeacherDashboard() {
   const handlePlanItemChange = (
     id: string,
     field: "lessonName" | "topicSearch" | "topicName" | "questionCount",
-    value: any
+    value: string | number
   ) => {
     setPlanItems(prev => prev.map(item => {
       if (item.id === id) {
         if (field === "lessonName") {
-          return { ...item, lessonName: value, topicSearch: "", topicName: "" };
+          return { ...item, lessonName: String(value), topicSearch: "", topicName: "" };
         }
         return { ...item, [field]: value };
       }
@@ -375,8 +376,8 @@ export default function TeacherDashboard() {
         setIsPlanModalOpen(false);
         fetchStudyPlans(selectedStudentId);
       }
-    } catch (error: any) {
-      const errMsg = error?.response?.data?.message || "Çalışma planı kaydedilirken bir hata oluştu.";
+    } catch (error) {
+      const errMsg = (axios.isAxiosError(error) && error.response?.data?.message) || "Çalışma planı kaydedilirken bir hata oluştu.";
       toast.error(errMsg);
     } finally {
       setIsSubmittingPlan(false);
@@ -396,14 +397,15 @@ export default function TeacherDashboard() {
         // Hemen ilk sorguyu yap, bu zaten polling'i tetikleyecek
         fetchReports(studentId);
       }
-    } catch (error: any) {
+    } catch (error) {
       toast.dismiss();
       // Sunucunun kendi mesajını göster; genel bir "başarısız" metni hatayı gizliyordu.
       // 413 ayrıca ele alınır: bu durum sunucuya Spring'e ulaşmadan takıldığında
       // yanıt gövdesi teknik bir metin oluyor, kullanıcıya onu göstermenin anlamı yok.
-      const mesaj = error?.response?.status === 413
+      const errorResponse = axios.isAxiosError(error) ? error.response : undefined;
+      const mesaj = errorResponse?.status === 413
         ? "Dosya çok büyük. Daha küçük bir PDF seçiniz."
-        : error?.response?.data?.message || "Yükleme başarısız oldu.";
+        : errorResponse?.data?.message || "Yükleme başarısız oldu.";
       toast.error(mesaj);
     } finally {
       event.target.value = '';
@@ -500,12 +502,13 @@ export default function TeacherDashboard() {
             )
           );
         }
-      } catch (error: any) {
+      } catch (error) {
         failCount++;
+        const errorResponse = axios.isAxiosError(error) ? error.response : undefined;
         const mesaj =
-          error?.response?.status === 413
+          errorResponse?.status === 413
             ? "Dosya çok büyük. Daha küçük bir PDF seçiniz."
-            : error?.response?.data?.message || "Yükleme başarısız oldu.";
+            : errorResponse?.data?.message || "Yükleme başarısız oldu.";
         setBulkItems((prev) =>
           prev.map((it) =>
             it.id === item.id
@@ -591,7 +594,7 @@ export default function TeacherDashboard() {
             setBulkItems((prev) =>
               prev.map((item) => {
                 if (item.studentId === stId && item.status === "PROCESSING" && item.reportId) {
-                  const rep = studentReports.find((r: any) => r.id === item.reportId);
+                  const rep = studentReports.find((r) => r.id === item.reportId);
                   if (rep) {
                     if (rep.status === "FAILED") {
                       return {
@@ -643,7 +646,7 @@ export default function TeacherDashboard() {
       const res = await analysisApi.getStudentReports(item.studentId);
       if (res.data.success) {
         const studentReports = res.data.data;
-        const rep = studentReports.find((r: any) => r.id === item.reportId);
+        const rep = studentReports.find((r) => r.id === item.reportId);
         if (rep) {
           if (rep.status === "FAILED") {
             setBulkItems((prev) =>
@@ -691,7 +694,7 @@ export default function TeacherDashboard() {
   useEffect(() => {
     fetchInitialData();
     return () => stopPolling();
-  }, []);
+  }, [fetchInitialData, stopPolling]);
 
   if (isLoading) return (
     <div className="w-full flex flex-col items-center justify-center gap-6 py-32">
@@ -1621,7 +1624,7 @@ export default function TeacherDashboard() {
                                         </span>
                                      </div>
                                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1 truncate">
-                                        {new Date(report.processedAt).toLocaleDateString('tr-TR')} • {report.intendedExamCount > 0 ? `${report.intendedExamCount} Deneme Verisi` : "Tür Tespit Ediliyor..."}
+                                        {new Date(report.processedAt).toLocaleDateString('tr-TR')} • {(report.intendedExamCount ?? 0) > 0 ? `${report.intendedExamCount} Deneme Verisi` : "Tür Tespit Ediliyor..."}
                                      </p>
                                   </div>
                                </div>

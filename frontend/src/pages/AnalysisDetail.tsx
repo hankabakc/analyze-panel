@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { analysisApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -15,7 +15,7 @@ import {
   ChevronDown, School, Trophy, ArrowUpRight, Clock
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import type { AnalysisData, TopicDetail } from "@/lib/types";
+import type { AnalysisData, ReferenceSchool, TopicDetail } from "@/lib/types";
 
 export default function AnalysisDetail() {
   const { reportId } = useParams();
@@ -38,9 +38,9 @@ export default function AnalysisDetail() {
   // OKUL ARAMA VE HEDEF GÜNCELLEME STATE'LERİ
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchResults, setSearchResults] = useState<ReferenceSchool[]>([]);
 
-  const fetchDetail = async () => {
+  const fetchDetail = useCallback(async () => {
     if (!reportId) return;
     try {
       const response = await analysisApi.getAnalysisDetail(reportId, isCumulative);
@@ -48,12 +48,12 @@ export default function AnalysisDetail() {
         const reportData = response.data.data;
         setData(reportData);
       }
-    } catch (error) {
+    } catch {
       toast.error("Analiz detayları yüklenirken bir hata oluştu.");
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [reportId, isCumulative]);
 
   const handleSchoolSearch = async (query: string) => {
     setSearchQuery(query);
@@ -79,7 +79,7 @@ export default function AnalysisDetail() {
         setIsSearchModalOpen(false);
         fetchDetail();
       }
-    } catch (e) {
+    } catch {
       toast.error("Hedef güncellenirken bir hata oluştu.");
     }
   };
@@ -159,11 +159,11 @@ export default function AnalysisDetail() {
     return data.examList;
   };
 
-  const handleApprove = async () => { if (!reportId) return; try { const res = await analysisApi.approveReport(reportId); if (res.data.success) { toast.success("Onaylandı."); if (data) setData({ ...data, status: 'APPROVED' }); } } catch (e) { toast.error("Hata"); } };
-  const handleReject = async () => { if (!reportId) return; try { const res = await analysisApi.rejectReport(reportId); if (res.data.success) { toast.info("Reddedildi."); navigate(-1); } } catch (e) { toast.error("Hata"); } };
-  const handleDelete = async () => { if (!reportId || !window.confirm("Emin misiniz?")) return; try { const res = await analysisApi.deleteReport(reportId); if (res.data.success) { toast.success("Silindi."); navigate(-1); } } catch (e) { toast.error("Hata"); } };
+  const handleApprove = async () => { if (!reportId) return; try { const res = await analysisApi.approveReport(reportId); if (res.data.success) { toast.success("Onaylandı."); if (data) setData({ ...data, status: 'APPROVED' }); } } catch { toast.error("Hata"); } };
+  const handleReject = async () => { if (!reportId) return; try { const res = await analysisApi.rejectReport(reportId); if (res.data.success) { toast.info("Reddedildi."); navigate(-1); } } catch { toast.error("Hata"); } };
+  const handleDelete = async () => { if (!reportId || !window.confirm("Emin misiniz?")) return; try { const res = await analysisApi.deleteReport(reportId); if (res.data.success) { toast.success("Silindi."); navigate(-1); } } catch { toast.error("Hata"); } };
 
-  useEffect(() => { fetchDetail(); }, [reportId, isCumulative]);
+  useEffect(() => { fetchDetail(); }, [fetchDetail]);
 
   if (isLoading) return <div className="flex-1 flex flex-col items-center justify-center gap-6 py-32"><div className="w-12 h-12 border-[6px] border-cyan-500 border-t-transparent rounded-full animate-spin"></div><p className="text-[10px] font-black uppercase tracking-[0.4em] text-slate-400">Yükleniyor...</p></div>;
   if (!data) return null;

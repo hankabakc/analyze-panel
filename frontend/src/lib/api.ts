@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
-import type { Activity, ApiResponse, ClassRankingGroup, SchoolClass, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, Pairing, ResetPasswordResponse, User } from './types';
+import type { Activity, AnalysisData, AnalysisReportSummary, ApiResponse, ClassRankingGroup, SchoolClass, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, Pairing, ReferenceSchool, ResetPasswordResponse, StudentProfile, User } from './types';
 
 /**
  * api: Uygulama genelinde backend ile iletişim kurmak için kullanılan Axios instance'ı.
@@ -218,11 +218,11 @@ export const analysisApi = {
 
   // Bir öğrenciye ait tüm analiz raporlarını listeler
   getStudentReports: (studentId: string) => 
-    api.get<ApiResponse<any[]>>(`/analysis/reports/${studentId}`),
+    api.get<ApiResponse<AnalysisReportSummary[]>>(`/analysis/reports/${studentId}`),
 
   // Seçilen bir raporun tüm grafik ve AI detaylarını getirir
   getAnalysisDetail: (reportId: string, cumulative: boolean = false) => 
-    api.get<ApiResponse<any>>(`/analysis/details/${reportId}?cumulative=${cumulative}`),
+    api.get<ApiResponse<AnalysisData>>(`/analysis/details/${reportId}?cumulative=${cumulative}`),
 
   // Bekleyen analizi onaylar ve öğrenciye gönderir
   approveReport: (reportId: string) => 
@@ -238,10 +238,10 @@ export const analysisApi = {
 
   // OKUL VE PROFİL İŞLEMLERİ
   searchSchools: (query: string) => 
-    api.get<ApiResponse<any[]>>(`/analysis/schools/search?query=${query}`),
+    api.get<ApiResponse<ReferenceSchool[]>>('/analysis/schools/search', { params: { query } }),
 
   getProfile: () => 
-    api.get<ApiResponse<any>>('/analysis/profile'),
+    api.get<ApiResponse<StudentProfile>>('/analysis/profile'),
 
   updateProfile: (schoolId?: string, manualScore?: number) => {
     const params = new URLSearchParams();
@@ -254,7 +254,7 @@ export const analysisApi = {
     api.post<ApiResponse<string>>(`/analysis/global-summary/${studentId}`),
 
   getCumulativeProfile: (studentId: string) => 
-    api.get<ApiResponse<any>>(`/analysis/profile/cumulative/${studentId}`),
+    api.get<ApiResponse<AnalysisData>>(`/analysis/profile/cumulative/${studentId}`),
 
   mergeCumulative: (studentId: string) => 
     api.post<ApiResponse<string>>(`/analysis/merge-cumulative/${studentId}`)

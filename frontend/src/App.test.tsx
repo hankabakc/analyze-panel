@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { AuthProvider } from "./lib/auth-context";
+import { AuthProvider } from "./lib/auth-provider";
 import { AppRoutes } from "./App";
 import type { User } from "./lib/types";
 
