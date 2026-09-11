@@ -122,7 +122,6 @@ public class BourdonTestIntegrationTest {
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
         AppUser u = new AppUser(
                 prefix + uniqueSuffix + "@test.local",
-                "05" + (int) (10000000 + Math.random() * 89999999),
                 prefix + uniqueSuffix,
                 role,
                 UserStatus.ACTIVE,

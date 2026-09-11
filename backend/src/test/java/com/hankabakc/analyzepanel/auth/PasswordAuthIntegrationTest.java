@@ -3,24 +3,21 @@ package com.hankabakc.analyzepanel.auth;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hankabakc.analyzepanel.auth.dto.ChangePasswordRequest;
 import com.hankabakc.analyzepanel.auth.dto.LoginRequest;
-import com.hankabakc.analyzepanel.auth.dto.OtpVerifyRequest;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
-import com.hankabakc.analyzepanel.auth.entity.OtpCode;
 import com.hankabakc.analyzepanel.auth.entity.RefreshToken;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
-import com.hankabakc.analyzepanel.auth.repository.OtpCodeRepository;
 import com.hankabakc.analyzepanel.auth.repository.RefreshTokenRepository;
 import com.hankabakc.analyzepanel.auth.service.AuthService;
 import com.hankabakc.analyzepanel.auth.service.JwtService;
+import com.hankabakc.analyzepanel.auth.service.LoginAttemptService;
 import com.hankabakc.analyzepanel.auth.service.MockPasswordBreachChecker;
 import com.hankabakc.analyzepanel.auth.service.RefreshTokenService;
 import com.hankabakc.analyzepanel.membership.dto.CreateUserRequest;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>Mühendislik Standartları:</p>
  * <ul>
  *   <li>ENG-11 §1.1 & §1.2 & T-009B / K1 (B-19): BCrypt cost 12 sahte hash ile yanıt süreleri eşitlenir (Timing Attack engeli).</li>
- *   <li>T-009B / K2, K3 (B-20): REJECTED / PENDING hesaplar hem şifreli hem OTP kapısından 403 ile reddedilir.</li>
+ *   <li>T-009B / K2, K3 (B-20): REJECTED / PENDING hesaplar şifreli girişte 403 ile reddedilir.</li>
  *   <li>T-009 / K3: Sızıntı servisi hatasında toleranslı kabul (fail-open).</li>
  *   <li>T-009 / K5: must_change_password=true durumunda 403 kapısı (allowlist: me, change, logout).</li>
  *   <li>ENG-11 §2.4: Şifre değiştiğinde tüm refresh token'ların iptal edilmesi.</li>
@@ -94,13 +91,11 @@ public class PasswordAuthIntegrationTest {
     private com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository auditLogRepository;
 
     private final String TEST_EMAIL = "sifre.test@analyzepanel.local";
-    private final String TEST_PHONE = "5550009988";
     private final String RAW_PASSWORD = "InitialPassword123";
 
     private final java.util.List<java.util.UUID> trackedUserIds = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private final String REJECTED_EMAIL = "rejected.user@analyzepanel.local";
-    private final String REJECTED_PHONE = "5550007766";
 
     private static int ipCounter = 1;
 
@@ -124,7 +119,6 @@ public class PasswordAuthIntegrationTest {
 
         testUser = new AppUser(
                 TEST_EMAIL,
-                TEST_PHONE,
                 "Şifre Test Kullanıcısı",
                 UserRole.MANAGER,
                 UserStatus.ACTIVE,
@@ -143,6 +137,8 @@ public class PasswordAuthIntegrationTest {
     }
 
     private void cleanup() {
+        // T-056B: Hesap bazlı gecikme sayacı bellekte ve testler arasında paylaşılır; her test temiz başlar
+        context.getBean(LoginAttemptService.class).resetAll();
         java.util.Set<String> testEmails = new java.util.HashSet<>();
         java.util.Set<java.util.UUID> testUserIds = new java.util.HashSet<>(trackedUserIds);
         testEmails.add(TEST_EMAIL);
@@ -178,8 +174,7 @@ public class PasswordAuthIntegrationTest {
 
     /**
      * T-033: `rememberMe` alanı eskiden ilkel `boolean` idi ve gövdede `null` gelen istek
-     * Jackson'da eşlenemeyip HTTP 400 ile reddediliyordu. SMS OTP kanalı bu tuzağı T-007'de
-     * kapatmıştı; iki kanalın sözleşmesi artık aynı: alan gelmese de null gelse de false sayılır.
+     * Jackson'da eşlenemeyip HTTP 400 ile reddediliyordu; artık alan gelmese de null gelse de false sayılır.
      */
     @Test
     @DisplayName("T-033: rememberMe null gönderilirse istek 400 almaz, false sayılır")
@@ -291,12 +286,11 @@ public class PasswordAuthIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-009B / B-20 & K2, K3: REJECTED kullanıcı hem şifreli hem de OTP girişinde 403 Forbidden alır")
-    void testUserStatus_RejectedUser_RejectedInBothPasswordAndOtpChannels() throws Exception {
+    @DisplayName("T-009B / B-20 & K2, K3: REJECTED kullanıcı şifreli girişte 403 Forbidden alır")
+    void testUserStatus_RejectedUser_RejectedAtLogin() throws Exception {
         // 1. REJECTED durumunda bir kullanıcı oluştur
         AppUser rejectedUser = new AppUser(
                 REJECTED_EMAIL,
-                REJECTED_PHONE,
                 "Askıdaki Öğrenci",
                 UserRole.STUDENT,
                 UserStatus.REJECTED,
@@ -315,19 +309,11 @@ public class PasswordAuthIntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value("Hesabınız aktif değil."));
-
-        // 3. T-056: OTP uç noktası artık mevcut değildir -> 404 Not Found
-        mockMvc.perform(post("/api/v1/auth/otp/verify")
-                        .with(uniqueIp())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phoneNumber\":\"" + REJECTED_PHONE + "\",\"code\":\"654321\"}"))
-                .andExpect(status().isNotFound());
     }
 
     @Test
-    @DisplayName("T-056: ACTIVE kullanıcı şifreli giriş yapabilir; OTP uçları 404 döner")
-    void testUserStatus_ActiveUser_AllowedInBothChannels() throws Exception {
-        // 1. Şifreli giriş
+    @DisplayName("T-009B: ACTIVE kullanıcı şifreli giriş yapabilir")
+    void testUserStatus_ActiveUser_AllowedAtLogin() throws Exception {
         LoginRequest loginReq = new LoginRequest(TEST_EMAIL, RAW_PASSWORD, false);
         mockMvc.perform(post("/api/v1/auth/login")
                         .with(uniqueIp())
@@ -335,19 +321,6 @@ public class PasswordAuthIntegrationTest {
                         .content(objectMapper.writeValueAsString(loginReq)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
-
-        // 2. T-056: OTP uç noktaları 404 döner
-        mockMvc.perform(post("/api/v1/auth/otp/request")
-                        .with(uniqueIp())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phoneNumber\":\"" + TEST_PHONE + "\"}"))
-                .andExpect(status().isNotFound());
-
-        mockMvc.perform(post("/api/v1/auth/otp/verify")
-                        .with(uniqueIp())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phoneNumber\":\"" + TEST_PHONE + "\",\"code\":\"112233\"}"))
-                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -361,7 +334,7 @@ public class PasswordAuthIntegrationTest {
         Cookie authCookie = new Cookie("access_token", accessToken);
 
         // 1. Korumalı yönetim ucuna istek -> 403 Forbidden dönmeli (K5)
-        CreateUserRequest userReq = new CreateUserRequest("Öğrenci Test", "5559991122", UserRole.STUDENT, 9);
+        CreateUserRequest userReq = new CreateUserRequest("Öğrenci Test", UserRole.STUDENT, 9);
         mockMvc.perform(post("/api/v1/membership/users")
                         .with(csrf())
                         .cookie(authCookie)
@@ -418,7 +391,7 @@ public class PasswordAuthIntegrationTest {
         String newAccessToken = jwtService.generateToken(freshUser.getEmail());
         Cookie newAuthCookie = new Cookie("access_token", newAccessToken);
 
-        CreateUserRequest userReq = new CreateUserRequest("Öğrenci Test", null, UserRole.STUDENT, 9);
+        CreateUserRequest userReq = new CreateUserRequest("Öğrenci Test", UserRole.STUDENT, 9);
         mockMvc.perform(post("/api/v1/membership/users")
                         .with(csrf())
                         .cookie(newAuthCookie)
@@ -476,13 +449,6 @@ public class PasswordAuthIntegrationTest {
                         .content(objectMapper.writeValueAsString(validReq)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
-    }
-
-    @Test
-    @Disabled("T-056: SMS OTP kanalı kaldırıldı")
-    @DisplayName("T-014 / B-36 & B-39: OTP hız sınırı aşıldığında GlobalExceptionHandler HTTP 429 ve CORS ile Expose edilen Retry-After başlığı döner")
-    void testOtpRequest_RateLimitExceeded_Returns429WithRetryAfterHeader() throws Exception {
-        // T-056: SMS OTP kanalı kaldırıldı
     }
 
     @Test
@@ -607,7 +573,6 @@ public class PasswordAuthIntegrationTest {
         com.hankabakc.analyzepanel.membership.dto.CreateUserRequest createReq = 
                 new com.hankabakc.analyzepanel.membership.dto.CreateUserRequest(
                         "B48 Test Öğrenci",
-                        null,
                         UserRole.STUDENT,
                         10
                 );
@@ -674,8 +639,8 @@ public class PasswordAuthIntegrationTest {
     @DisplayName("T-041: Bir hesabın şifresiyle başka bir hesaba giriş denemesi 401 Unauthorized alır")
     void testCrossAccountPasswordLogin_ReturnsUnauthorized() throws Exception {
         // 1. İki farklı kullanıcı oluştur
-        var createA = membershipService.createUser(new CreateUserRequest("Çapraz Test Kullanıcı A", null, UserRole.TEACHER, null));
-        var createB = membershipService.createUser(new CreateUserRequest("Çapraz Test Kullanıcı B", null, UserRole.STUDENT, 9));
+        var createA = membershipService.createUser(new CreateUserRequest("Çapraz Test Kullanıcı A", UserRole.TEACHER, null));
+        var createB = membershipService.createUser(new CreateUserRequest("Çapraz Test Kullanıcı B", UserRole.STUDENT, 9));
         trackedUserIds.add(createA.user().id());
         trackedUserIds.add(createB.user().id());
 
@@ -707,18 +672,11 @@ public class PasswordAuthIntegrationTest {
     }
 
     @Test
-    @Disabled("T-056: SMS OTP kanalı kaldırıldı; mevcut şifre artık her oturumda zorunludur")
-    @DisplayName("T-041B / S-018: OTP kanalıyla (ch=otp) giriş yapan kullanıcı mevcut şifresini bilmeden yeni şifre belirleyebilir")
-    void testChangePassword_WhenChannelIsOtp_SkipsCurrentPassword_Returns200() throws Exception {
-        // T-056: SMS OTP kanalı kaldırıldı
-    }
-
-    @Test
-    @DisplayName("T-041B / S-018: E-posta+şifre (ch=pwd) kanalıyla giren kullanıcı mevcut şifresini doğru girmek zorundadır")
-    void testChangePassword_WhenChannelIsPassword_RequiresCurrentPassword_Returns400IfMissingOrWrong() throws Exception {
-        // 1. Kullanıcı için ch="pwd" access token üret
-        String pwdAccessToken = jwtService.generateToken(testUser.getEmail(), "pwd");
-        Cookie authCookie = new Cookie("access_token", pwdAccessToken);
+    @DisplayName("T-056: Şifre değiştirmede mevcut şifre her oturumda sorulur (zorunlu ilk değişiklik hariç)")
+    void testChangePassword_RequiresCurrentPassword_Returns400IfMissingOrWrong() throws Exception {
+        // 1. Kullanıcı için access token üret
+        String accessToken = jwtService.generateToken(testUser.getEmail());
+        Cookie authCookie = new Cookie("access_token", accessToken);
 
         // 2. /auth/me çağrısında currentPasswordRequired=true dönmelidir
         mockMvc.perform(get("/api/v1/auth/me")
@@ -758,12 +716,5 @@ public class PasswordAuthIntegrationTest {
                         .content(objectMapper.writeValueAsString(correctReq)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
-    }
-
-    @Test
-    @Disabled("T-056: SMS OTP kanalı kaldırıldı; channel claim ve rotasyon takibi kaldırıldı")
-    @DisplayName("T-041B / S-018: Refresh token rotasyonu oturum kanalını (ch) korur ve yeni access token'a aktarır")
-    void testRefreshToken_PreservesLoginChannelInNewAccessToken() throws Exception {
-        // T-056: SMS OTP kanalı kaldırıldı
     }
 }

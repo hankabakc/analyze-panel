@@ -86,11 +86,11 @@ public class AnalysisCumulativeIntegrationTest {
 
         cleanup();
 
-        student = new AppUser(STUDENT_EMAIL, null, "Kümülatif Test Öğrenci", UserRole.STUDENT, UserStatus.ACTIVE, 8, "$2a$12$...", false);
+        student = new AppUser(STUDENT_EMAIL, "Kümülatif Test Öğrenci", UserRole.STUDENT, UserStatus.ACTIVE, 8, "$2a$12$...", false);
         student = userRepository.save(student);
         createdUserIds.add(student.getId());
 
-        teacher = new AppUser(TEACHER_EMAIL, null, "Kümülatif Test Öğretmen", UserRole.TEACHER, UserStatus.ACTIVE, null, "$2a$12$...", false);
+        teacher = new AppUser(TEACHER_EMAIL, "Kümülatif Test Öğretmen", UserRole.TEACHER, UserStatus.ACTIVE, null, "$2a$12$...", false);
         teacher = userRepository.save(teacher);
         createdUserIds.add(teacher.getId());
 

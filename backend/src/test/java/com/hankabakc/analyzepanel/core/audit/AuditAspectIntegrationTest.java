@@ -59,7 +59,6 @@ public class AuditAspectIntegrationTest {
     private AuditLogRepository auditLogRepository;
 
     private static final String TEST_EMAIL = "audit.aspect.test@analyzepanel.local";
-    private static final String TEST_PHONE = "5550007788";
     private static final String TEST_PASSWORD = "ValidPassword123";
 
     private AppUser testUser;
@@ -76,7 +75,6 @@ public class AuditAspectIntegrationTest {
 
         testUser = new AppUser(
                 TEST_EMAIL,
-                TEST_PHONE,
                 "Audit Aspect Test Kullanıcısı",
                 UserRole.MANAGER,
                 UserStatus.ACTIVE,

@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
  *
  * <p>Kaydedilen iki şey:</p>
  * <ol>
- *   <li><b>Son giriş zamanı</b> — her başarılı girişte (e-posta+şifre ve SMS OTP kanallarının ikisinde de).</li>
+ *   <li><b>Son giriş zamanı</b> — her başarılı e-posta + şifre girişinde.</li>
  *   <li><b>Rapor görüntüleme</b> — kim, hangi öğrencinin, hangi raporuna, ne zaman baktı.</li>
  * </ol>
  *

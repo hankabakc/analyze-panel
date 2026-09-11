@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>ENG-07 §3.1: Açık kimlik doğrulama uç noktaları (/api/v1/auth/otp/**)
+ *   <li>ENG-07 §3.1: Açık kimlik doğrulama uç noktaları (/api/v1/auth/login)
  *       için IP başına dakikada maksimum 5 istek sınırı uygulanır.</li>
  *   <li>Diğer API uç noktaları için genel sınır dakikada 60 istektir.</li>
  *   <li>429 Too Many Requests yanıtında standart Retry-After başlığı döner.</li>
@@ -40,10 +40,10 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         String uri = request.getRequestURI();
         boolean isAuthEndpoint = "/api/v1/auth/login".equals(uri);
 
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        String ip = (xForwardedFor != null && !xForwardedFor.isBlank())
-                ? xForwardedFor.split(",")[0].trim()
-                : request.getRemoteAddr();
+        // T-056B: IP yalnızca bağlantı adresinden okunur. X-Forwarded-For istemcinin uydurabildiği bir başlıktır;
+        // her istekte farklı değer gönderilerek sınır atlatılıyordu. Ters vekil arkasına çıkılırsa güvenilir
+        // vekil ayarı yayın işidir (S-001).
+        String ip = request.getRemoteAddr();
         String identifier;
         Bucket bucket;
 

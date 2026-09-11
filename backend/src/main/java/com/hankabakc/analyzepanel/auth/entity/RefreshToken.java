@@ -57,22 +57,12 @@ public class RefreshToken {
         this.remembered = remembered;
     }
 
-    @Deprecated
-    public RefreshToken(String token, AppUser user, Instant expiryDate, boolean remembered, String channel) {
-        this(token, user, expiryDate, remembered);
-    }
-
     public RefreshToken(String token, AppUser user, Instant expiryDate, Instant replacedAt, boolean remembered) {
         this.token = token;
         this.user = user;
         this.expiryDate = expiryDate;
         this.replacedAt = replacedAt;
         this.remembered = remembered;
-    }
-
-    @Deprecated
-    public RefreshToken(String token, AppUser user, Instant expiryDate, Instant replacedAt, boolean remembered, String channel) {
-        this(token, user, expiryDate, replacedAt, remembered);
     }
 
     public UUID getId() { return id; }
@@ -86,9 +76,4 @@ public class RefreshToken {
     public void setReplacedAt(Instant replacedAt) { this.replacedAt = replacedAt; }
     public boolean isRemembered() { return remembered; }
     public void setRemembered(boolean remembered) { this.remembered = remembered; }
-
-    @Deprecated
-    public String getChannel() { return "pwd"; }
-    @Deprecated
-    public void setChannel(String channel) {}
 }

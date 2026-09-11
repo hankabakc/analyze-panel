@@ -6,12 +6,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ArrowRight, Loader2, Mail, KeyRound, Eye, EyeOff } from "lucide-react";
 
 /**
- * AuthController: T-056 gereğince SMS OTP ve telefon alanı kaldırılmış,
- * yalnızca güvenli E-posta + Şifre modeli ile çalışan giriş bileşenidir.
+ * AuthController: Yalnızca e-posta + şifre ile çalışan giriş bileşenidir (T-056).
  *
  * <p>Tasarım ve Güvenlik Standartları:</p>
  * <ul>
- *   <li>T-056 / K1: SMS OTP ve telefon sekmesi tamamen kaldırılmıştır.</li>
  *   <li>T-056 / K8: 375x812 mobil ekranlarda 0 px yatay taşma ve 44 px dokunma alanı (tap-44 / h-16) garantilenmiştir.</li>
  *   <li>T-007 / K6: Beni Hatırla (30 gün) oturum kalıcılık seçeneği mevcuttur.</li>
  * </ul>

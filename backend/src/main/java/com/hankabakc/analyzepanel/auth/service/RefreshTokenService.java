@@ -39,12 +39,11 @@ public class RefreshTokenService {
     }
 
     /**
-     * createRefreshToken: Kullanıcı giriş yaptığında yeni bir oturum oluşturur (T-041B).
-     * Kullanıcının süresi dolmuş eski satırlarını temizler, aktif oturum sınırını (3) denetler ve kanalı kaydeder.
+     * createRefreshToken: Kullanıcı giriş yaptığında yeni bir oturum oluşturur.
+     * Kullanıcının süresi dolmuş eski satırlarını temizler ve aktif oturum sınırını (3) denetler.
      *
      * @param user Oturum açan kullanıcı
      * @param rememberMe Beni hatırla seçimi (true: 30 gün, false: 1 gün oturum çerezi)
-     * @param channel Giriş kanalı ("pwd" veya "otp")
      * @return Üretilen refresh token dizesi
      */
     @Transactional
@@ -82,12 +81,6 @@ public class RefreshTokenService {
         return token;
     }
 
-    @Deprecated
-    @Transactional
-    public String createRefreshToken(AppUser user, boolean rememberMe, String channel) {
-        return createRefreshToken(user, rememberMe);
-    }
-
     /**
      * Geriye dönük uyumluluk için varsayılan rememberMe = false ile oturum açar.
      */
@@ -104,7 +97,7 @@ public class RefreshTokenService {
      * <p>K3 & K4 (Sabit Tavan & Devir): Yeni satır, eski satırın expiryDate ve remembered değerini
      * aynen devralır. Böylece oturum süresi uzamaz ve ilk girişten itibaren belirlenen tavan süre korunur.</p>
      * 
-     * <p>T-041B: Giriş kanalı (channel) da yeni satıra devredilir. Böylece OTP oturumu yenilemede kaybolmaz.</p>
+     *
      *
      * @param oldTokenStr İstemcinin sunduğu mevcut refresh token
      * @return Üretilen yeni RefreshToken nesnesi

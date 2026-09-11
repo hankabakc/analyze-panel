@@ -42,19 +42,4 @@ public class SecurityUtils {
         }
         return userRepository.findByEmail(email).orElse(null);
     }
-
-    /**
-     * getCurrentLoginChannel: Oturumun açıldığı kimlik doğrulama kanalını döner (T-041B / S-018).
-     * Authentication details içindeki AuthDetails nesnesini inceler.
-     * Güvenli varsayılan olarak "pwd" (e-posta+şifre) döner.
-     *
-     * @return "otp" veya "pwd"
-     */
-    public String getCurrentLoginChannel() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getDetails() instanceof AuthDetails authDetails) {
-            return authDetails.channel() != null ? authDetails.channel() : "pwd";
-        }
-        return "pwd";
-    }
 }

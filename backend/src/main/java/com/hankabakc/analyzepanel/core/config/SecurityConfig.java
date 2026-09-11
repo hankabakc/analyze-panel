@@ -65,10 +65,7 @@ public class SecurityConfig {
             .csrf(csrf -> csrf
                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                 .csrfTokenRequestHandler(requestHandler)
-                .ignoringRequestMatchers(
-                    "/api/v1/auth/login",
-                    "/api/v1/auth/otp/**"
-                )
+                .ignoringRequestMatchers("/api/v1/auth/login")
             )
             .headers(headers -> {
                 headers.frameOptions(frame -> frame.deny());

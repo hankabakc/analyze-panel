@@ -199,7 +199,6 @@ public class StudyPlanIntegrationTest {
     private AppUser createUser(String email, String fullName, UserRole role, Integer grade) {
         AppUser user = new AppUser(
                 email,
-                "05" + (int)(10000000 + Math.random() * 89999999),
                 fullName,
                 role,
                 UserStatus.ACTIVE,

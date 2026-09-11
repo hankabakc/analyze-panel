@@ -42,14 +42,11 @@ public class AuditAspect {
         if (currentUser != null) {
             userId = currentUser.getId();
         } else {
-            // 2. Henüz SecurityContext oluşmadıysa (Login veya OTP doğrulaması gibi uçlar),
+            // 2. Henüz SecurityContext oluşmadıysa (login gibi uçlar),
             // yanıt gövdesinden ID'yi al (T-041C / T-042: id doğrudan UserDto içinde mevcuttur)
-            if (result instanceof com.hankabakc.analyzepanel.core.model.ApiResponse<?> apiResponse) {
-                if (apiResponse.data() instanceof com.hankabakc.analyzepanel.auth.dto.UserDto userDto) {
-                    userId = userDto.id();
-                } else if (apiResponse.data() instanceof com.hankabakc.analyzepanel.auth.dto.OtpVerifyResponse otpResp && otpResp.user() != null) {
-                    userId = otpResp.user().id();
-                }
+            if (result instanceof com.hankabakc.analyzepanel.core.model.ApiResponse<?> apiResponse
+                    && apiResponse.data() instanceof com.hankabakc.analyzepanel.auth.dto.UserDto userDto) {
+                userId = userDto.id();
             }
 
             // 3. Eğer hala userId bulunamadıysa SecurityContext authentication ismine bak
@@ -83,8 +80,8 @@ public class AuditAspect {
         
         // İşlem detaylarını argümanlardan alalım.
         //
-        // GÜVENLİK: Argümanlar olduğu gibi yazılamaz. İstek DTO'ları hassas veri (telefon,
-        // OTP kodu vb.) taşıyabileceğinden toString() çıktıları veritabanına loglanamaz.
+        // GÜVENLİK: Argümanlar olduğu gibi yazılamaz. İstek DTO'ları hassas veri (şifre,
+        // token vb.) taşıyabileceğinden toString() çıktıları veritabanına loglanamaz.
         // Bu yüzden yalnızca basit güvenli değerler (id, sayı, bayrak) kaydedilir; DTO'lar,
         // servlet nesneleri ve dosyalar atlanır. Zaten anlamlı olan kısım da bunlar.
         StringBuilder details = new StringBuilder();

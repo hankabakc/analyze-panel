@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * MembershipIntegrationTest: T-004 ve T-010 kapsamında yöneticinin kullanıcı oluşturma
- * süreçlerini, opsiyonel telefon mantığını, e-posta üretimini, otomatik şifre üretimini
+ * süreçlerini, e-posta üretimini, otomatik şifre üretimini
  * ve şifreli oturum açma entegrasyonunu test eder.
  */
 @SpringBootTest
@@ -51,10 +51,6 @@ public class MembershipIntegrationTest {
 
     private final java.util.List<java.util.UUID> trackedUserIds = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-    private final String PHONE_T1 = "5551112233";
-    private final String PHONE_T2 = "5551112244";
-    private final String PHONE_S1 = "5551112255";
-    private final String PHONE_S2 = "5551112266";
 
     @BeforeEach
     void setUp() {
@@ -94,7 +90,6 @@ public class MembershipIntegrationTest {
     void testCreateTeacher_Success() {
         CreateUserRequest request = new CreateUserRequest(
                 "Mehmet Demir",
-                PHONE_T1,
                 UserRole.TEACHER,
                 12 // Öğretmene gönderilse bile yutulmalı (K3 / T-016)
         );
@@ -125,7 +120,6 @@ public class MembershipIntegrationTest {
     void testCreateUser_EmailCollisionHandling() {
         CreateUserRequest req1 = new CreateUserRequest(
                 "Zeynep Kaya",
-                PHONE_S1,
                 UserRole.STUDENT,
                 12
         );
@@ -134,7 +128,6 @@ public class MembershipIntegrationTest {
 
         CreateUserRequest req2 = new CreateUserRequest(
                 "Zeynep Kaya",
-                PHONE_S2,
                 UserRole.STUDENT,
                 11
         );
@@ -148,7 +141,6 @@ public class MembershipIntegrationTest {
     void testCreateUser_TurkishTransliteration() {
         CreateUserRequest request = new CreateUserRequest(
                 "Şükrü Çiğdem İbrahim",
-                PHONE_T2,
                 UserRole.TEACHER,
                 null
         );
@@ -162,7 +154,6 @@ public class MembershipIntegrationTest {
     void testCreateManager_Rejected() {
         CreateUserRequest request = new CreateUserRequest(
                 "Hacker Manager",
-                PHONE_T1,
                 UserRole.MANAGER,
                 null
         );
@@ -176,34 +167,10 @@ public class MembershipIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-056: Telefon alanı kaldırıldığı için istekteki telefon dikkate alınmaz; kullanıcılar e-posta ile başarıyla oluşturulur")
-    void testDuplicatePhone_Rejected() {
-        CreateUserRequest req1 = new CreateUserRequest(
-                "Öğrenci Bir",
-                PHONE_S1,
-                UserRole.STUDENT,
-                10
-        );
-        CreatedUserResponse res1 = createUser(req1);
-        assertNotNull(res1);
-
-        CreateUserRequest req2 = new CreateUserRequest(
-                "Öğrenci İki",
-                PHONE_S1,
-                UserRole.STUDENT,
-                11
-        );
-        CreatedUserResponse res2 = createUser(req2);
-        assertNotNull(res2);
-        assertNotEquals(res1.user().id(), res2.user().id());
-    }
-
-    @Test
     @DisplayName("T-016: Öğrenci için sınıf seviyesi girilmezse 400 ile reddedilir")
     void testStudentWithoutGrade_Rejected() {
         CreateUserRequest request = new CreateUserRequest(
                 "Sınıfsız Öğrenci",
-                PHONE_S1,
                 UserRole.STUDENT,
                 null
         );
@@ -221,7 +188,6 @@ public class MembershipIntegrationTest {
     void testStudentWithInvalidGrade_Rejected() {
         CreateUserRequest reqLow = new CreateUserRequest(
                 "Düşük Sınıf Öğrenci",
-                PHONE_S1,
                 UserRole.STUDENT,
                 4
         );
@@ -233,7 +199,6 @@ public class MembershipIntegrationTest {
 
         CreateUserRequest reqHigh = new CreateUserRequest(
                 "Yüksek Sınıf Öğrenci",
-                PHONE_S1,
                 UserRole.STUDENT,
                 13
         );
@@ -249,7 +214,6 @@ public class MembershipIntegrationTest {
     void testCreateTeacher_GradeExplicitlyIgnored() {
         CreateUserRequest request = new CreateUserRequest(
                 "Mehmet Demir",
-                PHONE_T1,
                 UserRole.TEACHER,
                 12 // İstemci veya saldırgan sınıf alanı gönderdi
         );
@@ -272,11 +236,10 @@ public class MembershipIntegrationTest {
     // ==========================================
 
     @Test
-    @DisplayName("T-010 / K1: Telefon olmadan kullanıcı başarıyla oluşturulur -> phone_number null, must_change_password true")
-    void testCreateUser_WithoutPhone_Success() {
+    @DisplayName("T-010 / K1: Kullanıcı oluşturulunca e-posta ve şifre üretilir, must_change_password true")
+    void testCreateUser_GeneratesEmailAndPassword() {
         CreateUserRequest request = new CreateUserRequest(
                 "Telefonsuz Öğrenci",
-                null,
                 UserRole.STUDENT,
                 10
         );
@@ -293,18 +256,16 @@ public class MembershipIntegrationTest {
 
         // Veritabanı doğrulaması
         AppUser user = userRepository.findById(res.user().id()).orElseThrow();
-        assertNull(user.getPhoneNumber(), "Telefonsuz kullanıcının phone_number alanı veritabanında NULL olmalıdır");
         assertNotNull(user.getPassword(), "Şifre hash'lenmiş olmalıdır");
         assertTrue(user.isMustChangePassword());
         assertEquals(10, user.getGrade());
     }
 
     @Test
-    @DisplayName("T-010 / K2 (Asıl Sınav): İki telefonsuz kullanıcı arka arkaya eklenir -> NULL benzersizlik kısıtını bozmaz ve ikisi de başarıyla eklenir")
-    void testCreateMultipleUsers_WithoutPhone_Success() {
+    @DisplayName("T-010 / K2: Aynı adlı iki kullanıcı arka arkaya eklenir -> ikisi de ayrı kayıt olarak oluşturulur")
+    void testCreateMultipleUsers_SameName_Success() {
         CreateUserRequest req1 = new CreateUserRequest(
                 "Ali Can",
-                null,
                 UserRole.STUDENT,
                 11
         );
@@ -313,18 +274,14 @@ public class MembershipIntegrationTest {
 
         CreateUserRequest req2 = new CreateUserRequest(
                 "Ali Can",
-                "   ", // Boşluklu dize de null'a çevrilmeli
                 UserRole.STUDENT,
                 11
         );
         CreatedUserResponse res2 = createUser(req2);
         assertNotNull(res2.user().id());
 
-        // İki kullanıcının da veritabanında phone_number = null olduğunu doğrula
         AppUser u1 = userRepository.findById(res1.user().id()).orElseThrow();
         AppUser u2 = userRepository.findById(res2.user().id()).orElseThrow();
-        assertNull(u1.getPhoneNumber());
-        assertNull(u2.getPhoneNumber());
         assertNotEquals(u1.getId(), u2.getId());
     }
 
@@ -333,7 +290,6 @@ public class MembershipIntegrationTest {
     void testCreatedUser_LoginWithGeneratedPassword_Success() {
         CreateUserRequest request = new CreateUserRequest(
                 "Telefonsuz Öğrenci",
-                null,
                 UserRole.STUDENT,
                 12
         );
@@ -358,7 +314,6 @@ public class MembershipIntegrationTest {
         // 1. Öğrenci oluştur
         CreateUserRequest request = new CreateUserRequest(
                 "Sıfırlama Test Öğrenci",
-                null,
                 UserRole.STUDENT,
                 11
         );
@@ -399,7 +354,7 @@ public class MembershipIntegrationTest {
         // Yönetici kullanıcısını bul
         AppUser manager = userRepository.findByEmail("admin@admin.com")
                 .orElseGet(() -> {
-                    AppUser m = new AppUser("admin.test@admin.com", null, "Admin Test", UserRole.MANAGER, UserStatus.ACTIVE, null, "$2a$12$...", false);
+                    AppUser m = new AppUser("admin.test@admin.com", "Admin Test", UserRole.MANAGER, UserStatus.ACTIVE, null, "$2a$12$...", false);
                     AppUser saved = userRepository.save(m);
                     trackedUserIds.add(saved.getId());
                     return saved;
@@ -415,7 +370,6 @@ public class MembershipIntegrationTest {
     void testResetUserPassword_UpdatesCredentialsInvalidatedAt() {
         CreateUserRequest request = new CreateUserRequest(
                 "Sıfırlama Zaman Damgası Öğrenci",
-                null,
                 UserRole.STUDENT,
                 11
         );
@@ -435,8 +389,8 @@ public class MembershipIntegrationTest {
     @Test
     @DisplayName("T-021: Bir öğrenci öğretmenle başarıyla eşleştirilir, eşleşmemiş öğrenci listesinden düşer")
     void testPairStudentWithTeacher_Success() {
-        CreateUserRequest teacherReq = new CreateUserRequest("Eşleşme Öğretmen 1", null, UserRole.TEACHER, null);
-        CreateUserRequest studentReq = new CreateUserRequest("Eşleşme Öğrenci 1", null, UserRole.STUDENT, 8);
+        CreateUserRequest teacherReq = new CreateUserRequest("Eşleşme Öğretmen 1", UserRole.TEACHER, null);
+        CreateUserRequest studentReq = new CreateUserRequest("Eşleşme Öğrenci 1", UserRole.STUDENT, 8);
 
         CreatedUserResponse teacherRes = createUser(teacherReq);
         CreatedUserResponse studentRes = createUser(studentReq);
@@ -466,8 +420,8 @@ public class MembershipIntegrationTest {
     @Test
     @DisplayName("T-021: Aynı öğrenci aynı öğretmenle tekrar eşleştirilmek istendiğinde 400 Bad Request fırlatılır")
     void testPairStudentWithTeacher_AlreadyPairedSameTeacher_ThrowsBadRequest() {
-        CreateUserRequest teacherReq = new CreateUserRequest("Eşleşme Öğretmen 2", null, UserRole.TEACHER, null);
-        CreateUserRequest studentReq = new CreateUserRequest("Eşleşme Öğrenci 2", null, UserRole.STUDENT, 7);
+        CreateUserRequest teacherReq = new CreateUserRequest("Eşleşme Öğretmen 2", UserRole.TEACHER, null);
+        CreateUserRequest studentReq = new CreateUserRequest("Eşleşme Öğrenci 2", UserRole.STUDENT, 7);
 
         CreatedUserResponse teacherRes = createUser(teacherReq);
         CreatedUserResponse studentRes = createUser(studentReq);
@@ -490,9 +444,9 @@ public class MembershipIntegrationTest {
     @Test
     @DisplayName("T-021: Zaten eşleşmiş bir öğrenci farklı bir öğretmenle eşleştirilmek istendiğinde 400 Bad Request fırlatılır")
     void testPairStudentWithTeacher_AlreadyPairedDifferentTeacher_ThrowsBadRequest() {
-        CreateUserRequest teacher1Req = new CreateUserRequest("Eşleşme Öğretmen A", null, UserRole.TEACHER, null);
-        CreateUserRequest teacher2Req = new CreateUserRequest("Eşleşme Öğretmen B", null, UserRole.TEACHER, null);
-        CreateUserRequest studentReq = new CreateUserRequest("Eşleşme Öğrenci Çoklu Deneme", null, UserRole.STUDENT, 9);
+        CreateUserRequest teacher1Req = new CreateUserRequest("Eşleşme Öğretmen A", UserRole.TEACHER, null);
+        CreateUserRequest teacher2Req = new CreateUserRequest("Eşleşme Öğretmen B", UserRole.TEACHER, null);
+        CreateUserRequest studentReq = new CreateUserRequest("Eşleşme Öğrenci Çoklu Deneme", UserRole.STUDENT, 9);
 
         CreatedUserResponse teacher1Res = createUser(teacher1Req);
         CreatedUserResponse teacher2Res = createUser(teacher2Req);
@@ -515,8 +469,8 @@ public class MembershipIntegrationTest {
     @Test
     @DisplayName("T-036: Yönetici eşleşmeyi ayırdığında öğrenci boşa çıkar ve tekrar eşleşmemişler listesine döner")
     void testUnpairStudentWithTeacher_SucceedsAndReleasesStudentToUnpairedList() {
-        CreateUserRequest teacherReq = new CreateUserRequest("Ayırma Öğretmen", null, UserRole.TEACHER, null);
-        CreateUserRequest studentReq = new CreateUserRequest("Ayırma Öğrenci", null, UserRole.STUDENT, 11);
+        CreateUserRequest teacherReq = new CreateUserRequest("Ayırma Öğretmen", UserRole.TEACHER, null);
+        CreateUserRequest studentReq = new CreateUserRequest("Ayırma Öğrenci", UserRole.STUDENT, 11);
 
         CreatedUserResponse teacherRes = createUser(teacherReq);
         CreatedUserResponse studentRes = createUser(studentReq);
@@ -555,8 +509,8 @@ public class MembershipIntegrationTest {
     @Test
     @DisplayName("T-036: Mevcut olmayan bir eşleşme bozulmak istendiğinde 404 Not Found fırlatılır")
     void testUnpairStudentWithTeacher_NonExistentPairing_ThrowsNotFound() {
-        CreateUserRequest teacherReq = new CreateUserRequest("Mevcutsuz Öğretmen", null, UserRole.TEACHER, null);
-        CreateUserRequest studentReq = new CreateUserRequest("Mevcutsuz Öğrenci", null, UserRole.STUDENT, 8);
+        CreateUserRequest teacherReq = new CreateUserRequest("Mevcutsuz Öğretmen", UserRole.TEACHER, null);
+        CreateUserRequest studentReq = new CreateUserRequest("Mevcutsuz Öğrenci", UserRole.STUDENT, 8);
 
         CreatedUserResponse teacherRes = createUser(teacherReq);
         CreatedUserResponse studentRes = createUser(studentReq);

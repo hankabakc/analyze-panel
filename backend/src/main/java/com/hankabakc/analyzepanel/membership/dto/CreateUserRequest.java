@@ -21,19 +21,4 @@ public record CreateUserRequest(
     @Max(value = 12, message = "Sınıf seviyesi en fazla 12 olabilir.")
     Integer grade
 ) {
-    /**
-     * Geriye dönük uyumluluk için 4 parametreli kurucu (phoneNumber göz ardı edilir).
-     */
-    @Deprecated
-    public CreateUserRequest(String fullName, String phoneNumber, UserRole role, Integer grade) {
-        this(fullName, role, grade);
-    }
-
-    /**
-     * Geriye dönük uyumluluk için sahte phoneNumber erişimcisi.
-     */
-    @Deprecated
-    public String phoneNumber() {
-        return null;
-    }
 }

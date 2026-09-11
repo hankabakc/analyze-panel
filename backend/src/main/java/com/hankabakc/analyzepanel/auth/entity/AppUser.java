@@ -18,7 +18,7 @@ import java.util.UUID;
  *       ile hash'lenir (password sütununda PiiConverter kullanılmaz, hash geri döndürülemez).</li>
  *   <li>T-009 / K5: İlk girişte veya yönetici tarafından atanan şifrelerde mustChangePassword bayrağı ile
  *       zorunlu şifre değişikliği denetlenir.</li>
- *   <li>ENG-13 §1: Kişisel veriler (PII: email, phoneNumber, fullName) veritabanında AES-256 (PiiConverter)
+ *   <li>ENG-13 §1: Kişisel veriler (PII: email, fullName) veritabanında AES-256 (PiiConverter)
  *       ile şifrelenmiş olarak saklanır. Base64 çıktısını taşımak için sütun uzunlukları 500 karakterdir.</li>
  *   <li>T-008B / K2: Otomatik ID üretimi (@GeneratedValue) tek standart olarak benimsenmiştir.</li>
  *   <li>T-016 / S-010: Öğrenciler için sınıf seviyesi (grade: 5-12) zorunludur, öğretmen ve yöneticilerde null tutulur.</li>
@@ -104,31 +104,11 @@ public class AppUser {
         this.updatedAt = LocalDateTime.now();
     }
 
-    @Deprecated
-    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status) {
-        this(email, fullName, role, status, null, null, false);
-    }
-
-    @Deprecated
-    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, Integer grade) {
-        this(email, fullName, role, status, grade, null, false);
-    }
-
-    @Deprecated
-    public AppUser(String email, String phoneNumber, String fullName, UserRole role, UserStatus status, Integer grade, String password, boolean mustChangePassword) {
-        this(email, fullName, role, status, grade, password, mustChangePassword);
-    }
-
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
-
-    @Deprecated
-    public String getPhoneNumber() { return null; }
-    @Deprecated
-    public void setPhoneNumber(String phoneNumber) {}
 
     public String getFullName() { return fullName; }
     public void setFullName(String fullName) { this.fullName = fullName; }

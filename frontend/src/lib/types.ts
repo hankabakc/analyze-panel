@@ -42,14 +42,6 @@ export interface User {
 }
 
 /**
- * @deprecated T-056: SMS OTP kanalı kaldırılmıştır.
- */
-export interface OtpVerifyResponse {
-  registered: boolean;
-  user?: User | null;
-}
-
-/**
  * LoginPayload: E-posta ve şifre ile oturum açma istek yükü (T-009 / T-011).
  */
 export interface LoginPayload {
@@ -64,13 +56,6 @@ export interface LoginPayload {
 export interface ChangePasswordPayload {
   currentPassword?: string;
   newPassword: string;
-}
-
-/**
- * @deprecated T-056: SMS OTP kanalı kaldırılmıştır.
- */
-export interface OtpRequestResult {
-  nextAllowedInSeconds: number;
 }
 
 /**

@@ -133,7 +133,7 @@ public class AuthController {
         RefreshToken newRefreshToken = refreshTokenService.rotate(refreshTokenStr);
 
         // 2. Yeni Access Token üret
-        String newAccessToken = jwtService.generateToken(newRefreshToken.getUser().getEmail(), "pwd");
+        String newAccessToken = jwtService.generateToken(newRefreshToken.getUser().getEmail());
 
         // 3. T-007 / K5: Çerez süresini hesapla (remembered ise kalan saniye, değilse -1 oturum çerezi)
         int refreshMaxAge;

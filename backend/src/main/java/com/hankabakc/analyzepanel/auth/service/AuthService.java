@@ -35,6 +35,7 @@ public class AuthService {
     private final BlacklistedTokenRepository blacklistedTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordBreachChecker passwordBreachChecker;
+    private final LoginAttemptService loginAttemptService;
     private final com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils;
     private final com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository auditLogRepository;
 
@@ -45,6 +46,7 @@ public class AuthService {
                        PasswordEncoder passwordEncoder,
                        PasswordBreachChecker passwordBreachChecker,
                        com.hankabakc.analyzepanel.membership.service.ActivityService activityService,
+                       LoginAttemptService loginAttemptService,
                        com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils,
                        com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository auditLogRepository) {
         this.userRepository = userRepository;
@@ -54,6 +56,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.passwordBreachChecker = passwordBreachChecker;
         this.activityService = activityService;
+        this.loginAttemptService = loginAttemptService;
         this.securityUtils = securityUtils;
         this.auditLogRepository = auditLogRepository;
     }
@@ -62,12 +65,16 @@ public class AuthService {
      * login: E-posta ve şifre ile güvenli oturum açma işlemini yürütür (T-009 / K1).
      * ENG-11 §1.2 & T-009B / K1 (B-19): Kullanıcı bulunamasa veya şifresi null olsa dahi
      * sahte hash üzerinden passwordEncoder.matches çalıştırılarak süre farkı (Timing Attack) sıfırlanır.
+     * ENG-11 §1.3 & T-056B: E-posta bazlı kaba kuvvet ve kademeli gecikme denetlenir.
      *
      * @param request E-posta, şifre ve beni hatırla verilerini içeren LoginRequest
      * @return Oturum token'ları ve UserDto verilerini içeren harita
      */
     @Transactional
     public Map<String, Object> login(LoginRequest request) {
+        // T-056B & ENG-11 §1.3: Hesap bazlı kademeli gecikme (Exponential Backoff) denetimi
+        loginAttemptService.checkRateLimit(request.email());
+
         Optional<AppUser> userOpt = userRepository.findByEmail(request.email());
 
         // K1 & ENG-11 §1.2: Zamanlama saldırısını (Timing Attack) önlemek için kullanıcı olmasa da
@@ -77,6 +84,8 @@ public class AuthService {
         boolean matches = passwordEncoder.matches(request.password(), hashToCompare);
 
         if (!userExistsWithPassword || !matches) {
+            // T-056B & ENG-11 §1.2 & §1.3: Hatalı deneme sayacı artırılır; 5. hatada kademeli gecikme başlar
+            loginAttemptService.recordFailure(request.email());
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "E-posta veya şifre hatalı.");
         }
 
@@ -85,11 +94,13 @@ public class AuthService {
         // K2, K3: Ortak hesap durumu denetimi
         validateUserActiveStatus(user);
 
+        // Başarılı girişte hesap kaba kuvvet sayacı sıfırlanır
+        loginAttemptService.recordSuccess(request.email());
+
         activityService.recordLogin(user.getId()); // T-037: aktiflik kaydı (hatası girişi düşürmez)
 
-        // T-041B: E-posta+şifre kanalı için ch="pwd" ve refresh token channel="pwd"
-        String accessToken = jwtService.generateToken(user.getEmail(), "pwd");
-        String refreshToken = refreshTokenService.createRefreshToken(user, request.isRememberMe(), "pwd");
+        String accessToken = jwtService.generateToken(user.getEmail());
+        String refreshToken = refreshTokenService.createRefreshToken(user, request.isRememberMe());
         UserDto userDto = new UserDto(
                 user.getId(),
                 user.getEmail(),
@@ -112,7 +123,6 @@ public class AuthService {
     /**
      * changePassword: Oturum açmış kullanıcının şifresini güvenle değiştirmesini sağlar (T-009 / K2, K3, K5).
      * ENG-11 §2.4: Şifre değiştiğinde kullanıcının mevcut tüm refresh token'ları iptal edilir ve yeni token verilir.
-     * T-041B / S-018: OTP kanalıyla (ch="otp") oturum açmış kullanıcı mevcut şifresini bilmeden yeni şifre belirleyebilir.
      *
      * @param email Oturumdaki kullanıcının e-postası
      * @param request Mevcut ve yeni şifre DTO'su
@@ -151,8 +161,8 @@ public class AuthService {
         refreshTokenService.deleteByUserId(user);
 
         // Yeni oturum token'ları oluştur
-        String accessToken = jwtService.generateToken(user.getEmail(), "pwd");
-        String refreshToken = refreshTokenService.createRefreshToken(user, false, "pwd");
+        String accessToken = jwtService.generateToken(user.getEmail());
+        String refreshToken = refreshTokenService.createRefreshToken(user, false);
         UserDto userDto = new UserDto(
                 user.getId(),
                 user.getEmail(),

@@ -114,35 +114,35 @@ public class RankingIntegrationTest {
 
         // 2. Öğrenciler oluşturulur
         // Ali: 10-A, 85.5 net (10-A birincisi)
-        student1 = new AppUser(S1_EMAIL, "5551001122", "Ali Demir", UserRole.STUDENT, UserStatus.ACTIVE, 10, "$2a$12$...", false);
+        student1 = new AppUser(S1_EMAIL, "Ali Demir", UserRole.STUDENT, UserStatus.ACTIVE, 10, "$2a$12$...", false);
         student1.setClassId(class10AId);
         student1 = userRepository.save(student1);
         createdUserIds.add(student1.getId());
 
         // Burak: 10-A, 65.0 net (10-A ikincisi)
-        student2 = new AppUser(S2_EMAIL, "5551002233", "Burak Kaya", UserRole.STUDENT, UserStatus.ACTIVE, 10, "$2a$12$...", false);
+        student2 = new AppUser(S2_EMAIL, "Burak Kaya", UserRole.STUDENT, UserStatus.ACTIVE, 10, "$2a$12$...", false);
         student2.setClassId(class10AId);
         student2 = userRepository.save(student2);
         createdUserIds.add(student2.getId());
 
         // Ayşe: 12-B, 90.0 net (12-B birincisi)
-        student3 = new AppUser(S3_EMAIL, "5551003344", "Ayşe Çelik", UserRole.STUDENT, UserStatus.ACTIVE, 12, "$2a$12$...", false);
+        student3 = new AppUser(S3_EMAIL, "Ayşe Çelik", UserRole.STUDENT, UserStatus.ACTIVE, 12, "$2a$12$...", false);
         student3.setClassId(class12BId);
         student3 = userRepository.save(student3);
         createdUserIds.add(student3.getId());
 
         // Cem: Sınıfsız, 75.0 net (Sınıfsız birincisi)
-        student4 = new AppUser(S4_EMAIL, "5551004455", "Cem Can", UserRole.STUDENT, UserStatus.ACTIVE, null, "$2a$12$...", false);
+        student4 = new AppUser(S4_EMAIL, "Cem Can", UserRole.STUDENT, UserStatus.ACTIVE, null, "$2a$12$...", false);
         student4.setClassId(null);
         student4 = userRepository.save(student4);
         createdUserIds.add(student4.getId());
 
         // 3. Öğretmen ve Yönetici
-        teacher = new AppUser(TEACHER_EMAIL, "5551005566", "Mehmet Hoca", UserRole.TEACHER, UserStatus.ACTIVE, null, "$2a$12$...", false);
+        teacher = new AppUser(TEACHER_EMAIL, "Mehmet Hoca", UserRole.TEACHER, UserStatus.ACTIVE, null, "$2a$12$...", false);
         teacher = userRepository.save(teacher);
         createdUserIds.add(teacher.getId());
 
-        manager = new AppUser(MANAGER_EMAIL, "5551006677", "Zeynep Müdür", UserRole.MANAGER, UserStatus.ACTIVE, null, "$2a$12$...", false);
+        manager = new AppUser(MANAGER_EMAIL, "Zeynep Müdür", UserRole.MANAGER, UserStatus.ACTIVE, null, "$2a$12$...", false);
         manager = userRepository.save(manager);
         createdUserIds.add(manager.getId());
 

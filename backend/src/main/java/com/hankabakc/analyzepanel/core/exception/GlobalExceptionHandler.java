@@ -46,6 +46,17 @@ public class GlobalExceptionHandler {
         auditLogRepository.save(log);
     }
 
+    @ExceptionHandler(com.hankabakc.analyzepanel.auth.exception.AccountRateLimitException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccountRateLimit(
+            com.hankabakc.analyzepanel.auth.exception.AccountRateLimitException e,
+            HttpServletRequest request) {
+        logSecurityViolation(request, "Hesap Kaba Kuvvet Koruması: " + e.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(e.getRetryAfterSeconds()))
+                .body(ApiResponse.error(e.getMessage()));
+    }
+
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ApiResponse<Void>> handleBadCredentials(BadCredentialsException e, HttpServletRequest request) {
         // Hatalı giriş denemelerini de güvenlik ihlali olarak kaydedelim

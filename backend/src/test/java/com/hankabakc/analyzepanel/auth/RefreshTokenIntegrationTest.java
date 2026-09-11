@@ -45,7 +45,6 @@ public class RefreshTokenIntegrationTest {
     @Autowired
     private AppUserRepository userRepository;
 
-    private static final String TEST_PHONE = "5550007788";
     private static final String TEST_EMAIL = "rotation.test@analyzepanel.local";
 
     private AppUser testUser;
@@ -55,7 +54,6 @@ public class RefreshTokenIntegrationTest {
         cleanup();
         testUser = new AppUser(
                 TEST_EMAIL,
-                TEST_PHONE,
                 "Rotasyon Test Kullanıcısı",
                 UserRole.TEACHER,
                 UserStatus.ACTIVE

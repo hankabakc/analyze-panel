@@ -61,7 +61,6 @@ public class MembershipSecurityIntegrationTest {
 
     private final java.util.List<java.util.UUID> trackedUserIds = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-    private static final String TEST_PHONE = "5551119988";
 
     @BeforeEach
     void setUp() {
@@ -98,7 +97,6 @@ public class MembershipSecurityIntegrationTest {
     void testCreateUser_AsTeacher_ReturnsForbidden() throws Exception {
         CreateUserRequest request = new CreateUserRequest(
                 "Güvenlik Testi Öğretmen",
-                TEST_PHONE,
                 UserRole.STUDENT,
                 10
         );
@@ -116,7 +114,6 @@ public class MembershipSecurityIntegrationTest {
     void testCreateUser_AsStudent_ReturnsForbidden() throws Exception {
         CreateUserRequest request = new CreateUserRequest(
                 "Güvenlik Testi Öğrenci",
-                TEST_PHONE,
                 UserRole.STUDENT,
                 10
         );
@@ -133,7 +130,6 @@ public class MembershipSecurityIntegrationTest {
     void testCreateUser_Unauthenticated_ReturnsUnauthorized() throws Exception {
         CreateUserRequest request = new CreateUserRequest(
                 "Anonim İstek",
-                TEST_PHONE,
                 UserRole.STUDENT,
                 10
         );
@@ -153,7 +149,6 @@ public class MembershipSecurityIntegrationTest {
     void testCreateUser_AsManager_Succeeds() throws Exception {
         CreateUserRequest request = new CreateUserRequest(
                 "Güvenlik Testi Yönetici",
-                TEST_PHONE,
                 UserRole.TEACHER,
                 null
         );
@@ -184,7 +179,6 @@ public class MembershipSecurityIntegrationTest {
     void testResetPassword_AsTeacher_ReturnsForbidden() throws Exception {
         AppUser student = new AppUser(
                 "guvenlik.testi.ogrenci1@analyzepanel.local",
-                null,
                 "Güvenlik Öğrenci",
                 UserRole.STUDENT,
                 com.hankabakc.analyzepanel.auth.enums.UserStatus.ACTIVE,
@@ -206,7 +200,6 @@ public class MembershipSecurityIntegrationTest {
     void testResetPassword_AsStudent_ReturnsForbidden() throws Exception {
         AppUser teacher = new AppUser(
                 "guvenlik.testi.ogretmen1@analyzepanel.local",
-                null,
                 "Güvenlik Öğretmen",
                 UserRole.TEACHER,
                 com.hankabakc.analyzepanel.auth.enums.UserStatus.ACTIVE,
@@ -228,7 +221,6 @@ public class MembershipSecurityIntegrationTest {
     void testResetPassword_TargetIsManager_ReturnsBadRequest() throws Exception {
         AppUser manager = new AppUser(
                 "guvenlik.testi.manager2@analyzepanel.local",
-                null,
                 "İkinci Yönetici",
                 UserRole.MANAGER,
                 com.hankabakc.analyzepanel.auth.enums.UserStatus.ACTIVE,
@@ -252,7 +244,6 @@ public class MembershipSecurityIntegrationTest {
     void testResetPassword_AsManager_Succeeds() throws Exception {
         AppUser student = new AppUser(
                 "guvenlik.testi.ogrenci2@analyzepanel.local",
-                null,
                 "Güvenlik Öğrenci 2",
                 UserRole.STUDENT,
                 com.hankabakc.analyzepanel.auth.enums.UserStatus.ACTIVE,
@@ -335,7 +326,6 @@ public class MembershipSecurityIntegrationTest {
     void testUnpair_AsManager_Succeeds() throws Exception {
         AppUser teacher = new AppUser(
                 "guvenlik.unpair.ogretmen@analyzepanel.local",
-                null,
                 "Unpair Güvenlik Öğretmen",
                 UserRole.TEACHER,
                 com.hankabakc.analyzepanel.auth.enums.UserStatus.ACTIVE,
@@ -348,7 +338,6 @@ public class MembershipSecurityIntegrationTest {
 
         AppUser student = new AppUser(
                 "guvenlik.unpair.ogrenci@analyzepanel.local",
-                null,
                 "Unpair Güvenlik Öğrenci",
                 UserRole.STUDENT,
                 com.hankabakc.analyzepanel.auth.enums.UserStatus.ACTIVE,

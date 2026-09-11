@@ -104,7 +104,7 @@ public class AnalysisSecurityIntegrationTest {
     }
 
     private AppUser createUser(String email, String fullName, UserRole role, Integer grade) {
-        AppUser user = new AppUser(email, null, fullName, role, UserStatus.ACTIVE, grade, "$2a$12$...", false);
+        AppUser user = new AppUser(email, fullName, role, UserStatus.ACTIVE, grade, "$2a$12$...", false);
         AppUser saved = userRepository.save(user);
         createdUserIds.add(saved.getId());
         return saved;
