@@ -1,9 +1,9 @@
 package com.hankabakc.analyzepanel.analysis.controller;
 
 import com.hankabakc.analyzepanel.analysis.dto.AnalysisResponse;
+import com.hankabakc.analyzepanel.analysis.dto.StudentProfileResponse;
 import com.hankabakc.analyzepanel.analysis.entity.AnalysisReport;
 import com.hankabakc.analyzepanel.analysis.entity.ReferenceSchool;
-import com.hankabakc.analyzepanel.analysis.entity.StudentProfile;
 import com.hankabakc.analyzepanel.analysis.service.AnalysisService;
 import com.hankabakc.analyzepanel.core.audit.annotation.AuditAction;
 import com.hankabakc.analyzepanel.core.model.ApiResponse;
@@ -104,9 +104,10 @@ public class AnalysisController {
         return ApiResponse.success(analysisService.searchSchools(query), "Okullar listelendi.");
     }
 
+    /** getProfile: Oturumdaki öğrencinin hedefi; okul adı sunucuda eklenir, okuma kayıt oluşturmaz (T-065). */
     @GetMapping("/profile")
-    public ApiResponse<StudentProfile> getProfile(@RequestAttribute("userId") String userId) {
-        return ApiResponse.success(analysisService.getStudentProfile(UUID.fromString(userId)), "Profil getirildi.");
+    public ApiResponse<StudentProfileResponse> getProfile(@RequestAttribute("userId") String userId) {
+        return ApiResponse.success(analysisService.getStudentProfileView(UUID.fromString(userId)), "Profil getirildi.");
     }
 
     @PostMapping("/profile")

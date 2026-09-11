@@ -107,14 +107,11 @@ export interface ReferenceSchool {
   percentile: number;
 }
 
-/** StudentProfile: Öğrencinin hedef okul ve puan tercihi. */
+/** StudentProfile: Öğrencinin hedefi (sunucudaki StudentProfileResponse, T-065). Boş alanlar yanıtta yer almaz. */
 export interface StudentProfile {
-  id: string;
-  userId: string;
-  targetSchoolId?: string | null;
-  targetScore?: number | null;
-  targetSchoolName?: string | null;
-  currentLevel?: string | null;
+  targetSchoolId?: string;
+  targetSchoolName?: string;
+  targetScore?: number;
 }
 
 // Backend'deki AnalysisResponse DTO'su ile eşleşen tipler

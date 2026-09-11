@@ -245,6 +245,26 @@ public class AnalysisService {
                 .orElseGet(() -> profileRepository.save(new StudentProfile(UUID.randomUUID(), userId)));
     }
 
+    /**
+     * getStudentProfileView: Öğrencinin hedefini okunur hâlde döner (T-065).
+     *
+     * <p>Okuma yan etkisizdir: profil yoksa kayıt oluşturulmaz, boş hedef döner (ENG-07 §1.1). Okul seçiliyse
+     * adı ve elle puan girilmemişse taban puanı okul kaydından gelir — analiz detayıyla aynı kaynak.</p>
+     */
+    @Transactional(readOnly = true)
+    public com.hankabakc.analyzepanel.analysis.dto.StudentProfileResponse getStudentProfileView(UUID userId) {
+        StudentProfile profile = profileRepository.findByUserId(userId).orElse(null);
+        if (profile == null) {
+            return new com.hankabakc.analyzepanel.analysis.dto.StudentProfileResponse(null, null, null);
+        }
+        ReferenceSchool school = profile.getTargetSchoolId() == null ? null
+                : schoolRepository.findById(profile.getTargetSchoolId()).orElse(null);
+        java.math.BigDecimal score = profile.getTargetScore() != null ? profile.getTargetScore()
+                : school != null ? school.getBaseScore() : null;
+        return new com.hankabakc.analyzepanel.analysis.dto.StudentProfileResponse(
+                profile.getTargetSchoolId(), school != null ? school.getSchoolName() : null, score);
+    }
+
     @Transactional
     public void updateStudentProfile(UUID userId, UUID schoolId, java.math.BigDecimal manualScore) {
         StudentProfile profile = getStudentProfile(userId);
