@@ -52,6 +52,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * (3) İkinci "görüldü" çağrısı damgayı değiştirmez (ON CONFLICT DO NOTHING).
  * (4) Eşleşmemiş öğretmenin "görüldü" çağrısı 403, öğrencinin sayım ve "görüldü" çağrıları 403.
  * (5) Sonuç listeleme uçlarını çağırmak sayıyı değiştirmez (ENG-07 §1.1).
+ *
+ * Yöneticinin toplam sayısı sistem genelidir ve geliştirme verisiyle değişir; bu yüzden yönetici için
+ * yalnızca testin kendi öğrencisinin sayısı doğrulanır (T-063A engel düzeltmesi).
  */
 @SpringBootTest
 public class PsychTestNotificationIntegrationTest {
@@ -200,7 +203,6 @@ public class PsychTestNotificationIntegrationTest {
         mockMvc.perform(get("/api/v1/psych-tests/unseen-counts")
                         .with(user(managerUser.getEmail()).roles("MANAGER")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalUnseen", is(1)))
                 .andExpect(jsonPath("$.data.studentCounts['" + studentUser.getId() + "']", is(1)));
 
         // 3. Eşleşmemiş öğretmen: totalUnseen = 0 (bu öğrenci ile eşleşmesi yok)
@@ -240,7 +242,6 @@ public class PsychTestNotificationIntegrationTest {
         mockMvc.perform(get("/api/v1/psych-tests/unseen-counts")
                         .with(user(managerUser.getEmail()).roles("MANAGER")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalUnseen", is(1)))
                 .andExpect(jsonPath("$.data.studentCounts['" + studentUser.getId() + "']", is(1)));
     }
 
@@ -345,7 +346,7 @@ public class PsychTestNotificationIntegrationTest {
         mockMvc.perform(get("/api/v1/psych-tests/unseen-counts")
                         .with(user(managerUser.getEmail()).roles("MANAGER")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalUnseen", is(1)));
+                .andExpect(jsonPath("$.data.studentCounts['" + studentUser.getId() + "']", is(1)));
     }
 
     /**
@@ -380,7 +381,6 @@ public class PsychTestNotificationIntegrationTest {
         mockMvc.perform(get("/api/v1/psych-tests/unseen-counts")
                         .with(user(managerUser.getEmail()).roles("MANAGER")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalUnseen", is(2)))
                 .andExpect(jsonPath("$.data.studentCounts['" + studentUser.getId() + "']", is(2)));
 
         // 2. Yönetici görüldü çağrısında: Yalnızca assignmentA, pendingAssignment ve nonExistentId kimliklerini gönderir
@@ -406,7 +406,6 @@ public class PsychTestNotificationIntegrationTest {
         mockMvc.perform(get("/api/v1/psych-tests/unseen-counts")
                         .with(user(managerUser.getEmail()).roles("MANAGER")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalUnseen", is(1)))
                 .andExpect(jsonPath("$.data.studentCounts['" + studentUser.getId() + "']", is(1)));
 
         // AssignmentA'nın görüldü tablosunda var olduğunu doğrula

@@ -85,6 +85,9 @@ public class SecurityConfig {
                 // asıl hata "Oturum süresi doldu" (401) diye maskeleniyordu.
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                 .requestMatchers("/api/v1/auth/**").permitAll()
+                // T-063A / S-026: Karşılama sitesinin içeriği herkese açık okunur;
+                // alan listesi (/fields) ve yazma (PUT) kimlik ister, yönetici denetimi uçta yapılır.
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/site-content").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").hasRole("MANAGER")
                 .anyRequest().authenticated()
             )
