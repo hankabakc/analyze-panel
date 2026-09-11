@@ -432,6 +432,11 @@ export interface BourdonSubmissionPayload {
   markedCells: BourdonMarkedCellDto[];
 }
 
+export interface UnseenPsychTestCountsDto {
+  totalUnseen: number;
+  studentCounts: Record<string, number>;
+}
+
 export const psychTestsApi = {
   // Yöneticinin öğrencilere psikolojik test atamasını sağlar (T-052A / T-052B)
   assignTest: (payload: AssignPsychTestPayload) =>
@@ -468,6 +473,14 @@ export const psychTestsApi = {
   // Yönetici veya yetkili öğretmenin Bourdon dikkat testi detay sonucunu getirmesini sağlar (T-053C)
   getBourdonResult: (id: string) =>
     api.get<ApiResponse<BourdonResultDto>>(`/psych-tests/assignments/${id}/bourdon-result`),
+
+  // Öğretmen veya yöneticinin görülmemiş psikolojik test sayılarını getirir (T-062)
+  getUnseenCounts: () =>
+    api.get<ApiResponse<UnseenPsychTestCountsDto>>('/psych-tests/unseen-counts'),
+
+  // Test sonuçlarını çağıran kullanıcı için görüldü olarak işaretler (T-062)
+  markResultsSeen: (studentId?: string) =>
+    api.post<ApiResponse<void>>('/psych-tests/results/mark-seen', studentId ? { studentId } : {}),
 };
 
 export default api;

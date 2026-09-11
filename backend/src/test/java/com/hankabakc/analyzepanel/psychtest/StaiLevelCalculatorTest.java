@@ -21,7 +21,7 @@ public class StaiLevelCalculatorTest {
 
     private PsychTestService createService(int mediumMin, int highMin) {
         return new PsychTestService(
-                null, null, null, null, null, null, null, null, mediumMin, highMin
+                null, null, null, null, null, null, null, null, null, mediumMin, highMin
         );
     }
 

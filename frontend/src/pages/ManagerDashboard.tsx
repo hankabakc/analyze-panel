@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { membershipApi } from "@/lib/api";
+import { membershipApi, psychTestsApi } from "@/lib/api";
 import type { Activity, Pairing, SchoolClass, User } from "@/lib/types";
 import { toast } from "sonner";
 import { 
@@ -24,11 +24,15 @@ interface CreatedUserInfo {
  * T-004 ile "Kullanıcı Ekle" sekmesi ve T-010 ile tek seferlik şifre entegre edilmiştir.
  * T-052B ile "Psikolojik Testler" sekmesi entegre edilmiştir.
  * T-056 ile telefon alanı kaldırılmıştır.
+ * T-062 ile psikolojik testler yeni sonuç bildirim rozeti eklenmiştir.
  */
 export default function ManagerDashboard() {
   // activeTab: Sol menüdeki aktif sekmeyi takip eder.
   const [activeTab, setActiveTab] = useState<"OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY" | "CLASSES" | "PSYCH_TESTS">("OVERVIEW");
   
+  // T-062: Yönetici için sistem genelindeki görülmemiş psikolojik test sayısı
+  const [unseenPsychCount, setUnseenPsychCount] = useState<number>(0);
+
   // State Yönetimi
   const [activeTeachers, setActiveTeachers] = useState<User[]>([]);
   const [activeStudents, setActiveStudents] = useState<User[]>([]);
@@ -62,13 +66,14 @@ export default function ManagerDashboard() {
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [teachersRes, studentsRes, unpairedStudentsRes, pairingsRes, activityRes, classesRes] = await Promise.all([
+      const [teachersRes, studentsRes, unpairedStudentsRes, pairingsRes, activityRes, classesRes, psychUnseenRes] = await Promise.all([
         membershipApi.getTeachers(),
         membershipApi.getStudents(),
         membershipApi.getUnpairedStudents(),
         membershipApi.getPairings(),
         membershipApi.getActivity(),
-        membershipApi.getClasses()
+        membershipApi.getClasses(),
+        psychTestsApi.getUnseenCounts(),
       ]);
       
       setActiveTeachers(teachersRes.data.data);
@@ -77,6 +82,7 @@ export default function ManagerDashboard() {
       setPairings(pairingsRes.data.data);
       setActivity(activityRes.data.data);
       setClasses(classesRes.data.data);
+      setUnseenPsychCount(psychUnseenRes.data?.data?.totalUnseen || 0);
     } catch {
       toast.error("Veriler yüklenirken bir hata oluştu.");
     } finally {
@@ -307,9 +313,10 @@ export default function ManagerDashboard() {
     id: "OVERVIEW" | "PAIRING" | "CREATE_USER" | "ACTIVITY" | "CLASSES" | "PSYCH_TESTS";
     label: string;
     icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
   }
 
-  const SidebarItem = ({ id, label, icon: Icon }: SidebarItemProps) => (
+  const SidebarItem = ({ id, label, icon: Icon, badge }: SidebarItemProps) => (
     <button
       type="button"
       data-testid={`sidebar-tab-${id.toLowerCase()}`}
@@ -322,6 +329,15 @@ export default function ManagerDashboard() {
     >
       <Icon className={`h-5 w-5 ${activeTab === id ? "text-cyan-400" : "group-hover:text-slate-900"}`} />
       <span className="text-[11px] font-black uppercase tracking-[0.2em]">{label}</span>
+      {badge !== undefined && badge > 0 && (
+        <span
+          data-testid={`sidebar-badge-${id.toLowerCase()}`}
+          className="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-600 text-white animate-pulse"
+          aria-label={`${badge} yeni sonuç`}
+        >
+          {badge}
+        </span>
+      )}
       {activeTab === id && <ChevronRight className="ml-auto h-4 w-4 text-cyan-400" />}
     </button>
   );
@@ -422,7 +438,7 @@ export default function ManagerDashboard() {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-2">
             <SidebarItem id="OVERVIEW" label="Genel Bakış" icon={LayoutDashboard} />
-            <SidebarItem id="PSYCH_TESTS" label="Psikolojik Testler" icon={Brain} />
+            <SidebarItem id="PSYCH_TESTS" label="Psikolojik Testler" icon={Brain} badge={unseenPsychCount} />
             <SidebarItem id="CREATE_USER" label="Kullanıcı Ekle" icon={UserPlus} />
             <SidebarItem id="PAIRING" label="Eşleştirme Merkezi" icon={Link2} />
             <SidebarItem id="CLASSES" label="Sınıflar" icon={GraduationCap} />
@@ -1025,7 +1041,11 @@ export default function ManagerDashboard() {
         )}
 
         {activeTab === "PSYCH_TESTS" && (
-          <PsychTestAssignmentTab students={activeStudents} />
+          <PsychTestAssignmentTab
+            students={activeStudents}
+            unseenCount={unseenPsychCount}
+            onSeen={() => setUnseenPsychCount(0)}
+          />
         )}
       </main>
     </div>

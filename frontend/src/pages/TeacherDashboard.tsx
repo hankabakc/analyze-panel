@@ -14,7 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 
 export const BULK_POLLING_TIMEOUT_MS = 120_000; // 2 dakika üst sınır (T-051)
 
-import { renderStaiLevelBadge, StaiExplanationNote } from "@/features/psychtest/components/StaiLevel";
+import { StaiLevelBadge, StaiExplanationNote } from "@/features/psychtest/components/StaiLevel";
 
 interface BulkUploadItem {
   id: string;
@@ -64,6 +64,9 @@ export default function TeacherDashboard() {
   // T-050D: Öğretmenin öğrencilerine ait okunmamış tamamlanan görev sayıları {studentId: count}
   const [unseenCounts, setUnseenCounts] = useState<Record<string, number>>({});
 
+  // T-062: Öğretmenin öğrencilerine ait görülmemiş psikolojik test sayıları {studentId: count}
+  const [unseenPsychCounts, setUnseenPsychCounts] = useState<Record<string, number>>({});
+
   // T-052D: Psikolojik Ölçek Sonuçları State'leri
   const [psychResults, setPsychResults] = useState<PsychTestResultDto[]>([]);
   const [isLoadingPsychResults, setIsLoadingPsychResults] = useState(false);
@@ -90,13 +93,27 @@ export default function TeacherDashboard() {
     }
   };
 
+  /**
+   * T-062: Öğretmenin eşleşmiş öğrencileri için görülmemiş psikolojik test sayılarını sunucudan tek çağrıyla çeker.
+   */
+  const fetchUnseenPsychCounts = async () => {
+    try {
+      const res = await psychTestsApi.getUnseenCounts();
+      if (res.data?.success && res.data.data) {
+        setUnseenPsychCounts(res.data.data.studentCounts || {});
+      }
+    } catch {
+      // Sessizce geç
+    }
+  };
+
   const fetchInitialData = async () => {
     try {
       const response = await membershipApi.getMyStudents();
       if (response.data.success) {
         setStudents(response.data.data);
       }
-      await fetchUnseenCounts();
+      await Promise.all([fetchUnseenCounts(), fetchUnseenPsychCounts()]);
     } catch (error) {
       toast.error("Öğrenci listeniz yüklenirken bir hata oluştu.");
     } finally {
@@ -215,6 +232,13 @@ export default function TeacherDashboard() {
       if (res.data.success) {
         const results = res.data.data || [];
         setPsychResults(results);
+
+        // T-062: Öğrencinin psikolojik test sonuçları açıldığında görüldü olarak damgalanır ve rozet sıfırlanır
+        const hasCompleted = results.some(r => r.status === 'COMPLETED');
+        if (hasCompleted) {
+          psychTestsApi.markResultsSeen(studentId).catch(() => {});
+          setUnseenPsychCounts(prev => ({ ...prev, [studentId]: 0 }));
+        }
 
         // T-053C: Tamamlanmış Bourdon testlerinin blok dökümünü paralel çek
         const completedBourdon = results.filter(r => r.testCode === 'BOURDON' && r.status === 'COMPLETED');
@@ -929,15 +953,28 @@ export default function TeacherDashboard() {
                     >
                        <div className="flex items-center justify-between gap-2">
                          <h5 className="font-black text-sm text-slate-900 tracking-tight truncate">{student.fullName}</h5>
-                         {count > 0 && (
-                           <span 
-                             data-testid={`unseen-badge-${student.id}`}
-                             className="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-600 text-white shadow-sm shrink-0 animate-pulse"
-                             title={`${count} yeni tamamlanan görev`}
-                           >
-                             {count}
-                           </span>
-                         )}
+                         <div className="flex items-center gap-1.5 shrink-0">
+                           {count > 0 && (
+                             <span 
+                               data-testid={`unseen-badge-${student.id}`}
+                               className="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-600 text-white shadow-sm animate-pulse"
+                               title={`${count} yeni tamamlanan görev`}
+                               aria-label={`${count} yeni tamamlanan çalışma görevi`}
+                             >
+                               {count}
+                             </span>
+                           )}
+                           {(unseenPsychCounts[student.id] || 0) > 0 && (
+                             <span 
+                               data-testid={`unseen-psych-badge-${student.id}`}
+                               className="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-600 text-white shadow-sm animate-pulse"
+                               title={`${unseenPsychCounts[student.id]} yeni psikolojik test sonucu`}
+                               aria-label={`${unseenPsychCounts[student.id]} yeni psikolojik test sonucu`}
+                             >
+                               {unseenPsychCounts[student.id]}
+                             </span>
+                           )}
+                         </div>
                        </div>
                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1 truncate">{student.email}</p>
                     </div>
@@ -1509,7 +1546,7 @@ export default function TeacherDashboard() {
                                           <span data-testid="state-score-value" className="text-2xl font-black text-slate-900">
                                             {result.stateScore ?? '-'}
                                           </span>
-                                          {renderStaiLevelBadge(result.stateLevel, `teacher-state-level-${result.id}`)}
+                                          <StaiLevelBadge level={result.stateLevel} testIdPrefix={`teacher-state-level-${result.id}`} />
                                         </div>
                                       </div>
                                       <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
@@ -1518,7 +1555,7 @@ export default function TeacherDashboard() {
                                           <span data-testid="trait-score-value" className="text-2xl font-black text-slate-900">
                                             {result.traitScore ?? '-'}
                                           </span>
-                                          {renderStaiLevelBadge(result.traitLevel, `teacher-trait-level-${result.id}`)}
+                                          <StaiLevelBadge level={result.traitLevel} testIdPrefix={`teacher-trait-level-${result.id}`} />
                                         </div>
                                       </div>
                                     </div>

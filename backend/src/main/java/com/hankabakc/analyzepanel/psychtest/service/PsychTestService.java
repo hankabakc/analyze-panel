@@ -18,11 +18,13 @@ import com.hankabakc.analyzepanel.psychtest.dto.PsychTestResultResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.PsychTestScaleInfoDto;
 import com.hankabakc.analyzepanel.psychtest.dto.PsychTestSubmitResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.SubmitPsychTestRequest;
+import com.hankabakc.analyzepanel.psychtest.dto.UnseenPsychTestCountsResponse;
 import com.hankabakc.analyzepanel.psychtest.entity.BourdonResponse;
 import com.hankabakc.analyzepanel.psychtest.entity.PsychTestAssignment;
 import com.hankabakc.analyzepanel.psychtest.entity.PsychTestResponse;
 import com.hankabakc.analyzepanel.psychtest.entity.PsychTestStatus;
 import com.hankabakc.analyzepanel.psychtest.repository.BourdonResponseRepository;
+import com.hankabakc.analyzepanel.psychtest.repository.PsychResultViewRepository;
 import com.hankabakc.analyzepanel.psychtest.repository.PsychTestAssignmentRepository;
 import com.hankabakc.analyzepanel.psychtest.repository.PsychTestResponseRepository;
 import org.springframework.http.HttpStatus;
@@ -35,6 +37,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,6 +61,7 @@ public class PsychTestService {
     private final PsychTestAssignmentRepository assignmentRepository;
     private final PsychTestResponseRepository responseRepository;
     private final BourdonResponseRepository bourdonResponseRepository;
+    private final PsychResultViewRepository psychResultViewRepository;
     private final AppUserRepository appUserRepository;
     private final MembershipService membershipService;
     private final SecurityUtils securityUtils;
@@ -69,6 +73,7 @@ public class PsychTestService {
     public PsychTestService(PsychTestAssignmentRepository assignmentRepository,
                             PsychTestResponseRepository responseRepository,
                             BourdonResponseRepository bourdonResponseRepository,
+                            PsychResultViewRepository psychResultViewRepository,
                             AppUserRepository appUserRepository,
                             MembershipService membershipService,
                             SecurityUtils securityUtils,
@@ -79,6 +84,7 @@ public class PsychTestService {
         this.assignmentRepository = assignmentRepository;
         this.responseRepository = responseRepository;
         this.bourdonResponseRepository = bourdonResponseRepository;
+        this.psychResultViewRepository = psychResultViewRepository;
         this.appUserRepository = appUserRepository;
         this.membershipService = membershipService;
         this.securityUtils = securityUtils;
@@ -601,6 +607,92 @@ public class PsychTestService {
 
         List<PsychTestAssignment> assignments = assignmentRepository.findAllByStudentIdOrderByAssignedAtDesc(studentId);
         return mapToResultResponses(assignments);
+    }
+
+    /**
+     * getUnseenCounts: Çağıran kullanıcının (öğretmen veya yönetici) henüz görmediği tamamlanmış
+     * psikolojik test sayılarını tek sorguda döner (T-062, ENG-06).
+     * - Öğrenci: 403 Forbidden
+     * - Öğretmen: Yalnızca eşleştiği öğrenciler için görülmemiş tamamlanmış test sayıları ({studentId: adet}) ve toplamı
+     * - Yönetici: Sistemdeki tüm öğrenciler için görülmemiş tamamlanmış test sayıları ({studentId: adet}) ve toplamı
+     *
+     * @return UnseenPsychTestCountsResponse (toplam görülmemiş ve öğrenci bazlı sayılar)
+     */
+    @Transactional(readOnly = true)
+    public UnseenPsychTestCountsResponse getUnseenCounts() {
+        AppUser currentUser = securityUtils.getCurrentUser();
+        if (currentUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
+        }
+
+        if (currentUser.getRole() == UserRole.STUDENT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Öğrenciler sayım bilgisine erişemez.");
+        }
+
+        Map<String, Long> studentCounts = new LinkedHashMap<>();
+        long totalUnseen = 0L;
+
+        if (currentUser.getRole() == UserRole.TEACHER) {
+            List<Object[]> rows = psychResultViewRepository.countUnseenCompletedForTeacher(currentUser.getId());
+            for (Object[] row : rows) {
+                UUID studentId = (UUID) row[0];
+                long count = ((Number) row[1]).longValue();
+                studentCounts.put(studentId.toString(), count);
+                totalUnseen += count;
+            }
+        } else if (currentUser.getRole() == UserRole.MANAGER) {
+            List<Object[]> rows = psychResultViewRepository.countUnseenCompletedForManager(currentUser.getId());
+            for (Object[] row : rows) {
+                UUID studentId = (UUID) row[0];
+                long count = ((Number) row[1]).longValue();
+                studentCounts.put(studentId.toString(), count);
+                totalUnseen += count;
+            }
+        } else {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu işlem için yetkiniz bulunmamaktadır.");
+        }
+
+        return new UnseenPsychTestCountsResponse(totalUnseen, studentCounts);
+    }
+
+    /**
+     * markResultsAsSeen: Belirli bir öğrencinin veya tüm öğrencilerin test sonuçlarını çağıran kullanıcı
+     * için görüldü olarak işaretler (T-062).
+     * - Öğrenci: 403 Forbidden
+     * - Öğretmen: Yalnızca eşleştiği öğrencinin sonuçlarını görüldü yapabilir (studentId zorunlu, eşleşmemişse 403)
+     * - Yönetici: Belirli bir öğrencinin veya (studentId null ise) tüm öğrencilerin sonuçlarını görüldü yapabilir
+     * - Mükerrer çağrılarda ilk damga korunur (ON CONFLICT DO NOTHING).
+     *
+     * @param studentId Görüldü yapılacak öğrenci kimliği
+     */
+    @Transactional
+    public void markResultsAsSeen(UUID studentId) {
+        AppUser currentUser = securityUtils.getCurrentUser();
+        if (currentUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
+        }
+
+        if (currentUser.getRole() == UserRole.STUDENT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Öğrenciler görüldü işlemi yapamaz.");
+        }
+
+        if (currentUser.getRole() == UserRole.TEACHER) {
+            if (studentId == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Öğrenci kimliği belirtilmelidir.");
+            }
+            if (!membershipService.isTeacherOfStudent(currentUser.getId(), studentId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu öğrencinin test sonuçlarını görüldü olarak işaretleme yetkiniz yok.");
+            }
+            psychResultViewRepository.markStudentResultsAsSeen(studentId, currentUser.getId());
+        } else if (currentUser.getRole() == UserRole.MANAGER) {
+            if (studentId != null) {
+                psychResultViewRepository.markStudentResultsAsSeen(studentId, currentUser.getId());
+            } else {
+                psychResultViewRepository.markAllCompletedResultsAsSeen(currentUser.getId());
+            }
+        } else {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu işlem için yetkiniz bulunmamaktadır.");
+        }
     }
 
     /**

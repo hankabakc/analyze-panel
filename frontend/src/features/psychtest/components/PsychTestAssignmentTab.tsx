@@ -9,19 +9,25 @@ import {
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { renderStaiLevelBadge, StaiExplanationNote } from "./StaiLevel";
+import { StaiLevelBadge, StaiExplanationNote } from "./StaiLevel";
 
 interface PsychTestAssignmentTabProps {
   students: User[];
+  unseenCount?: number;
+  onSeen?: () => void;
 }
 
 type StudentPsychStatus = "NOT_ASSIGNED" | "PENDING" | "COMPLETED";
 
 /**
  * PsychTestAssignmentTab: Yöneticinin öğrencilere STAI ve Bourdon testleri atamasını
- * ve sonuçlarını incelemesini sağlayan arayüz bileşeni (T-052B / T-052D / T-053C).
+ * ve sonuçlarını incelemesini sağlayan arayüz bileşeni (T-052B / T-052D / T-053C / T-062).
  */
-export default function PsychTestAssignmentTab({ students }: PsychTestAssignmentTabProps) {
+export default function PsychTestAssignmentTab({
+  students,
+  unseenCount = 0,
+  onSeen,
+}: PsychTestAssignmentTabProps) {
   // T-052D: Sekme Seçimi ("ASSIGN": Öğrencilere Test Ata, "RESULTS": Ölçek Sonuçları ve Puanlar)
   const [activeSubTab, setActiveSubTab] = useState<"ASSIGN" | "RESULTS">("ASSIGN");
   const [searchQuery, setSearchQuery] = useState("");
@@ -31,6 +37,22 @@ export default function PsychTestAssignmentTab({ students }: PsychTestAssignment
   const [isLoadingResults, setIsLoadingResults] = useState(true);
   const [testResults, setTestResults] = useState<PsychTestResultDto[]>([]);
   const [skippedStudentNames, setSkippedStudentNames] = useState<string[]>([]);
+
+  // T-062: Ölçek sonuçları sekmesi açılınca görüldü olarak işaretler ve rozeti sıfırlar
+  const handleOpenResultsTab = () => {
+    setActiveSubTab("RESULTS");
+    if (unseenCount > 0) {
+      psychTestsApi.markResultsSeen().catch(() => {});
+      onSeen?.();
+    }
+  };
+
+  useEffect(() => {
+    if (activeSubTab === "RESULTS" && unseenCount > 0) {
+      psychTestsApi.markResultsSeen().catch(() => {});
+      onSeen?.();
+    }
+  }, [activeSubTab, unseenCount, onSeen]);
 
   // T-053C: Yönetici Bourdon Detay Modalı State'leri
   const [selectedBourdonDetail, setSelectedBourdonDetail] = useState<BourdonResultDto | null>(null);
@@ -228,7 +250,7 @@ export default function PsychTestAssignmentTab({ students }: PsychTestAssignment
         <button
           type="button"
           data-testid="psych-subtab-results"
-          onClick={() => setActiveSubTab("RESULTS")}
+          onClick={handleOpenResultsTab}
           className={`tap-44 min-h-[44px] px-6 py-3 rounded-2xl font-black text-xs uppercase tracking-wider transition-all flex items-center gap-2.5 ${
             activeSubTab === "RESULTS"
               ? "bg-purple-600 text-white shadow-lg shadow-purple-200 ring-2 ring-purple-600/20"
@@ -237,6 +259,15 @@ export default function PsychTestAssignmentTab({ students }: PsychTestAssignment
         >
           <Brain className="h-4 w-4" />
           <span>Ölçek Sonuçları ve Puanlar</span>
+          {unseenCount > 0 && (
+            <span
+              data-testid="psych-unseen-badge"
+              className="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-600 text-white animate-pulse"
+              aria-label={`${unseenCount} yeni sonuç`}
+            >
+              {unseenCount}
+            </span>
+          )}
           {testResults.length > 0 && (
             <span
               data-testid="psych-results-count-badge"
@@ -690,11 +721,11 @@ export default function PsychTestAssignmentTab({ students }: PsychTestAssignment
                                 >
                                   <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs inline-flex items-center gap-1.5">
                                     Durumluk: <strong data-testid="manager-state-score" className="text-slate-900">{result.stateScore ?? "-"}</strong>
-                                    {renderStaiLevelBadge(result.stateLevel, `manager-state-level-${result.id}`)}
+                                    <StaiLevelBadge level={result.stateLevel} testIdPrefix={`manager-state-level-${result.id}`} />
                                   </span>
                                   <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs inline-flex items-center gap-1.5">
                                     Sürekli: <strong data-testid="manager-trait-score" className="text-slate-900">{result.traitScore ?? "-"}</strong>
-                                    {renderStaiLevelBadge(result.traitLevel, `manager-trait-level-${result.id}`)}
+                                    <StaiLevelBadge level={result.traitLevel} testIdPrefix={`manager-trait-level-${result.id}`} />
                                   </span>
                                 </div>
                               )

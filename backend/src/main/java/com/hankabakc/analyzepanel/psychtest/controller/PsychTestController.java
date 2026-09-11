@@ -6,11 +6,13 @@ import com.hankabakc.analyzepanel.psychtest.dto.AssignPsychTestResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.BourdonResultResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.BourdonStartResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.BourdonSubmissionRequest;
+import com.hankabakc.analyzepanel.psychtest.dto.MarkPsychResultsSeenRequest;
 import com.hankabakc.analyzepanel.psychtest.dto.MyPsychTestAssignmentResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.PsychTestResultResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.PsychTestScaleInfoDto;
 import com.hankabakc.analyzepanel.psychtest.dto.PsychTestSubmitResponse;
 import com.hankabakc.analyzepanel.psychtest.dto.SubmitPsychTestRequest;
+import com.hankabakc.analyzepanel.psychtest.dto.UnseenPsychTestCountsResponse;
 import com.hankabakc.analyzepanel.psychtest.service.PsychTestService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -160,4 +162,34 @@ public class PsychTestController {
         List<PsychTestResultResponse> results = psychTestService.getStudentResults(studentId);
         return ResponseEntity.ok(ApiResponse.success(results, "Öğrenci test sonuçları başarıyla getirildi."));
     }
+
+    /**
+     * GET /api/v1/psych-tests/unseen-counts
+     * Öğretmen veya yöneticinin henüz görmediği tamamlanmış test sayılarını döner (T-062).
+     * - Yan etki üretmez (ENG-07 §1.1).
+     * - Tek sorgu ile N+1 olmadan çalışır (ENG-06).
+     * - Öğrenci erişemez (403).
+     */
+    @GetMapping("/unseen-counts")
+    public ResponseEntity<ApiResponse<UnseenPsychTestCountsResponse>> getUnseenCounts() {
+        UnseenPsychTestCountsResponse response = psychTestService.getUnseenCounts();
+        return ResponseEntity.ok(ApiResponse.success(response, "Görülmemiş test sayıları başarıyla getirildi."));
+    }
+
+    /**
+     * POST /api/v1/psych-tests/results/mark-seen
+     * Tamamlanmış test sonuçlarını çağıran kullanıcı için görüldü olarak işaretler (T-062).
+     * - Öğretmen yalnızca eşleştiği öğrencinin sonuçlarını işaretleyebilir (studentId zorunlu, eşleşmemişse 403).
+     * - Yönetici öğrenci bazında veya (studentId boşsa) tüm sonuçları işaretleyebilir.
+     * - Öğrenci erişemez (403).
+     * - Mükerrer çağrılarda ilk damga korunur (ON CONFLICT DO NOTHING).
+     */
+    @PostMapping("/results/mark-seen")
+    public ResponseEntity<ApiResponse<Void>> markResultsAsSeen(
+            @RequestBody(required = false) MarkPsychResultsSeenRequest request) {
+        UUID studentId = request != null ? request.studentId() : null;
+        psychTestService.markResultsAsSeen(studentId);
+        return ResponseEntity.ok(ApiResponse.success(null, "Test sonuçları görüldü olarak işaretlendi."));
+    }
 }
+
