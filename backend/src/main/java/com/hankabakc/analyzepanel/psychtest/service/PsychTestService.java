@@ -333,15 +333,13 @@ public class PsychTestService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu test daha önce tamamlanmıştır.");
         }
 
-        if (assignment.getStatus() == PsychTestStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Test zaten başlatılmıştır ve devam etmektedir. Lütfen açık olan testi tamamlayınız.");
-        }
-
         if (assignment.getStatus() == PsychTestStatus.PENDING) {
             assignment.setStatus(PsychTestStatus.IN_PROGRESS);
             assignment.setStartedAt(Instant.now());
             assignmentRepository.save(assignment);
         }
+        // T-053F / APP-01 §2.1: IN_PROGRESS durumunda test reddedilmez; aynı ızgarayı ve ilk started_at damgasını döndürür.
+        // Saat sıfırlanmaz, istemci kalan süreyi sunucudaki started_at damgasından hesaplar.
 
         return new BourdonStartResponse(
                 assignment.getId(),

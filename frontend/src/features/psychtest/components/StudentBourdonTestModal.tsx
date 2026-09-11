@@ -14,6 +14,7 @@ import { Card } from "@/components/ui/card";
 
 interface StudentBourdonTestModalProps {
   assignmentId: string;
+  assignmentStatus?: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
   testCode?: string;
   testTitle?: string;
   isOpen: boolean;
@@ -25,16 +26,17 @@ type ModalPhase = "INTRO" | "ACTIVE" | "COMPLETED";
 
 /**
  * StudentBourdonTestModal: Öğrencinin kendisine atanan Bourdon Dikkat Testi'ni
- * 3 dakikalık süre kısıtlaması altında harf ızgarası üzerinde işaretlemesini sağlayan modal bileşeni (T-053B).
+ * 3 dakikalık süre kısıtlaması altında harf ızgarası üzerinde işaretlemesini sağlayan modal bileşeni (T-053B / T-053F).
  * 
  * Kurallar ve Güvenlik:
- * - APP-01 §2.1: İş kuralı ve 185 saniyelik süre sınırı sunucuda denetlenir; istemci sayacı gösterimdir.
+ * - APP-01 §2.1: İş kuralı ve 185 saniyelik süre sınırı sunucuda denetlenir; yarıda kalan testte saat sıfırlanmaz.
  * - APP-03 §4: Öğrenciye teslim sonrasında KESİNLİKLE hiçbir puan veya doğru/yanlış sayısı gösterilmez.
- * - IST-02 §1.1 / §3.1: 375×812 px mobil ekranda 0 px yatay taşma; harf ızgarası kendi konteynerinde kaydırılır.
+ * - IST-02 §1.1 / §3.1: 375×812 px mobil ekranda 0 px yatay taşma; harf hücreleri gerçek en az 44×44 px boyuttadır.
  * - IST-02 §4.2: Sayaç, durum rozetleri ve bildirimler net Türkçe sunulur.
  */
 export function StudentBourdonTestModal({
   assignmentId,
+  assignmentStatus,
   testTitle = "Bourdon Dikkat Testi",
   isOpen,
   onClose,
@@ -47,6 +49,28 @@ export function StudentBourdonTestModal({
   const [isStarting, setIsStarting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+
+  const isContinuing = assignmentStatus === "IN_PROGRESS";
+
+  // Dokunarak kaydırma ile harf işaretlemeyi ayıran kancalar (IST-02 §3.1)
+  const touchStartPos = useRef<{ x: number; y: number } | null>(null);
+  const isDraggingRef = useRef(false);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length > 0) {
+      touchStartPos.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }
+    isDraggingRef.current = false;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!touchStartPos.current || e.touches.length === 0) return;
+    const dx = Math.abs(e.touches[0].clientX - touchStartPos.current.x);
+    const dy = Math.abs(e.touches[0].clientY - touchStartPos.current.y);
+    if (dx > 8 || dy > 8) {
+      isDraggingRef.current = true;
+    }
+  };
 
   // Otomatik teslimatın yalnızca bir kez çalışmasını güvenceye alan kilit
   const hasSubmittedRef = useRef(false);
@@ -62,9 +86,10 @@ export function StudentBourdonTestModal({
     setIsSubmitting(false);
     setServerError(null);
     hasSubmittedRef.current = false;
+    isDraggingRef.current = false;
   }, [isOpen]);
 
-  // Testi başlatma ucu çağrısı
+  // Testi başlatma veya devam ettirme ucu çağrısı (T-053F / APP-01 §2.1)
   const handleStartTest = async () => {
     setIsStarting(true);
     setServerError(null);
@@ -73,8 +98,24 @@ export function StudentBourdonTestModal({
       if (res.data?.success && res.data?.data) {
         const data = res.data.data;
         setStartData(data);
-        setTimeLeft(data.durationSeconds || 180);
+
+        // APP-01 §2.1: Kalan süre sunucudaki startedAt damgasından hesaplanır (saat sıfırlanmaz)
+        const startedTime = new Date(data.startedAt).getTime();
+        const now = Date.now();
+        const elapsedSeconds = Math.max(0, Math.floor((now - startedTime) / 1000));
+        const totalDuration = data.durationSeconds || 180;
+        const remaining = Math.max(0, totalDuration - elapsedSeconds);
+
+        setTimeLeft(remaining);
         setPhase("ACTIVE");
+
+        if (remaining <= 0) {
+          toast.warning("Test süreniz dolmuştur. Yanıtlarınız teslim ediliyor...");
+          // Hemen teslim et
+          setTimeout(() => {
+            submitTest();
+          }, 100);
+        }
       } else {
         const msg = res.data?.message || "Test başlatılamadı.";
         setServerError(msg);
@@ -104,6 +145,15 @@ export function StudentBourdonTestModal({
       }
       return next;
     });
+  };
+
+  // Hücre tıklama olayı (kaydırma hareketiyle tıklamayı ayırt eder - IST-02 §3.1)
+  const handleCellClick = (row: number, col: number) => {
+    if (isDraggingRef.current) {
+      isDraggingRef.current = false;
+      return;
+    }
+    handleToggleCell(row, col);
   };
 
   // Teslim etme işlemi (manuel veya otomatik)
@@ -253,6 +303,18 @@ export function StudentBourdonTestModal({
                 </div>
               </div>
 
+              {isContinuing && (
+                <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3 text-amber-800 text-xs font-medium">
+                  <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-amber-900">Yarıda Kalan Teste Devam Ediliyor</p>
+                    <p className="mt-0.5 text-amber-800/90">
+                      Bu test daha önce başlatılmıştır. Süreniz ilk başladığınız andan itibaren işlemeye devam etmektedir. Kapatmadan önceki işaretlerin kaybolacağını unutmayınız.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="p-4 sm:p-5 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs text-slate-600 space-y-2">
                 <p className="font-bold text-slate-800">📌 Nasıl Çözülür?</p>
                 <ul className="list-disc list-inside space-y-1 text-[11px] sm:text-xs">
@@ -274,11 +336,11 @@ export function StudentBourdonTestModal({
                   {isStarting ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Test Başlatılıyor...</span>
+                      <span>{isContinuing ? "Test Yükleniyor..." : "Test Başlatılıyor..."}</span>
                     </>
                   ) : (
                     <>
-                      <span>Testi Başlat</span>
+                      <span>{isContinuing ? "Teste Devam Et" : "Testi Başlat"}</span>
                       <ChevronRight className="h-4 w-4" />
                     </>
                   )}
@@ -291,8 +353,8 @@ export function StudentBourdonTestModal({
           {phase === "ACTIVE" && startData && (
             <div className="space-y-4">
               
-              {/* SAYAÇ VE KONTROL BARI */}
-              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 sm:p-4 bg-slate-900 text-white rounded-2xl sm:rounded-3xl shadow-md">
+              {/* SAYAÇ VE KONTROL BARI (Sticky: Izgara kaydırılırken her zaman ekranda görünür) */}
+              <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 p-3.5 sm:p-4 bg-slate-900 text-white rounded-2xl sm:rounded-3xl shadow-lg">
                 
                 {/* Sol: Geri Sayım Sayacı */}
                 <div className="flex items-center gap-3">
@@ -356,23 +418,23 @@ export function StudentBourdonTestModal({
                 </div>
               </div>
 
-              {/* HARF IZGARASI (30 SATIR × 22 SÜTUN) */}
+              {/* HARF IZGARASI (30 SATIR × 22 SÜTUN) (IST-02 §3.1: En az 44×44 px hücreler) */}
               <div className="p-2 sm:p-4 bg-slate-50 border border-slate-200/80 rounded-2xl sm:rounded-3xl shadow-inner">
                 <div className="overflow-x-auto overflow-y-auto max-h-[55vh] sm:max-h-[60vh] custom-scrollbar touch-pan-x pr-1">
-                  <div className="inline-block min-w-full space-y-1.5 sm:space-y-2">
+                  <div className="inline-block min-w-full space-y-2">
                     {startData.grid.map((rowStr, rowIdx) => (
                       <div
                         key={rowIdx}
                         data-testid={`bourdon-row-${rowIdx}`}
-                        className="flex items-center gap-1 sm:gap-1.5"
+                        className="flex items-center gap-1.5"
                       >
                         {/* Satır Numarası */}
-                        <div className="w-6 sm:w-8 shrink-0 text-center text-[10px] sm:text-xs font-black text-slate-400 select-none">
+                        <div className="w-8 min-w-[32px] shrink-0 text-center text-xs font-black text-slate-400 select-none">
                           {rowIdx + 1}
                         </div>
 
-                        {/* Harf Butonları */}
-                        <div className="flex items-center gap-1 sm:gap-1.5">
+                        {/* Harf Butonları (IST-02 §3.1: 44×44 px gerçek dokunma boyutu) */}
+                        <div className="flex items-center gap-1.5">
                           {rowStr.split("").map((letter, colIdx) => {
                             const key = `${rowIdx}-${colIdx}`;
                             const isMarked = markedKeys.has(key);
@@ -383,8 +445,10 @@ export function StudentBourdonTestModal({
                                 type="button"
                                 data-testid={`cell-${rowIdx}-${colIdx}`}
                                 data-selected={isMarked ? "true" : "false"}
-                                onClick={() => handleToggleCell(rowIdx, colIdx)}
-                                className={`w-7 h-8 sm:w-8 sm:h-9 flex items-center justify-center rounded-lg sm:rounded-xl text-sm sm:text-base font-black transition-all select-none focus:outline-none cursor-pointer ${
+                                onClick={() => handleCellClick(rowIdx, colIdx)}
+                                onTouchStart={handleTouchStart}
+                                onTouchMove={handleTouchMove}
+                                className={`w-[44px] h-[44px] min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center rounded-xl text-base font-black transition-all select-none focus:outline-none cursor-pointer ${
                                   isMarked
                                     ? "bg-cyan-600 text-white shadow-md ring-2 ring-cyan-400 ring-offset-1 scale-105 z-10"
                                     : "bg-white hover:bg-slate-200/80 text-slate-700 border border-slate-200/90 hover:border-slate-300 shadow-2xs"
@@ -403,7 +467,7 @@ export function StudentBourdonTestModal({
               </div>
 
               <p className="text-[10px] text-slate-400 font-bold text-center">
-                İpucu: Harfe dokunarak işaretleyebilir, tekrar dokunarak işareti kaldırabilirsiniz.
+                İpucu: Harfe dokunarak işaretleyebilir, tekrar dokunarak işareti kaldırabilirsiniz. Izgara yatay ve dikey kaydırılabilir.
               </p>
             </div>
           )}

@@ -348,7 +348,7 @@ export interface MyPsychTestAssignmentDto {
   id: string;
   testCode: string;
   testTitle: string;
-  status: 'PENDING' | 'COMPLETED';
+  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
   assignedAt: string;
   completedAt: string | null;
 }

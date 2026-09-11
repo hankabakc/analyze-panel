@@ -235,15 +235,24 @@ public class BourdonTestIntegrationTest {
     }
 
     @Test
-    @DisplayName("Kriter 3: Devam eden (IN_PROGRESS) atamada start tekrar çağrıldığında 400 Bad Request dönmelidir")
-    void testStartBourdonTest_AlreadyInProgress_Rejected() throws Exception {
-        PsychTestAssignment assignment = createInProgressAssignment(studentUser.getId(), Instant.now().minusSeconds(10));
+    @DisplayName("T-053F / APP-01 §2.1: Devam eden (IN_PROGRESS) atamada start çağrıldığında aynı started_at ve ızgara dönmeli, saat sıfırlanmamalıdır")
+    void testStartBourdonTest_AlreadyInProgress_ReturnsSameStartedAtAndGrid() throws Exception {
+        Instant originalStartedAt = Instant.now().minusSeconds(45).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        PsychTestAssignment assignment = createInProgressAssignment(studentUser.getId(), originalStartedAt);
 
         mockMvc.perform(post("/api/v1/psych-tests/assignments/" + assignment.getId() + "/start")
                         .with(csrf())
                         .with(user(studentUser.getEmail()).roles("STUDENT")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("Test zaten başlatılmıştır ve devam etmektedir")));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.assignmentId").value(assignment.getId().toString()))
+                .andExpect(jsonPath("$.data.startedAt").value(originalStartedAt.toString()))
+                .andExpect(jsonPath("$.data.durationSeconds").value(180))
+                .andExpect(jsonPath("$.data.grid", hasSize(30)));
+
+        PsychTestAssignment updated = assignmentRepository.findById(assignment.getId()).orElseThrow();
+        assertEquals(PsychTestStatus.IN_PROGRESS, updated.getStatus());
+        assertEquals(originalStartedAt.toEpochMilli(), updated.getStartedAt().toEpochMilli());
     }
 
     @Test
