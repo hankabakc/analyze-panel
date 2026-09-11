@@ -2,13 +2,7 @@ import { AuthProvider } from './lib/auth-provider';
 import { useAuth } from './lib/auth-context';
 import { MustChangePasswordScreen } from './features/auth/components/MustChangePasswordScreen';
 import { ChangePasswordScreen } from './features/auth/components/ChangePasswordScreen';
-import ManagerDashboard from './pages/ManagerDashboard';
-import TeacherDashboard from './pages/TeacherDashboard';
-import StudentDashboard from './pages/StudentDashboard';
-import AnalysisDetail from './pages/AnalysisDetail';
-import CumulativeAnalysis from './pages/CumulativeAnalysis';
-import LeaderboardPage from './pages/LeaderboardPage';
-import ReportsPage from './pages/ReportsPage';
+import { lazy, Suspense } from 'react';
 import { PublicSite } from './features/site/PublicSite';
 import HomePage from './features/site/pages/HomePage';
 import FeaturesPage from './features/site/pages/FeaturesPage';
@@ -21,6 +15,16 @@ import { Toaster } from 'sonner';
 import { confirmLeave } from './lib/unsavedChanges';
 import { LogOut, LayoutDashboard, Settings, User, Trophy, FileBarChart2 } from 'lucide-react';
 import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
+
+// IST-03 §3: Panel sayfaları rota bazlı ayrı parçalara bölünür ve açıldıklarında yüklenir; karşılama sitesine
+// gelen ziyaretçi panel kodunu (grafik kitaplığı dahil) indirmez (T-066).
+const ManagerDashboard = lazy(() => import('./pages/ManagerDashboard'));
+const TeacherDashboard = lazy(() => import('./pages/TeacherDashboard'));
+const StudentDashboard = lazy(() => import('./pages/StudentDashboard'));
+const AnalysisDetail = lazy(() => import('./pages/AnalysisDetail'));
+const CumulativeAnalysis = lazy(() => import('./pages/CumulativeAnalysis'));
+const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
+const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 
 /**
  * Oturum gerektiren panel adresleri. Oturumsuz ziyaretçi bunlara girerse giriş ekranına yönlenir (S-026).
@@ -46,6 +50,16 @@ function LoadingScreen() {
     <div className="h-screen w-full flex flex-col items-center justify-center gap-6 bg-[#F8FAFC]">
       <div className="w-12 h-12 border-[6px] border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
       <p className="text-[10px] font-black uppercase tracking-[0.4em] text-slate-400">Sistem Yükleniyor</p>
+    </div>
+  );
+}
+
+/** PageLoading: Panel sayfasının kod parçası yüklenirken içerik alanında gösterilir (T-066). */
+function PageLoading() {
+  return (
+    <div role="status" className="flex justify-center py-32">
+      <div className="w-10 h-10 border-[5px] border-cyan-500 border-t-transparent rounded-full animate-spin" aria-hidden="true"></div>
+      <span className="sr-only">Sayfa yükleniyor</span>
     </div>
   );
 }
@@ -112,7 +126,9 @@ function AppShell() {
       </nav>
 
       <main className="flex-1 container mx-auto py-6 sm:py-10 lg:py-16 px-4 sm:px-8 lg:px-12 pb-24 lg:pb-16">
-        <Outlet />
+        <Suspense fallback={<PageLoading />}>
+          <Outlet />
+        </Suspense>
       </main>
 
       {/* Mobil Alt Gezinti Çubuğu (Bottom Navigation Bar - IST-02 §1.1 / T-048) */}
