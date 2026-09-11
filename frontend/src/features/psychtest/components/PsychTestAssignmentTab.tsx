@@ -17,6 +17,45 @@ interface PsychTestAssignmentTabProps {
 type StudentPsychStatus = "NOT_ASSIGNED" | "PENDING" | "COMPLETED";
 
 /**
+ * renderStaiLevelBadge: Sunucudan gelen kaygı seviyesine göre renkli rozet çizer (T-061 / S-024).
+ * APP-01 §2.1: İstemcide puan karşılaştırması yapılmaz, yalnızca sunucunun seviye alanı kullanılır.
+ */
+function renderStaiLevelBadge(level?: 'LOW' | 'MEDIUM' | 'HIGH' | null, testIdPrefix = 'stai-level') {
+  if (!level) return null;
+  switch (level) {
+    case 'LOW':
+      return (
+        <span
+          data-testid={`${testIdPrefix}-low`}
+          className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold"
+        >
+          Düşük
+        </span>
+      );
+    case 'MEDIUM':
+      return (
+        <span
+          data-testid={`${testIdPrefix}-medium`}
+          className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold"
+        >
+          Orta
+        </span>
+      );
+    case 'HIGH':
+      return (
+        <span
+          data-testid={`${testIdPrefix}-high`}
+          className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold"
+        >
+          Yüksek
+        </span>
+      );
+    default:
+      return null;
+  }
+}
+
+/**
  * PsychTestAssignmentTab: Yöneticinin öğrencilere STAI ve Bourdon testleri atamasını
  * ve sonuçlarını incelemesini sağlayan arayüz bileşeni (T-052B / T-052D / T-053C).
  */
@@ -521,12 +560,21 @@ export default function PsychTestAssignmentTab({ students }: PsychTestAssignment
               </div>
             </div>
 
-            {/* GİZLİLİK VE KURAL NOTU (APP-03 §5, S-020) */}
-            <div className="mt-6 pt-6 border-t border-slate-100 flex items-start gap-3 text-slate-500 text-xs">
+            {/* GİZLİLİK VE STAI AÇIKLAMA NOTU (APP-03 §4, S-024) */}
+            <div className="mt-6 pt-6 border-t border-slate-100 flex items-start gap-3 text-slate-600 text-xs">
               <Info className="h-4 w-4 text-purple-600 shrink-0 mt-0.5" />
-              <p className="leading-relaxed">
-                <strong className="text-slate-700">Ölçek Değerlendirme Standardı (APP-03 §5, S-020):</strong> STAI ölçek puan aralığı 20–80 arasındadır. Yüksek puan yüksek kaygı düzeyini gösterir. Sonuçlar karne analizi ve liderlik panosundan tamamen izoledir.
-              </p>
+              <div className="space-y-1.5 leading-relaxed">
+                <p>
+                  <strong className="text-slate-700">Durumluk:</strong> Öğrencinin testi doldurduğu andaki kaygısı; o güne göre değişebilir. <strong className="text-slate-700">Sürekli:</strong> Öğrencinin genel kaygı eğilimi; daha kalıcıdır. Puan aralığı 20–80.
+                </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] pt-1 border-t border-slate-100 text-slate-500">
+                  <span><strong className="text-emerald-700">Düşük:</strong> Kaygı düzeyi düşük.</span>
+                  <span>•</span>
+                  <span><strong className="text-amber-700">Orta:</strong> Kaygı düzeyi orta; sınav döneminde takip edilebilir.</span>
+                  <span>•</span>
+                  <span><strong className="text-rose-700">Yüksek:</strong> Kaygı düzeyi yüksek; rehber öğretmenle görüşülmesi önerilir.</span>
+                </div>
+              </div>
             </div>
           </Card>
 
@@ -690,13 +738,15 @@ export default function PsychTestAssignmentTab({ students }: PsychTestAssignment
                               ) : (
                                 <div
                                   data-testid={`manager-scores-${result.id}`}
-                                  className="inline-flex items-center gap-2 font-mono font-bold text-slate-900"
+                                  className="inline-flex flex-wrap items-center gap-2 font-mono font-bold text-slate-900"
                                 >
-                                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs">
+                                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs inline-flex items-center gap-1.5">
                                     Durumluk: <strong data-testid="manager-state-score" className="text-slate-900">{result.stateScore ?? "-"}</strong>
+                                    {renderStaiLevelBadge(result.stateLevel, `manager-state-level-${result.id}`)}
                                   </span>
-                                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs">
+                                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs inline-flex items-center gap-1.5">
                                     Sürekli: <strong data-testid="manager-trait-score" className="text-slate-900">{result.traitScore ?? "-"}</strong>
+                                    {renderStaiLevelBadge(result.traitLevel, `manager-trait-level-${result.id}`)}
                                   </span>
                                 </div>
                               )

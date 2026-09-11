@@ -25,6 +25,45 @@ interface BulkUploadItem {
 }
 
 /**
+ * renderStaiLevelBadge: Sunucudan gelen kaygı seviyesine göre renkli rozet çizer (T-061 / S-024).
+ * APP-01 §2.1: İstemcide puan karşılaştırması yapılmaz, yalnızca sunucunun seviye alanı kullanılır.
+ */
+function renderStaiLevelBadge(level?: 'LOW' | 'MEDIUM' | 'HIGH' | null, testIdPrefix = 'stai-level') {
+  if (!level) return null;
+  switch (level) {
+    case 'LOW':
+      return (
+        <span
+          data-testid={`${testIdPrefix}-low`}
+          className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold"
+        >
+          Düşük
+        </span>
+      );
+    case 'MEDIUM':
+      return (
+        <span
+          data-testid={`${testIdPrefix}-medium`}
+          className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold"
+        >
+          Orta
+        </span>
+      );
+    case 'HIGH':
+      return (
+        <span
+          data-testid={`${testIdPrefix}-high`}
+          className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold"
+        >
+          Yüksek
+        </span>
+      );
+    default:
+      return null;
+  }
+}
+
+/**
  * TeacherDashboard: Otonom analiz, tekil rapor ve toplu karne yükleme merkezi.
  */
 export default function TeacherDashboard() {
@@ -1503,23 +1542,39 @@ export default function TeacherDashboard() {
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                       <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
                                         <span className="text-xs font-medium text-slate-500">Durumluk Kaygı Puanı</span>
-                                        <span data-testid="state-score-value" className="text-2xl font-black text-slate-900 mt-1">
-                                          {result.stateScore ?? '-'}
-                                        </span>
+                                        <div className="flex items-center gap-2.5 mt-1">
+                                          <span data-testid="state-score-value" className="text-2xl font-black text-slate-900">
+                                            {result.stateScore ?? '-'}
+                                          </span>
+                                          {renderStaiLevelBadge(result.stateLevel, `teacher-state-level-${result.id}`)}
+                                        </div>
                                       </div>
                                       <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-center">
                                         <span className="text-xs font-medium text-slate-500">Sürekli Kaygı Puanı</span>
-                                        <span data-testid="trait-score-value" className="text-2xl font-black text-slate-900 mt-1">
-                                          {result.traitScore ?? '-'}
-                                        </span>
+                                        <div className="flex items-center gap-2.5 mt-1">
+                                          <span data-testid="trait-score-value" className="text-2xl font-black text-slate-900">
+                                            {result.traitScore ?? '-'}
+                                          </span>
+                                          {renderStaiLevelBadge(result.traitLevel, `teacher-trait-level-${result.id}`)}
+                                        </div>
                                       </div>
                                     </div>
 
-                                    <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-100 text-xs text-blue-800 flex items-start gap-2.5">
+                                    {/* GİZLİLİK VE STAI AÇIKLAMA NOTU (APP-03 §4, S-024) */}
+                                    <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-100 text-xs text-blue-900 flex items-start gap-2.5">
                                       <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
-                                      <p className="leading-relaxed">
-                                        STAI ölçek puan aralığı 20–80 arasındadır. Yüksek puan yüksek kaygı düzeyini gösterir.
-                                      </p>
+                                      <div className="space-y-1.5 leading-relaxed text-slate-600">
+                                        <p>
+                                          <strong className="text-slate-700">Durumluk:</strong> Öğrencinin testi doldurduğu andaki kaygısı; o güne göre değişebilir. <strong className="text-slate-700">Sürekli:</strong> Öğrencinin genel kaygı eğilimi; daha kalıcıdır. Puan aralığı 20–80.
+                                        </p>
+                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] pt-1.5 border-t border-blue-100 text-slate-500">
+                                          <span><strong className="text-emerald-700">Düşük:</strong> Kaygı düzeyi düşük.</span>
+                                          <span>•</span>
+                                          <span><strong className="text-amber-700">Orta:</strong> Kaygı düzeyi orta; sınav döneminde takip edilebilir.</span>
+                                          <span>•</span>
+                                          <span><strong className="text-rose-700">Yüksek:</strong> Kaygı düzeyi yüksek; rehber öğretmenle görüşülmesi önerilir.</span>
+                                        </div>
+                                      </div>
                                     </div>
                                   </div>
                                 )

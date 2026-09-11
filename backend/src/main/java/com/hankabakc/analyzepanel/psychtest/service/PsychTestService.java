@@ -63,6 +63,8 @@ public class PsychTestService {
     private final SecurityUtils securityUtils;
     private final StaiScaleDefinition staiScaleDefinition;
     private final BourdonScaleDefinition bourdonScaleDefinition;
+    private final int staiMediumMin;
+    private final int staiHighMin;
 
     public PsychTestService(PsychTestAssignmentRepository assignmentRepository,
                             PsychTestResponseRepository responseRepository,
@@ -71,7 +73,9 @@ public class PsychTestService {
                             MembershipService membershipService,
                             SecurityUtils securityUtils,
                             StaiScaleDefinition staiScaleDefinition,
-                            BourdonScaleDefinition bourdonScaleDefinition) {
+                            BourdonScaleDefinition bourdonScaleDefinition,
+                            @org.springframework.beans.factory.annotation.Value("${application.psych-test.stai.medium-min:40}") int staiMediumMin,
+                            @org.springframework.beans.factory.annotation.Value("${application.psych-test.stai.high-min:60}") int staiHighMin) {
         this.assignmentRepository = assignmentRepository;
         this.responseRepository = responseRepository;
         this.bourdonResponseRepository = bourdonResponseRepository;
@@ -80,6 +84,8 @@ public class PsychTestService {
         this.securityUtils = securityUtils;
         this.staiScaleDefinition = staiScaleDefinition;
         this.bourdonScaleDefinition = bourdonScaleDefinition;
+        this.staiMediumMin = staiMediumMin;
+        this.staiHighMin = staiHighMin;
     }
 
     /**
@@ -597,6 +603,27 @@ public class PsychTestService {
         return mapToResultResponses(assignments);
     }
 
+    /**
+     * calculateStaiLevel: STAI puanına karşılık gelen kaygı seviyesi etiketini üretir (T-061 / S-024).
+     * APP-01 §2.1: Seviye hesabı sunucuda tek yerde yapılır.
+     * Eşikler application.properties üzerinden yapılandırılır (varsayılan: Düşük 20–39, Orta 40–59, Yüksek 60–80).
+     *
+     * @param score 20–80 aralığındaki STAI puanı (null ise null döner)
+     * @return "LOW", "MEDIUM", "HIGH" veya null
+     */
+    public String calculateStaiLevel(Integer score) {
+        if (score == null) {
+            return null;
+        }
+        if (score >= staiHighMin) {
+            return "HIGH";
+        }
+        if (score >= staiMediumMin) {
+            return "MEDIUM";
+        }
+        return "LOW";
+    }
+
     private List<PsychTestResultResponse> mapToResultResponses(List<PsychTestAssignment> assignments) {
         if (assignments.isEmpty()) {
             return List.of();
@@ -624,6 +651,11 @@ public class PsychTestService {
         return assignments.stream()
                 .map(a -> {
                     BourdonResponse br = bourdonResponseMap.get(a.getId());
+                    boolean isCompletedStai = a.getTestCode().equalsIgnoreCase(StaiScaleDefinition.TEST_CODE)
+                            && a.getStatus() == PsychTestStatus.COMPLETED;
+                    String stateLevel = isCompletedStai ? calculateStaiLevel(a.getStateScore()) : null;
+                    String traitLevel = isCompletedStai ? calculateStaiLevel(a.getTraitScore()) : null;
+
                     return new PsychTestResultResponse(
                             a.getId(),
                             a.getStudentId(),
@@ -634,6 +666,8 @@ public class PsychTestService {
                             a.getCompletedAt(),
                             a.getStateScore(),
                             a.getTraitScore(),
+                            stateLevel,
+                            traitLevel,
                             br != null ? br.getTotalCorrect() : null,
                             br != null ? br.getTotalOmitted() : null,
                             br != null ? br.getTotalIncorrect() : null,

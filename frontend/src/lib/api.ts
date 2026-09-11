@@ -333,6 +333,8 @@ export interface PsychTestResultDto {
   completedAt: string | null;
   stateScore?: number | null;
   traitScore?: number | null;
+  stateLevel?: 'LOW' | 'MEDIUM' | 'HIGH' | null;
+  traitLevel?: 'LOW' | 'MEDIUM' | 'HIGH' | null;
   bourdonTotalCorrect?: number | null;
   bourdonTotalOmitted?: number | null;
   bourdonTotalIncorrect?: number | null;

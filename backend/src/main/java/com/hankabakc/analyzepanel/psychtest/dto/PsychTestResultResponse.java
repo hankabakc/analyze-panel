@@ -4,7 +4,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * PsychTestResultResponse: Yönetici ve yetkili öğretmenin öğrenci test sonuçlarını ve puanlarını gördüğü DTO.
+ * PsychTestResultResponse: Yönetici ve yetkili öğretmenin öğrenci test sonuçlarını,
+ * puanlarını ve kaygı seviyesi etiketlerini gördüğü DTO (T-061 / S-024).
  * APP-03 §4: Yalnızca yöneticiye ve eşleştiği öğretmene açıktır; öğrenciye dönülmez.
  */
 public record PsychTestResultResponse(
@@ -17,6 +18,8 @@ public record PsychTestResultResponse(
         Instant completedAt,
         Integer stateScore,
         Integer traitScore,
+        String stateLevel,
+        String traitLevel,
         Integer bourdonTotalCorrect,
         Integer bourdonTotalOmitted,
         Integer bourdonTotalIncorrect,
@@ -32,8 +35,10 @@ public record PsychTestResultResponse(
             Instant assignedAt,
             Instant completedAt,
             Integer stateScore,
-            Integer traitScore
+            Integer traitScore,
+            String stateLevel,
+            String traitLevel
     ) {
-        this(id, studentId, studentName, testCode, status, assignedAt, completedAt, stateScore, traitScore, null, null, null, null, null);
+        this(id, studentId, studentName, testCode, status, assignedAt, completedAt, stateScore, traitScore, stateLevel, traitLevel, null, null, null, null, null);
     }
 }

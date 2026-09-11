@@ -418,7 +418,7 @@ public class PsychTestIntegrationTest {
     }
 
     @Test
-    @DisplayName("Eşleşmiş öğretmen öğrencisinin sonucunu puanlarıyla okuyabilir")
+    @DisplayName("Eşleşmiş öğretmen öğrencisinin sonucunu puanları ve hesaplanmış seviyeleriyle okuyabilir (T-061)")
     void testGetStudentResults_AsPairedTeacher_Success() throws Exception {
         PsychTestAssignment assignment = new PsychTestAssignment(
                 UUID.randomUUID(), "STAI", studentUser.getId(), managerUser.getId(), Instant.now(),
@@ -432,11 +432,13 @@ public class PsychTestIntegrationTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data", hasSize(1)))
                 .andExpect(jsonPath("$.data[0].stateScore").value(52))
-                .andExpect(jsonPath("$.data[0].traitScore").value(60));
+                .andExpect(jsonPath("$.data[0].traitScore").value(60))
+                .andExpect(jsonPath("$.data[0].stateLevel").value("MEDIUM"))
+                .andExpect(jsonPath("$.data[0].traitLevel").value("HIGH"));
     }
 
     @Test
-    @DisplayName("Yönetici tüm sonuçları puanlarıyla listeleyebilir")
+    @DisplayName("Yönetici tüm sonuçları puanları ve hesaplanmış seviyeleriyle listeleyebilir (T-061)")
     void testGetAllResults_AsManager_Success() throws Exception {
         PsychTestAssignment assignment = new PsychTestAssignment(
                 UUID.randomUUID(), "STAI", studentUser.getId(), managerUser.getId(), Instant.now(),
@@ -450,6 +452,47 @@ public class PsychTestIntegrationTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data", hasSize(greaterThanOrEqualTo(1))))
                 .andExpect(jsonPath("$.data[0].stateScore").value(40))
-                .andExpect(jsonPath("$.data[0].traitScore").value(42));
+                .andExpect(jsonPath("$.data[0].traitScore").value(42))
+                .andExpect(jsonPath("$.data[0].stateLevel").value("MEDIUM"))
+                .andExpect(jsonPath("$.data[0].traitLevel").value("MEDIUM"));
+    }
+
+    @Test
+    @DisplayName("Tamamlanmamış (PENDING) testte seviye alanları null döner (T-061)")
+    void testGetResults_PendingTest_HasNullLevels() throws Exception {
+        PsychTestAssignment assignment = new PsychTestAssignment(
+                UUID.randomUUID(), "STAI", studentUser.getId(), managerUser.getId(), Instant.now(),
+                PsychTestStatus.PENDING
+        );
+        assignmentRepository.save(assignment);
+
+        mockMvc.perform(get("/api/v1/psych-tests/results")
+                        .with(user(managerUser.getEmail()).roles("MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].stateScore").doesNotExist())
+                .andExpect(jsonPath("$.data[0].traitScore").doesNotExist())
+                .andExpect(jsonPath("$.data[0].stateLevel").doesNotExist())
+                .andExpect(jsonPath("$.data[0].traitLevel").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("Öğrencinin kendi test listesinde puan ve seviye alanları asla yer almaz (APP-03 §4, T-061)")
+    void testGetMyAssignments_AsStudent_DoesNotContainScoresOrLevels() throws Exception {
+        PsychTestAssignment assignment = new PsychTestAssignment(
+                UUID.randomUUID(), "STAI", studentUser.getId(), managerUser.getId(), Instant.now(),
+                PsychTestStatus.COMPLETED, Instant.now(), 55, 65
+        );
+        assignmentRepository.save(assignment);
+
+        mockMvc.perform(get("/api/v1/psych-tests/my-assignments")
+                        .with(user(studentUser.getEmail()).roles("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data", hasSize(greaterThanOrEqualTo(1))))
+                .andExpect(jsonPath("$.data[0].stateScore").doesNotExist())
+                .andExpect(jsonPath("$.data[0].traitScore").doesNotExist())
+                .andExpect(jsonPath("$.data[0].stateLevel").doesNotExist())
+                .andExpect(jsonPath("$.data[0].traitLevel").doesNotExist());
     }
 }
