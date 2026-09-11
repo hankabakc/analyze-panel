@@ -71,6 +71,9 @@ public class BourdonResponse {
     @Column(name = "total_incorrect", nullable = false)
     private int totalIncorrect;
 
+    @Column(name = "timed_out", nullable = false)
+    private boolean timedOut;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -78,7 +81,7 @@ public class BourdonResponse {
     }
 
     public BourdonResponse(UUID id, UUID assignmentId, Instant startedAt, Instant submittedAt,
-                           int durationSeconds, String markedCells,
+                           int durationSeconds, boolean timedOut, String markedCells,
                            int b1Correct, int b1Omitted, int b1Incorrect,
                            int b2Correct, int b2Omitted, int b2Incorrect,
                            int b3Correct, int b3Omitted, int b3Incorrect,
@@ -89,6 +92,7 @@ public class BourdonResponse {
         this.startedAt = startedAt;
         this.submittedAt = submittedAt;
         this.durationSeconds = durationSeconds;
+        this.timedOut = timedOut;
         this.markedCells = markedCells;
         this.b1Correct = b1Correct;
         this.b1Omitted = b1Omitted;
@@ -103,6 +107,20 @@ public class BourdonResponse {
         this.totalOmitted = totalOmitted;
         this.totalIncorrect = totalIncorrect;
         this.createdAt = createdAt != null ? createdAt : Instant.now();
+    }
+
+    public BourdonResponse(UUID id, UUID assignmentId, Instant startedAt, Instant submittedAt,
+                           int durationSeconds, String markedCells,
+                           int b1Correct, int b1Omitted, int b1Incorrect,
+                           int b2Correct, int b2Omitted, int b2Incorrect,
+                           int b3Correct, int b3Omitted, int b3Incorrect,
+                           int totalCorrect, int totalOmitted, int totalIncorrect,
+                           Instant createdAt) {
+        this(id, assignmentId, startedAt, submittedAt, durationSeconds, false, markedCells,
+                b1Correct, b1Omitted, b1Incorrect,
+                b2Correct, b2Omitted, b2Incorrect,
+                b3Correct, b3Omitted, b3Incorrect,
+                totalCorrect, totalOmitted, totalIncorrect, createdAt);
     }
 
     public UUID getId() {
@@ -143,6 +161,14 @@ public class BourdonResponse {
 
     public void setDurationSeconds(int durationSeconds) {
         this.durationSeconds = durationSeconds;
+    }
+
+    public boolean isTimedOut() {
+        return timedOut;
+    }
+
+    public void setTimedOut(boolean timedOut) {
+        this.timedOut = timedOut;
     }
 
     public String getMarkedCells() {

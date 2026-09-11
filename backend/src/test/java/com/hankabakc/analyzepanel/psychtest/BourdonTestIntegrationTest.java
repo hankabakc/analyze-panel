@@ -235,6 +235,18 @@ public class BourdonTestIntegrationTest {
     }
 
     @Test
+    @DisplayName("Kriter 3: Devam eden (IN_PROGRESS) atamada start tekrar çağrıldığında 400 Bad Request dönmelidir")
+    void testStartBourdonTest_AlreadyInProgress_Rejected() throws Exception {
+        PsychTestAssignment assignment = createInProgressAssignment(studentUser.getId(), Instant.now().minusSeconds(10));
+
+        mockMvc.perform(post("/api/v1/psych-tests/assignments/" + assignment.getId() + "/start")
+                        .with(csrf())
+                        .with(user(studentUser.getEmail()).roles("STUDENT")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Test zaten başlatılmıştır ve devam etmektedir")));
+    }
+
+    @Test
     @DisplayName("Kriter 3a: Tüm hedefler işaretlendiğinde doğru = 119, atlama = 0, yanlış = 0 olmalıdır")
     void testSubmitBourdon_FullCorrect() throws Exception {
         PsychTestAssignment assignment = createInProgressAssignment(studentUser.getId(), Instant.now().minusSeconds(60));
@@ -272,6 +284,7 @@ public class BourdonTestIntegrationTest {
                         .with(user(teacherUser.getEmail()).roles("TEACHER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.timedOut").value(false))
                 .andExpect(jsonPath("$.data.totalCorrect").value(119))
                 .andExpect(jsonPath("$.data.totalOmitted").value(0))
                 .andExpect(jsonPath("$.data.totalIncorrect").value(0))
@@ -344,10 +357,10 @@ public class BourdonTestIntegrationTest {
     }
 
     @Test
-    @DisplayName("Kriter 4: Süre aşımı durumunda (185 saniyeden eski teslim) teslim 400 ile reddedilmelidir")
-    void testSubmitBourdon_TimeoutRejected() throws Exception {
-        // started_at 200 saniye önce (185 sn sınırını aşmış)
-        PsychTestAssignment assignment = createInProgressAssignment(studentUser.getId(), Instant.now().minusSeconds(200));
+    @DisplayName("T-053D / APP-01 §2.1: Süre aşımı durumunda (3 dakikadan eski teslim) teslim kabul edilmeli (200 OK), timed_out=true ve status=COMPLETED olmalıdır")
+    void testSubmitBourdon_TimeExceeded_AcceptedAsTimedOut() throws Exception {
+        // started_at 300 saniye (5 dakika) önce
+        PsychTestAssignment assignment = createInProgressAssignment(studentUser.getId(), Instant.now().minusSeconds(300));
 
         BourdonSubmissionRequest request = new BourdonSubmissionRequest(List.of(new BourdonMarkedCell(0, 0)));
 
@@ -356,8 +369,25 @@ public class BourdonTestIntegrationTest {
                         .with(user(studentUser.getEmail()).roles("STUDENT"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("Test süresi (3 dakika) dolmuştur")));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.status").value("COMPLETED"));
+
+        // Veritabanında atamanın durumu COMPLETED olmalı
+        PsychTestAssignment updated = assignmentRepository.findById(assignment.getId()).orElseThrow();
+        assertEquals(PsychTestStatus.COMPLETED, updated.getStatus());
+
+        // BourdonResponse kaydında timed_out=true ve durationSeconds >= 300 olmalı
+        var bourdonResp = bourdonResponseRepository.findByAssignmentId(assignment.getId()).orElseThrow();
+        assertTrue(bourdonResp.isTimedOut());
+        assertTrue(bourdonResp.getDurationSeconds() >= 300);
+
+        // Sonuç sorgusunda timedOut=true dönmeli
+        mockMvc.perform(get("/api/v1/psych-tests/assignments/" + assignment.getId() + "/bourdon-result")
+                        .with(user(managerUser.getEmail()).roles("MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.timedOut").value(true))
+                .andExpect(jsonPath("$.data.durationSeconds", greaterThanOrEqualTo(300)));
     }
 
     @Test

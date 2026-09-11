@@ -333,6 +333,10 @@ public class PsychTestService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bu test daha önce tamamlanmıştır.");
         }
 
+        if (assignment.getStatus() == PsychTestStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Test zaten başlatılmıştır ve devam etmektedir. Lütfen açık olan testi tamamlayınız.");
+        }
+
         if (assignment.getStatus() == PsychTestStatus.PENDING) {
             assignment.setStatus(PsychTestStatus.IN_PROGRESS);
             assignment.setStartedAt(Instant.now());
@@ -381,12 +385,8 @@ public class PsychTestService {
         }
 
         Instant now = Instant.now();
-        long elapsedSeconds = Duration.between(assignment.getStartedAt(), now).toSeconds();
-        int maxAllowedSeconds = BourdonScaleDefinition.DURATION_SECONDS + BourdonScaleDefinition.TIMEOUT_TOLERANCE_SECONDS;
-
-        if (elapsedSeconds > maxAllowedSeconds) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Test süresi (3 dakika) dolmuştur.");
-        }
+        long elapsedSeconds = Math.max(0, Duration.between(assignment.getStartedAt(), now).toSeconds());
+        boolean timedOut = elapsedSeconds > BourdonScaleDefinition.DURATION_SECONDS;
 
         // İşaretlenen hücrelerin toplanması ve koordinat doğrulaması
         Set<String> markedSet = new HashSet<>();
@@ -438,6 +438,7 @@ public class PsychTestService {
                 assignment.getStartedAt(),
                 now,
                 (int) elapsedSeconds,
+                timedOut,
                 markedCellsStr,
                 bCorrect[0], bOmitted[0], bIncorrect[0],
                 bCorrect[1], bOmitted[1], bIncorrect[1],
@@ -506,6 +507,7 @@ public class PsychTestService {
                 response.getStartedAt(),
                 response.getSubmittedAt(),
                 response.getDurationSeconds(),
+                response.isTimedOut(),
                 b1, b2, b3,
                 response.getTotalCorrect(),
                 response.getTotalOmitted(),

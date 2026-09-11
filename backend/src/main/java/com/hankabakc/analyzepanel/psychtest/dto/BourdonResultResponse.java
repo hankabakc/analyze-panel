@@ -9,6 +9,7 @@ public record BourdonResultResponse(
         Instant startedAt,
         Instant submittedAt,
         int durationSeconds,
+        boolean timedOut,
         BourdonBlockScoreDto block1,
         BourdonBlockScoreDto block2,
         BourdonBlockScoreDto block3,
