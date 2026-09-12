@@ -1,5 +1,5 @@
 # 📊 ANALYZEPANEL
-### AI & Algoritma Destekli Eğitim Analiz, Karne Değerlendirme ve Öğrenci Takip Platformu
+### Algoritma Destekli Eğitim Analiz, Karne Değerlendirme ve Öğrenci Takip Platformu
 
 [![Java](https://img.shields.io/badge/Java-25_(Virtual_Threads)-orange?style=for-the-badge&logo=openjdk)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.0.2-6DB33F?style=for-the-badge&logo=springboot)](https://spring.io/projects/spring-boot)
