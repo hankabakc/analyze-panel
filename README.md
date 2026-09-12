@@ -141,6 +141,23 @@ docker exec analyzepanel-backend java -jar app.jar --create-admin=yeni@kurum.com
 
 ---
 
+### 📦 Şifreli Yedekleme ve Geri Yükleme (Disaster Recovery)
+
+Öğrenci sınav sonuçları ve karne PDF'leri kişisel veri niteliğindedir (`APP-03 §4`). Sistem yedekleri OpenSSL AES-256-CBC ile şifrelenir (`ENG-10 §1`).
+
+```bash
+# Şifreli yedek alma:
+export BACKUP_ENCRYPTION_KEY="kuruma-ozel-guclu-yedekleme-parolasi"
+./deploy/backup/backup.sh   # Windows için: .\deploy\backup\backup.ps1
+
+# Güvenli hedef veritabanına test geri yüklemesi:
+./deploy/backup/restore.sh ./backups/backup_YYYYMMDD_HHMMSS.tar.gz.enc analyzepanel_restore_test
+```
+
+Ayrıntılı işletim ve saklama politikası yönergeleri için [Yedekleme ve Geri Yükleme Rehberi](PLANLAMA/YEDEKLEME_VE_GERI_YUKLEME_REHBERI.md)'ne bakınız.
+
+---
+
 ### 🧪 Testlerin Çalıştırılması
 
 Tüm backend birim/entegrasyon testleri ve frontend testleri %100 yeşil bayrakla çalışmaktadır:

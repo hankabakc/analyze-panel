@@ -174,7 +174,7 @@ jobs:
         run: docker compose -f docker-compose.prod.yml build
         env:
           DB_PASSWORD: ci_build_dummy_password
-          APPLICATION_SECURITY_JWT_SECRET_KEY: ci_build_dummy_jwt_secret_key_32c
+          APPLICATION_SECURITY_JWT_SECRET_KEY: ci_build_dummy_jwt_secret_key_64_characters_long_for_hs512_verification
           PII_ENCRYPTION_KEY: ci_build_dummy_pii_secret_key_32
           INITIAL_ADMIN_EMAIL: admin@analyzepanel.local
           APP_CORS_ORIGINS: http://localhost

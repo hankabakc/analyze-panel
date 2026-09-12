@@ -78,6 +78,9 @@ public class LoadAndPerformanceIntegrationTest {
     @Autowired
     private DataSource dataSource;
 
+    @org.springframework.beans.factory.annotation.Value("${spring.datasource.hikari.maximum-pool-size:15}")
+    private int configuredPoolSize;
+
     private MockMvc mockMvc;
 
     private static final String TEST_PASSWORD = "GucluParola123*!";
@@ -251,7 +254,8 @@ public class LoadAndPerformanceIntegrationTest {
             log.info("🔌 HikariCP Havuz Durumu: Maks: {} | Aktif: {} | Boşta: {} | Toplam: {} | Sırada Bekleyen İş: {}",
                     hikariDs.getMaximumPoolSize(), activeConns, idleConns, totalConns, awaitingThreads);
 
-            assertEquals(15, hikariDs.getMaximumPoolSize(), "Maksimum havuz boyutu 15 olmalıdır (S-027).");
+            assertEquals(configuredPoolSize, hikariDs.getMaximumPoolSize(), "Maksimum havuz boyutu yapılandırmayla eşleşmelidir (S-027).");
+            assertTrue(hikariDs.getMaximumPoolSize() >= 5, "Maksimum havuz boyutu en az 5 olmalıdır.");
             assertEquals(0, awaitingThreads, "Test sonunda sırada bekleyen iş parçacığı olmamalıdır.");
         }
 

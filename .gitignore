@@ -22,7 +22,11 @@ GoogleService-Info.plist
 # ============================================================
 # Yuklenen karne PDF'leri gercek ogrenci verisi tasir.
 uploads/
+restore_test_uploads/
+backups/
 *.pdf
+*.dump
+*.enc
 !docs/**/*.pdf
 
 # ============================================================
