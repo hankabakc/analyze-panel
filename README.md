@@ -137,7 +137,7 @@ docker exec analyzepanel-backend java -jar app.jar --recover-admin=yonetici@kuru
 docker exec analyzepanel-backend java -jar app.jar --create-admin=yeni@kurum.com --name="Yedek Müdür"
 ```
 
-> ⚠️ **Önemli Güvenlik Kuralı:** Geçici şifrenin Docker günlük dosyalarına sızmaması için komut **mutlaka `docker exec` ile** çalıştırılmalıdır. Ayrıntılar için [Yönetici Kurtarma Rehberi](PLANLAMA/YONETICI_KURTARMA_REHBERI.md)'ne bakınız.
+> ⚠️ **Önemli Güvenlik Kuralı:** Geçici şifrenin Docker günlük dosyalarına sızmaması için komut **mutlaka `docker exec` ile** çalıştırılmalıdır. Komut, geçici şifreyi yalnızca terminale bir kez yazar; günlüğe düşmez ve bir daha gösterilmez.
 
 ---
 
@@ -155,7 +155,7 @@ export BACKUP_ENCRYPTION_KEY="kuruma-ozel-guclu-yedekleme-parolasi"
 # Windows için: .\deploy\backup\restore.ps1 -BackupFile .\backups\backup_YYYYMMDD_HHMMSS.tar.gz.enc -TargetDb analyzepanel_restore_test
 ```
 
-Ayrıntılı işletim ve saklama politikası yönergeleri için [Yedekleme ve Geri Yükleme Rehberi](PLANLAMA/YEDEKLEME_VE_GERI_YUKLEME_REHBERI.md)'ne bakınız.
+Saklama politikası betiklerin içindedir: son 7 gün ve en az 14 yedek tutulur (`RETENTION_DAYS`, `RETENTION_COUNT`). Yedek `BACKUP_ENCRYPTION_KEY` olmadan ne alınır ne açılır.
 
 ---
 
