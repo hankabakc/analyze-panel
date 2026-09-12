@@ -1,6 +1,8 @@
 package com.hankabakc.analyzepanel.infrastructure.storage;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -16,12 +18,14 @@ import java.util.UUID;
 @Service
 public class StorageService {
 
-    private final Path rootLocation = Paths.get("uploads/analysis");
+    // T-069: Karne dosyalarının yeri yapılandırmadan gelir; konteynerde kalıcı diske bağlanır.
+    private final Path rootLocation;
 
     /**
      * StorageService Constructor: Gerekli dizin yapısını kontrol eder ve yoksa oluşturur.
      */
-    public StorageService() {
+    public StorageService(@Value("${app.storage.path:uploads/analysis}") String storagePath) {
+        this.rootLocation = Paths.get(storagePath);
         try {
             Files.createDirectories(rootLocation);
         } catch (IOException e) {

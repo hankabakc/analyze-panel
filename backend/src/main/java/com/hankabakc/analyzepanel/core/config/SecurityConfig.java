@@ -4,7 +4,9 @@ import com.hankabakc.analyzepanel.core.security.GlobalWafFilter;
 import com.hankabakc.analyzepanel.core.security.JwtAuthenticationFilter;
 import com.hankabakc.analyzepanel.core.security.MustChangePasswordFilter;
 import com.hankabakc.analyzepanel.core.security.RateLimitingFilter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
+
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -41,6 +43,17 @@ public class SecurityConfig {
     private final GlobalWafFilter globalWafFilter;
     private final MustChangePasswordFilter mustChangePasswordFilter;
 
+    // T-069: İzinli kaynaklar ortamdan gelir; canlıda yalnızca kendi alan adı tanımlıdır (S-027).
+    @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:5174}")
+    private String allowedOrigins;
+
+    // T-069: CSRF çerezi de oturum çerezleriyle aynı bayrakları taşır; canlıda yalnızca HTTPS ile gider.
+    @Value("${app.cookie.secure:false}")
+    private boolean cookieSecure;
+
+    @Value("${app.cookie.same-site:Lax}")
+    private String cookieSameSite;
+
     public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter, 
                           RateLimitingFilter rateLimitingFilter,
                           GlobalWafFilter globalWafFilter,
@@ -53,6 +66,9 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfTokenRepository.setCookieCustomizer(cookie -> cookie.secure(cookieSecure).sameSite(cookieSameSite));
+
         CsrfTokenRequestAttributeHandler requestHandler = new CsrfTokenRequestAttributeHandler();
         // null: CSRF token'ı isteğin başında bir kez yüklenir (eager). Varsayılan
         // "deferred" modda token yalnızca birileri ona dokununca üretiliyor ve her
@@ -63,7 +79,7 @@ public class SecurityConfig {
         http
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(csrf -> csrf
-                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRepository(csrfTokenRepository)
                 .csrfTokenRequestHandler(requestHandler)
                 .ignoringRequestMatchers("/api/v1/auth/login")
             )
@@ -116,7 +132,10 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("http://localhost:5173", "http://localhost:5174"));
+        configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList());
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "X-Requested-With", "X-XSRF-TOKEN"));
         configuration.setExposedHeaders(List.of("Retry-After"));

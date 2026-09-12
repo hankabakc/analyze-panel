@@ -35,6 +35,9 @@ build/
 ### Uygulama Yapılandırması (Hassas Veriler) ###
 src/main/resources/application.properties
 src/main/resources/*.properties
+# T-069: Canlı yapılandırması ve şablon sır barındırmaz (değerler ortam değişkeninden gelir), depoda durur.
+!src/main/resources/application-prod.properties
+!src/main/resources/application.properties.example
 src/main/resources/*.yml
 src/main/resources/*.yaml
 uploads/
