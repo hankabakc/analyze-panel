@@ -289,20 +289,32 @@ export default function AnalysisDetail() {
                <button onClick={() => setShowOnlyProblems(!showOnlyProblems)} className={`tap-44 min-h-[44px] px-6 sm:px-8 py-3 sm:py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center gap-3 transition-all shadow-2xl ${showOnlyProblems ? 'bg-amber-500 text-white scale-105' : 'bg-slate-900 text-white hover:bg-slate-800'}`}><Filter className="h-4 w-4" />{showOnlyProblems ? 'Tüm Konuları Göster' : 'Sadece Sorunlu Konular'}</button>
              </div>
 
+             {/* T-068: Stratejik öncelik ve aksiyon planı kartları küçültüldü; ekranın yarısını kaplayan
+                 gradyan pano, sayfanın asıl içeriği olan konu listesinin önüne geçiyordu. */}
              {data.strategicPriority && (
-               <Card className="rounded-[2.5rem] sm:rounded-[4rem] border-0 shadow-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white p-6 sm:p-12 relative overflow-hidden"><div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6 sm:gap-10"><div className="flex items-center gap-6 sm:gap-10"><div className="w-16 h-16 sm:w-24 sm:h-24 rounded-[1.8rem] sm:rounded-[2.5rem] bg-white/20 backdrop-blur-md flex items-center justify-center border border-white/30 shrink-0"><Lightbulb className="h-8 w-8 sm:h-12 sm:w-12 text-yellow-300 shadow-xl" /></div><div className="space-y-2 sm:space-y-4"><h3 className="text-[10px] font-black uppercase tracking-[0.4em] text-blue-100">Stratejik Öncelik</h3><h2 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight italic">{data.strategicPriority}</h2></div></div></div></Card>
+               <Card className="rounded-3xl border border-blue-100 shadow-sm bg-white p-5 sm:p-6">
+                  <div className="flex items-start gap-4">
+                     <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0"><Lightbulb className="h-5 w-5" /></div>
+                     <div className="min-w-0 space-y-1">
+                        <h3 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">Stratejik Öncelik</h3>
+                        <h2 className="text-base sm:text-lg font-black tracking-tight leading-snug text-slate-900">{data.strategicPriority}</h2>
+                     </div>
+                  </div>
+               </Card>
              )}
-             
+
              {/* ÖĞRETMEN ÖZEL AKSİYON PLANI (SADECE ÖĞRETMEN/MANAGER GÖRÜR) */}
              {(user?.role === 'TEACHER' || user?.role === 'MANAGER') && data.teacherActionPlan && (
-               <Card className="rounded-[2.5rem] sm:rounded-[3rem] border-0 shadow-2xl bg-slate-900 text-white p-6 sm:p-12 space-y-6 sm:space-y-8 relative overflow-hidden">
-                  <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-[80px] -mr-20 -mt-20"></div>
-                  <div className="relative z-10 flex items-center gap-4 sm:gap-6">
-                     <div className="w-10 h-10 sm:w-12 sm:h-12 bg-emerald-500/20 text-emerald-400 rounded-2xl flex items-center justify-center border border-emerald-500/30"><Zap className="h-5 w-5 sm:h-6 sm:w-6" /></div>
-                     <div><h4 className="font-black text-sm uppercase tracking-[0.3em] text-emerald-400">Öğretmen Aksiyon Planı</h4><p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">Sadece sizin görebileceğiniz strateji notu</p></div>
+               <Card className="rounded-3xl border-0 shadow-lg bg-slate-900 text-white p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center gap-3">
+                     <div className="w-9 h-9 bg-emerald-500/15 text-emerald-400 rounded-xl flex items-center justify-center border border-emerald-500/25 shrink-0"><Zap className="h-4 w-4" /></div>
+                     <div className="min-w-0">
+                        <h4 className="font-black text-[11px] uppercase tracking-[0.25em] text-emerald-400">Öğretmen Aksiyon Planı</h4>
+                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Sadece sizin görebileceğiniz strateji notu</p>
+                     </div>
                   </div>
-                  <div className="relative z-10 p-6 sm:p-8 bg-white/5 rounded-[1.8rem] sm:rounded-[2rem] border border-white/5 backdrop-blur-sm"><p className="text-slate-100 font-bold leading-relaxed text-base sm:text-xl italic whitespace-pre-line">{data.teacherActionPlan}</p></div>
-                  <div className="relative z-10"><p className="text-[9px] font-black text-slate-500 uppercase tracking-widest italic">* Bu bilgiler karne verilerinden öğretmenin stratejik planlaması için üretilmiştir.</p></div>
+                  <p className="text-sm leading-relaxed text-slate-200 whitespace-pre-line">{data.teacherActionPlan}</p>
+                  <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">* Bu bilgiler karne verilerinden öğretmenin stratejik planlaması için üretilmiştir.</p>
                </Card>
              )}
 
