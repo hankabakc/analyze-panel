@@ -12,10 +12,24 @@ public class AnalyzepanelApplication {
 	private static final Logger log = LoggerFactory.getLogger(AnalyzepanelApplication.class);
 
 	public static void main(String[] args) {
-		SpringApplication.run(AnalyzepanelApplication.class, args);
-		log.info("#########################################");
-		log.info("##         UYGULAMA BASLATILDI         ##");
-		log.info("#########################################");
+		SpringApplication app = new SpringApplication(AnalyzepanelApplication.class);
+		boolean isCliCommand = false;
+		for (String arg : args) {
+			if (arg.startsWith("--recover-admin") || arg.startsWith("--create-admin")) {
+				isCliCommand = true;
+				break;
+			}
+		}
+
+		if (isCliCommand) {
+			app.setWebApplicationType(org.springframework.boot.WebApplicationType.NONE);
+			app.run(args);
+		} else {
+			app.run(args);
+			log.info("#########################################");
+			log.info("##         UYGULAMA BASLATILDI         ##");
+			log.info("#########################################");
+		}
 	}
 
 }

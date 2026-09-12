@@ -193,6 +193,10 @@ export const membershipApi = {
   // Bir kullanıcının şifresini sıfırlar ve yeni geçici şifre üretir (T-013)
   resetUserPassword: (userId: string) => 
     api.post<ApiResponse<ResetPasswordResponse>>(`/membership/users/${userId}/password/reset`),
+
+  // Sistemdeki aktif yönetici sayısını getirir (T-075)
+  getManagerCount: () =>
+    api.get<ApiResponse<number>>('/membership/managers/count'),
 };
 
 /**

@@ -405,4 +405,14 @@ public class MembershipService {
 
         return new ResetPasswordResponse(userDto, rawPassword);
     }
+
+    /**
+     * getActiveManagerCount: Sistemdeki aktif yönetici (MANAGER) sayısını döndürür (T-075).
+     *
+     * @return Aktif yönetici sayısı
+     */
+    @Transactional(readOnly = true)
+    public long getActiveManagerCount() {
+        return userRepository.countByRoleAndStatus(UserRole.MANAGER, UserStatus.ACTIVE);
+    }
 }

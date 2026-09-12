@@ -218,4 +218,15 @@ public class MembershipController {
         com.hankabakc.analyzepanel.membership.dto.ResetPasswordResponse response = membershipService.resetUserPassword(id);
         return ApiResponse.success(response, "Kullanıcı için yeni geçici şifre başarıyla üretildi.");
     }
+
+    /**
+     * getManagersCount: Sistemdeki aktif yönetici sayısını döndürür (T-075).
+     * Yönetici panelinde tek yönetici kaldığında güvenlik uyarısı gösterilmesi amacıyla kullanılır.
+     */
+    @GetMapping("/managers/count")
+    @PreAuthorize("hasRole('MANAGER')")
+    public ApiResponse<Long> getManagersCount() {
+        long count = membershipService.getActiveManagerCount();
+        return ApiResponse.success(count, "Aktif yönetici sayısı getirildi.");
+    }
 }

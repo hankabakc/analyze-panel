@@ -34,6 +34,9 @@ export default function ManagerDashboard() {
   // T-062: Yönetici için sistem genelindeki görülmemiş psikolojik test sayısı
   const [unseenPsychCount, setUnseenPsychCount] = useState<number>(0);
 
+  // T-075: Sistemdeki aktif yönetici sayısı (tek yönetici kalırsa uyarı gösterilir)
+  const [managerCount, setManagerCount] = useState<number>(0);
+
   // T-063C: Site içeriği editörü ilk açıldıktan sonra bağlı kalır; sekme değişince taslak kaybolmaz (IST-02 §4.3).
   const [siteEditorOpened, setSiteEditorOpened] = useState(false);
   useEffect(() => {
@@ -73,7 +76,7 @@ export default function ManagerDashboard() {
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [teachersRes, studentsRes, unpairedStudentsRes, pairingsRes, activityRes, classesRes, psychUnseenRes] = await Promise.all([
+      const [teachersRes, studentsRes, unpairedStudentsRes, pairingsRes, activityRes, classesRes, psychUnseenRes, managerCountRes] = await Promise.all([
         membershipApi.getTeachers(),
         membershipApi.getStudents(),
         membershipApi.getUnpairedStudents(),
@@ -81,6 +84,7 @@ export default function ManagerDashboard() {
         membershipApi.getActivity(),
         membershipApi.getClasses(),
         psychTestsApi.getUnseenCounts(),
+        membershipApi.getManagerCount(),
       ]);
       
       setActiveTeachers(teachersRes.data.data);
@@ -90,6 +94,7 @@ export default function ManagerDashboard() {
       setActivity(activityRes.data.data);
       setClasses(classesRes.data.data);
       setUnseenPsychCount(psychUnseenRes.data?.data?.totalUnseen || 0);
+      setManagerCount(managerCountRes.data?.data ?? 0);
     } catch {
       toast.error("Veriler yüklenirken bir hata oluştu.");
     } finally {
@@ -469,6 +474,29 @@ export default function ManagerDashboard() {
       <main className="flex-1 min-w-0">
         {activeTab === "OVERVIEW" && (
           <div className="space-y-8 animate-in slide-in-from-right-10 duration-500">
+             {/* T-075: Tek Yönetici Güvenlik Uyarısı */}
+             {managerCount <= 1 && (
+               <div
+                 data-testid="single-admin-warning"
+                 className="bg-amber-50 border-2 border-amber-300/80 rounded-[2.5rem] p-6 sm:p-8 flex items-start gap-4 sm:gap-6 shadow-lg shadow-amber-500/5 animate-in fade-in duration-300"
+               >
+                 <div className="p-3.5 bg-amber-100 rounded-2xl text-amber-700 shrink-0 mt-0.5 shadow-sm">
+                   <ShieldAlert className="h-6 w-6 sm:h-7 sm:w-7" />
+                 </div>
+                 <div className="space-y-2">
+                   <h4 className="text-sm sm:text-base font-black text-amber-950 uppercase tracking-wide">
+                     Önemli Güvenlik Önerisi: Tek Yönetici Hesabı Tespit Edildi
+                   </h4>
+                   <p className="text-xs sm:text-sm font-bold text-amber-900/90 leading-relaxed">
+                     Sistemde şu anda yalnızca <strong>1 aktif yönetici</strong> bulunmaktadır. Olası kilitlenme ve acil durum erişim kayıplarını önlemek amacıyla sisteme en az bir adet yedek yönetici (ikinci yönetici) tanımlanması şiddetle önerilir.
+                   </p>
+                   <p className="text-[11px] font-semibold text-amber-800/80">
+                     İkinci bir yönetici hesabı oluşturmak ve kilitlenme kurtarma adımlarını incelemek için sistem runbook dokümantasyonuna (<code className="bg-amber-100/80 px-1.5 py-0.5 rounded font-mono text-amber-950">YONETICI_KURTARMA_REHBERI.md</code>) başvurabilirsiniz.
+                   </p>
+                 </div>
+               </div>
+             )}
+
              <h2 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tighter">Sistem <span className="text-cyan-500 italic">Özeti</span></h2>
              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8">
                 <Card className="rounded-[2.5rem] sm:rounded-[3rem] border-0 shadow-xl p-6 sm:p-10 bg-white">

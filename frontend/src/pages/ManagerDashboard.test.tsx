@@ -14,6 +14,7 @@ const api = vi.hoisted(() => {
       getPairings: emptyList(),
       getActivity: emptyList(),
       getClasses: emptyList(),
+      getManagerCount: vi.fn().mockResolvedValue({ data: { success: true, data: 1 } }),
     },
     psychTestsApi: {
       getUnseenCounts: vi.fn().mockResolvedValue({ data: { success: true, data: { totalUnseen: 0, studentCounts: {} } } }),
@@ -26,6 +27,25 @@ const api = vi.hoisted(() => {
   };
 });
 vi.mock("@/lib/api", () => api);
+
+describe("ManagerDashboard — Tek Yönetici Uyarısı (T-075)", () => {
+  it("sistemde tek yönetici varsa Genel Bakış ekranında güvenlik tavsiye uyarısı görünür", async () => {
+    api.membershipApi.getManagerCount.mockResolvedValueOnce({ data: { success: true, data: 1 } });
+    render(<RouterProvider router={createMemoryRouter([{ path: "/", element: <ManagerDashboard /> }])} />);
+
+    expect(await screen.findByTestId("single-admin-warning")).toBeInTheDocument();
+    expect(screen.getByText(/Tek Yönetici Hesabı Tespit Edildi/i)).toBeInTheDocument();
+  });
+
+  it("sistemde birden fazla yönetici varsa Genel Bakış ekranında uyarı görünmez", async () => {
+    api.membershipApi.getManagerCount.mockResolvedValueOnce({ data: { success: true, data: 2 } });
+    render(<RouterProvider router={createMemoryRouter([{ path: "/", element: <ManagerDashboard /> }])} />);
+
+    // Genel bakış yüklenene kadar bekle
+    await screen.findByText(/Sistem/i);
+    expect(screen.queryByTestId("single-admin-warning")).not.toBeInTheDocument();
+  });
+});
 
 describe("ManagerDashboard — Site İçeriği sekmesi (T-063C)", () => {
   it("sekmeyi açar; başka sekmeye geçip dönünce taslak kaybolmaz ve içerik yeniden istenmez", async () => {
