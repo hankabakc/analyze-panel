@@ -1,5 +1,6 @@
 package com.hankabakc.analyzepanel.core.config;
 
+import com.hankabakc.analyzepanel.core.security.CorrelationIdFilter;
 import com.hankabakc.analyzepanel.core.security.GlobalWafFilter;
 import com.hankabakc.analyzepanel.core.security.JwtAuthenticationFilter;
 import com.hankabakc.analyzepanel.core.security.MustChangePasswordFilter;
@@ -8,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -31,6 +33,7 @@ import java.util.List;
  * <p>Mühendislik Standartları:</p>
  * <ul>
  *   <li>T-009 / K1, K5: /api/v1/auth/login CSRF muafiyetine eklendi; MustChangePasswordFilter ile zorunlu şifre kapısı bağlandı.</li>
+ *   <li>T-070 / S-027: CorrelationIdFilter eklendi, /actuator/health ucu yalnızca yerel loopback erişimine bağlandı (IST-01 §3.2).</li>
  * </ul>
  */
 @Configuration
@@ -38,6 +41,7 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    private final CorrelationIdFilter correlationIdFilter;
     private final JwtAuthenticationFilter jwtAuthFilter;
     private final RateLimitingFilter rateLimitingFilter;
     private final GlobalWafFilter globalWafFilter;
@@ -54,10 +58,12 @@ public class SecurityConfig {
     @Value("${app.cookie.same-site:Lax}")
     private String cookieSameSite;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter, 
+    public SecurityConfig(CorrelationIdFilter correlationIdFilter,
+                          JwtAuthenticationFilter jwtAuthFilter, 
                           RateLimitingFilter rateLimitingFilter,
                           GlobalWafFilter globalWafFilter,
                           MustChangePasswordFilter mustChangePasswordFilter) {
+        this.correlationIdFilter = correlationIdFilter;
         this.jwtAuthFilter = jwtAuthFilter;
         this.rateLimitingFilter = rateLimitingFilter;
         this.globalWafFilter = globalWafFilter;
@@ -100,6 +106,15 @@ public class SecurityConfig {
                 // yüklenen dosya boyut sınırını aştığında- kimlik doğrulanamamış sayılıp
                 // asıl hata "Oturum süresi doldu" (401) diye maskeleniyordu.
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
+                // T-070 / IST-01 §3.2: Sağlık ucu yalnızca yerel loopback erişimine (127.0.0.1, ::1) açıktır.
+                // Dış ağdan gelen istekler 403 Forbidden alır.
+                .requestMatchers("/actuator/health", "/actuator/health/**").access((authentication, context) -> {
+                    String remoteAddr = context.getRequest().getRemoteAddr();
+                    boolean isLocal = "127.0.0.1".equals(remoteAddr)
+                            || "0:0:0:0:0:0:0:1".equals(remoteAddr)
+                            || "::1".equals(remoteAddr);
+                    return new AuthorizationDecision(isLocal);
+                })
                 .requestMatchers("/api/v1/auth/**").permitAll()
                 // T-063A / S-026: Karşılama sitesinin içeriği herkese açık okunur;
                 // alan listesi (/fields) ve yazma (PUT) kimlik ister, yönetici denetimi uçta yapılır.
@@ -108,11 +123,15 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
             )
             // Kimliği doğrulanmamış istekler 401 döner, 403 değil.
-            // Varsayılan davranışta ikisi de 403 olduğu için arayüzdeki token yenileme
-            // mekanizması (yalnızca 401'de tetikleniyor) hiç çalışmıyordu: access_token
-            // 15 dakikada dolunca kullanıcı "giriş yapmış" görünüyor ama her istek
-            // sessizce 403 dönüyordu. 403 artık sadece "girişli ama yetkisiz" demek.
+            // Actuator sağlık uçlarına dış IP'den gelen erişim reddedildiğinde 403 döner (IST-01 §3.2).
             .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
+                if (request.getRequestURI().startsWith("/actuator")) {
+                    response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write(
+                        "{\"success\":false,\"message\":\"Erişim engellendi: Sağlık uçları yalnızca yerel ağa açıktır.\"}");
+                    return;
+                }
                 response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType("application/json;charset=UTF-8");
                 response.getWriter().write(
@@ -121,6 +140,7 @@ public class SecurityConfig {
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             )
+            .addFilterBefore(correlationIdFilter, org.springframework.security.web.context.SecurityContextHolderFilter.class)
             .addFilterBefore(globalWafFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterAfter(rateLimitingFilter, JwtAuthenticationFilter.class)
@@ -138,7 +158,7 @@ public class SecurityConfig {
                 .toList());
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "X-Requested-With", "X-XSRF-TOKEN"));
-        configuration.setExposedHeaders(List.of("Retry-After"));
+        configuration.setExposedHeaders(List.of("Retry-After", "X-Correlation-ID"));
         configuration.setAllowCredentials(true);
         
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

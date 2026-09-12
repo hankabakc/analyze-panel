@@ -65,17 +65,23 @@ application.security.initial-admin-phone=${INITIAL_ADMIN_PHONE:0000000000}
 
 # Hata İzleme (Sentry)
 sentry.dsn=${SENTRY_DSN:}
-sentry.send-default-pii=true
+sentry.send-default-pii=false
 sentry.environment=${SENTRY_ENVIRONMENT:local}
 
 # Veri Şifreleme (PII Encryption)
 # Bu anahtar 16, 24 veya 32 karakter olmalıdır.
 application.security.pii.encryption-key=${PII_ENCRYPTION_KEY:yerel_gelistirme_32_karakter_key}
 
+# Actuator ve Gözlemlenebilirlik (T-070 / S-027)
+management.endpoints.web.exposure.include=health
+management.endpoint.health.show-components=always
+management.endpoint.health.show-details=never
+management.endpoint.health.probes.enabled=true
+
 # Logging Ayarları
 logging.level.org.springframework.web=INFO
 logging.level.com.hankabakc.analyzepanel=DEBUG
-logging.pattern.console=%d{yyyy-MM-dd HH:mm:ss} - %msg%n
+logging.pattern.console=%d{yyyy-MM-dd HH:mm:ss} [%X{correlationId:-SYSTEM}] - %msg%n
 
 analysis.lgs.puan-per-net=${ANALYSIS_LGS_PUAN_PER_NET:4.44}
 analysis.lgs.taban-puan=${ANALYSIS_LGS_TABAN_PUAN:100.0}

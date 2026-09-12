@@ -4,6 +4,8 @@ import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.membership.dto.ActivityDto;
 import jakarta.persistence.EntityManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +43,8 @@ import java.util.stream.Collectors;
 @Service
 public class ActivityService {
 
+    private static final Logger log = LoggerFactory.getLogger(ActivityService.class);
+
     private final EntityManager entityManager;
     private final AppUserRepository userRepository;
     private final org.springframework.context.ApplicationContext applicationContext;
@@ -58,7 +62,7 @@ public class ActivityService {
         try {
             self().writeLogin(userId);
         } catch (Exception e) {
-            System.err.println("[T-037] Son giriş zamanı kaydedilemedi (giriş etkilenmedi): " + e.getMessage());
+            log.warn("[T-037] Son giriş zamanı kaydedilemedi (giriş etkilenmedi): {}", e.getMessage());
         }
     }
 
@@ -77,7 +81,7 @@ public class ActivityService {
         try {
             self().writeReportView(viewerId, studentId, reportId);
         } catch (Exception e) {
-            System.err.println("[T-037] Rapor görüntüleme kaydedilemedi (görüntüleme etkilenmedi): " + e.getMessage());
+            log.warn("[T-037] Rapor görüntüleme kaydedilemedi (görüntüleme etkilenmedi): {}", e.getMessage());
         }
     }
 

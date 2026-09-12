@@ -5,6 +5,8 @@ import com.hankabakc.analyzepanel.auth.enums.UserRole;
 import com.hankabakc.analyzepanel.auth.enums.UserStatus;
 import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.auth.service.PasswordGenerator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,11 +20,13 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *   <li>T-009 / K6: Yeni yönetici oluşturulurken PasswordGenerator ile güvenli okunabilir şifre üretilir,
  *       BCrypt cost 12 ile hash'lenir ve must_change_password = true yazılır.</li>
- *   <li>Geliştirme kolaylığı için üretilen şifre yalnızca uygulama açılışında konsola bir kez yazdırılır.</li>
+ *   <li>T-070 / S-027: Şifreler ve kimlik bilgileri loglara/konsola yazılmaz; SLF4J Logger kullanılır (ENG-10 §1).</li>
  * </ul>
  */
 @Component
 public class DataInitializer implements CommandLineRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
 
     private final AppUserRepository userRepository;
     private final PasswordGenerator passwordGenerator;
@@ -48,7 +52,7 @@ public class DataInitializer implements CommandLineRunner {
         checkDuplicatePasswordHashes();
 
         if (userRepository.findByEmail(adminEmail).isPresent()) {
-            System.out.println(">> Sistem Yöneticisi zaten mevcut: " + adminEmail);
+            log.info(">> Sistem Yöneticisi zaten mevcut: {}", adminEmail);
             return;
         }
 
@@ -66,8 +70,7 @@ public class DataInitializer implements CommandLineRunner {
         );
         
         userRepository.save(admin);
-        System.out.println(">> Sistem Yöneticisi Başarıyla Hazırlandı: " + adminEmail);
-        System.out.println(">> [YEREL GELİŞTİRME] İlk Yönetici Şifresi: " + rawPassword + " (must_change_password=true)");
+        log.info(">> Sistem Yöneticisi Başarıyla Hazırlandı: {} (must_change_password=true)", adminEmail);
     }
 
     /**
@@ -82,8 +85,8 @@ public class DataInitializer implements CommandLineRunner {
         if (totalUsers > 0) {
             long distinctHashes = userRepository.countDistinctPasswordHashes();
             if (distinctHashes < totalUsers) {
-                System.err.println("🚨 [GÜVENLİK UYARISI] app_users tablosunda mükerrer şifre hash'i tespit edildi! Toplam Kullanıcı: " 
-                        + totalUsers + ", Benzersiz Hash: " + distinctHashes);
+                log.error("🚨 [GÜVENLİK UYARISI] app_users tablosunda mükerrer şifre hash'i tespit edildi! Toplam Kullanıcı: {}, Benzersiz Hash: {}", 
+                        totalUsers, distinctHashes);
             }
         }
     }

@@ -3,6 +3,8 @@ package com.hankabakc.analyzepanel.core.security;
 import com.hankabakc.analyzepanel.auth.repository.BlacklistedTokenRepository;
 import com.hankabakc.analyzepanel.auth.repository.RefreshTokenRepository;
 import com.hankabakc.analyzepanel.core.audit.repository.AuditLogRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +18,8 @@ import java.time.LocalDateTime;
  */
 @Component
 public class SecurityCleanupTask {
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityCleanupTask.class);
 
     private final RefreshTokenRepository refreshTokenRepository;
     private final BlacklistedTokenRepository blacklistedTokenRepository;
@@ -35,7 +39,7 @@ public class SecurityCleanupTask {
     @Scheduled(cron = "0 0 3 * * *")
     @Transactional
     public void cleanExpiredTokens() {
-        System.out.println(">> [MAINTENANCE] Güvenlik verileri temizliği başlatıldı...");
+        log.info("[MAINTENANCE] Güvenlik verileri temizliği başlatıldı...");
         
         // 1. Süresi dolmuş Refresh Tokenları temizle
         refreshTokenRepository.deleteByExpiryDateBefore(Instant.now());
@@ -46,6 +50,6 @@ public class SecurityCleanupTask {
         // 3. 6 aydan eski Audit Logları temizle
         auditLogRepository.deleteByTimestampBefore(LocalDateTime.now().minusMonths(6));
         
-        System.out.println(">> [MAINTENANCE] Temizlik başarıyla tamamlandı.");
+        log.info("[MAINTENANCE] Temizlik başarıyla tamamlandı.");
     }
 }
