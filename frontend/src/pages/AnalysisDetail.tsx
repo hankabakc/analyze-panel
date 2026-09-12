@@ -313,7 +313,7 @@ export default function AnalysisDetail() {
                         <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Sadece sizin görebileceğiniz strateji notu</p>
                      </div>
                   </div>
-                  <p className="text-sm leading-relaxed text-slate-200 whitespace-pre-line">{data.teacherActionPlan}</p>
+                  <p className="text-sm font-bold leading-relaxed text-slate-200 whitespace-pre-line">{data.teacherActionPlan}</p>
                   <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">* Bu bilgiler karne verilerinden öğretmenin stratejik planlaması için üretilmiştir.</p>
                </Card>
              )}
