@@ -1,4 +1,4 @@
-﻿-- T-042: audit_logs düz metin e-posta taşımasın (user_id UUID ve PII temizliği).
+-- T-042: audit_logs düz metin e-posta taşımasın (user_id UUID ve PII temizliği).
 --
 -- app_users.email alanı PiiConverter (AES-256) ile şifreli tutulurken,
 -- audit_logs.user_email alanına düz metin e-posta yazılması APP-01 §2.2 ve
@@ -27,7 +27,7 @@ ALTER TABLE audit_logs ALTER COLUMN user_email DROP NOT NULL;
 UPDATE audit_logs SET user_id = 'c76bd5bb-5fdd-466a-9e6a-f1904a2e4aae'::uuid WHERE user_email = 'admin@admin.com';
 UPDATE audit_logs SET user_id = 'e7098851-d9c0-4449-b590-320033280ca1'::uuid WHERE user_email = 'canberk.yildiz@analyzepanel.local';
 UPDATE audit_logs SET user_id = 'b9a17326-0ec8-4dad-a771-c47416ec4571'::uuid WHERE user_email = 'ayse.ozturk@analyzepanel.local';
-UPDATE audit_logs SET user_id = '2745ccf3-17ba-4dec-8291-dcf834b67292'::uuid WHERE user_email = 'bugra.han.kabakci@analyzepanel.local';
+UPDATE audit_logs SET user_id = '2745ccf3-17ba-4dec-8291-dcf834b67292'::uuid WHERE user_email = 'ahmet.yilmaz@analyzepanel.local';
 
 -- 5. Gerçek e-postalar temizlenir (@ içeren tüm değerler NULL yapılır)
 UPDATE audit_logs SET user_email = NULL WHERE user_email LIKE '%@%';

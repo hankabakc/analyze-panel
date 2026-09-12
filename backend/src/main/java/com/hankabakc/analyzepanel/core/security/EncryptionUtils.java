@@ -16,8 +16,15 @@ public class EncryptionUtils {
 
     private static String encryptionKey;
 
-    @Value("${application.security.pii.encryption-key}")
+    @Value("${application.security.pii.encryption-key:}")
     public void setEncryptionKey(String key) {
+        if (key == null || key.isBlank() || key.getBytes(StandardCharsets.UTF_8).length != 32) {
+            throw new IllegalStateException(
+                    "🚨 Kritik Güvenlik Hatası: 'PII_ENCRYPTION_KEY' (application.security.pii.encryption-key) " +
+                    "tanımlanmamış, boş veya geçersiz uzunlukta! AES-256 için tam 32 byte (256-bit) olmalıdır. Verilen: " +
+                    (key == null ? "null" : key.length() + " karakter")
+            );
+        }
         EncryptionUtils.encryptionKey = key;
     }
 

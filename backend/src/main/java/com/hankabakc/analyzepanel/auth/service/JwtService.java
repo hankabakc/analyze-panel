@@ -4,6 +4,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,8 +31,24 @@ import java.util.function.Function;
 @Service
 public class JwtService {
 
-    @Value("${application.security.jwt.secret-key}")
+    @Value("${application.security.jwt.secret-key:}")
     private String secretKey; // RSA geçişi tamamlanana kadar fallback veya seed olarak kullanılır
+
+    @PostConstruct
+    public void validateSecretKey() {
+        if (secretKey == null || secretKey.trim().isEmpty()) {
+            throw new IllegalStateException(
+                    "🚨 Kritik Güvenlik Hatası: 'APPLICATION_SECURITY_JWT_SECRET_KEY' (application.security.jwt.secret-key) " +
+                    "çevre değişkeni tanımlanmamış veya boş! Güvenlik gereği en az 32 karakter olmalıdır."
+            );
+        }
+        if (secretKey.trim().length() < 32) {
+            throw new IllegalStateException(
+                    "🚨 Kritik Güvenlik Hatası: 'APPLICATION_SECURITY_JWT_SECRET_KEY' (application.security.jwt.secret-key) " +
+                    "çok kısa! En az 32 karakter olmalıdır. Verilen uzunluk: " + secretKey.trim().length()
+            );
+        }
+    }
 
     @Value("${application.security.jwt.expiration:900000}") // 15 Dakika (Access Token)
     private long jwtExpiration;
