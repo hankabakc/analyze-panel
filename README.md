@@ -111,6 +111,12 @@ nano .env
 
 # 2. Üretim yığınını başlatın
 docker compose -f docker-compose.prod.yml up -d --build
+
+# 3. İlk kurulum sonrası yönetici şifresini alın (ENG-10 §1 / T-074)
+# Güvenlik gereği ilk kurulum şifresi günlüklere basılmaz. Konteyner ayağa kalktıktan hemen sonra:
+docker exec analyzepanel-backend java -jar app.jar --recover-admin=yonetici@kurum.com
+# Veya sıfırdan bilinçli bir yönetici açmak için:
+docker exec analyzepanel-backend java -jar app.jar --create-admin=yonetici@kurum.com --name="Kurum Müdürü"
 ```
 
 * Caddy, dış ağa yalnızca HTTP (Port 80) ve HTTPS (Port 443) portlarını açar.

@@ -39,13 +39,13 @@ public class JwtService {
         if (secretKey == null || secretKey.trim().isEmpty()) {
             throw new IllegalStateException(
                     "🚨 Kritik Güvenlik Hatası: 'APPLICATION_SECURITY_JWT_SECRET_KEY' (application.security.jwt.secret-key) " +
-                    "çevre değişkeni tanımlanmamış veya boş! Güvenlik gereği en az 32 karakter olmalıdır."
+                    "çevre değişkeni tanımlanmamış veya boş! HS512 için en az 64 karakter olmalıdır."
             );
         }
-        if (secretKey.trim().length() < 32) {
+        if (secretKey.trim().length() < 64) {
             throw new IllegalStateException(
                     "🚨 Kritik Güvenlik Hatası: 'APPLICATION_SECURITY_JWT_SECRET_KEY' (application.security.jwt.secret-key) " +
-                    "çok kısa! En az 32 karakter olmalıdır. Verilen uzunluk: " + secretKey.trim().length()
+                    "çok kısa! HS512 için en az 64 karakter olmalıdır. Verilen uzunluk: " + secretKey.trim().length()
             );
         }
     }

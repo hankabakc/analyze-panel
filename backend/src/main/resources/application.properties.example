@@ -20,11 +20,17 @@ spring.datasource.username=${DB_USER:postgres}
 spring.datasource.password=${DB_PASSWORD:postgres}
 spring.datasource.driver-class-name=org.postgresql.Driver
 
+# HikariCP Bağlantı Havuzu (200 kullanıcı / 15 bağlantı havuzu, S-027)
+spring.datasource.hikari.maximum-pool-size=${DB_POOL_SIZE:15}
+spring.datasource.hikari.minimum-idle=5
+spring.datasource.hikari.connection-timeout=10000
+
 # JPA / Hibernate Ayarları
 spring.jpa.hibernate.ddl-auto=validate
 spring.jpa.show-sql=false
 spring.jpa.properties.hibernate.format_sql=true
 spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect
+spring.jpa.open-in-view=false
 
 # Flyway Migrasyon Ayarları
 spring.flyway.enabled=true
@@ -52,8 +58,8 @@ spring.servlet.multipart.max-request-size=25MB
 spring.web.error.include-stacktrace=never
 
 # Güvenlik Yapılandırması (JWT)
-# Bu değer kesinlikle kod içine yazılmamalıdır.
-application.security.jwt.secret-key=${APPLICATION_SECURITY_JWT_SECRET_KEY:yerel-gelistirme-icin-en-az-32-karakterlik-gecici-anahtar}
+# Bu değer kesinlikle kod içine yazılmamalıdır (HS512 için en az 64 karakter / 512-bit).
+application.security.jwt.secret-key=${APPLICATION_SECURITY_JWT_SECRET_KEY:yerel-gelistirme-icin-en-az-64-karakterlik-guvenli-anahtar-hs512-standardi-1234567890}
 application.security.jwt.expiration=900000
 application.security.jwt.refresh-token.expiration=604800000
 application.security.jwt.refresh-token.remembered-expiration=2592000000

@@ -15,7 +15,7 @@ class CriticalSecuritySecretsValidatorTest {
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(CriticalSecuritySecretsValidator.class);
 
-    private static final String VALID_JWT_SECRET = "en-az-32-karakter-uzunlugunda-guvenli-jwt-anahtari-12345";
+    private static final String VALID_JWT_SECRET = "en-az-64-karakter-uzunlugunda-guvenli-jwt-anahtari-hs512-icin-nukleer-zirh-1234567890";
     private static final String VALID_PII_KEY = "tam_32_karakter_uzunluk_key_1234"; // exactly 32 chars / 32 bytes
     private static final String VALID_PROD_EMAIL = "guvenli.yonetici@kurum.com";
 
@@ -38,7 +38,7 @@ class CriticalSecuritySecretsValidatorTest {
     }
 
     @Test
-    @DisplayName("JWT Secret Key 32 karakterden kısa olduğunda açılış durdurulmalı")
+    @DisplayName("JWT Secret Key 64 karakterden kısa olduğunda açılış durdurulmalı")
     void testFailsWhenJwtSecretKeyIsTooShort() {
         contextRunner
                 .withPropertyValues(
@@ -51,7 +51,28 @@ class CriticalSecuritySecretsValidatorTest {
                             .hasRootCauseInstanceOf(IllegalStateException.class)
                             .getRootCause()
                             .hasMessageContaining("APPLICATION_SECURITY_JWT_SECRET_KEY")
-                            .hasMessageContaining("çok kısa! En az 32 karakter olmalıdır");
+                            .hasMessageContaining("çok kısa! HS512 için en az 64 karakter");
+                });
+    }
+
+    @Test
+    @DisplayName("T-076: JWT Secret Key 32-63 karakter arasında olduğunda HS512 için açılış durdurulmalı")
+    void testFailsWhenJwtSecretKeyIsBetween32And63Chars() {
+        // 48 karakterlik anahtar (32'den büyük ama HS512 için yetersiz < 64)
+        String mediumSecret = "bu-anahtar-tam-48-karakter-uzunlugundadir-guvenli123";
+        contextRunner
+                .withPropertyValues(
+                        "application.security.jwt.secret-key=" + mediumSecret,
+                        "application.security.pii.encryption-key=" + VALID_PII_KEY
+                )
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .hasRootCauseInstanceOf(IllegalStateException.class)
+                            .getRootCause()
+                            .hasMessageContaining("APPLICATION_SECURITY_JWT_SECRET_KEY")
+                            .hasMessageContaining("HS512 için en az 64 karakter (512-bit) olmalıdır")
+                            .hasMessageContaining("Verilen uzunluk: " + mediumSecret.length());
                 });
     }
 

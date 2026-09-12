@@ -52,20 +52,20 @@ public class CriticalSecuritySecretsValidator implements InitializingBean {
 
     /**
      * JWT Gizli Anahtarını Denetler.
-     * HMAC-SHA güvenliği için en az 32 karakter (256-bit) zorunludur.
+     * HS512 imza güvenliği için en az 64 karakter (512-bit) zorunludur.
      */
     private void validateJwtSecretKey() {
         if (jwtSecretKey == null || jwtSecretKey.trim().isEmpty()) {
             throw new IllegalStateException(
                     "🚨 Kritik Güvenlik Hatası: 'APPLICATION_SECURITY_JWT_SECRET_KEY' (application.security.jwt.secret-key) " +
-                    "çevre değişkeni tanımlanmamış veya boş! Güvenlik gereği en az 32 karakter olmalıdır."
+                    "çevre değişkeni tanımlanmamış veya boş! HS512 için en az 64 karakter (512-bit) olmalıdır."
             );
         }
 
-        if (jwtSecretKey.trim().length() < 32) {
+        if (jwtSecretKey.trim().length() < 64) {
             throw new IllegalStateException(
                     "🚨 Kritik Güvenlik Hatası: 'APPLICATION_SECURITY_JWT_SECRET_KEY' (application.security.jwt.secret-key) " +
-                    "çok kısa! En az 32 karakter olmalıdır. Verilen uzunluk: " + jwtSecretKey.trim().length()
+                    "çok kısa! HS512 için en az 64 karakter (512-bit) olmalıdır. Verilen uzunluk: " + jwtSecretKey.trim().length()
             );
         }
     }

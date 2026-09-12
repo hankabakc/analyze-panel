@@ -55,7 +55,7 @@ jobs:
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/analyzepanel_test
           SPRING_DATASOURCE_USERNAME: postgres
           SPRING_DATASOURCE_PASSWORD: postgres
-          APPLICATION_SECURITY_JWT_SECRET_KEY: ci_test_jwt_secret_key_minimum_32_characters_long_for_security
+          APPLICATION_SECURITY_JWT_SECRET_KEY: ci_test_jwt_secret_key_minimum_64_characters_long_for_security_hs512_check
           APPLICATION_SECURITY_PII_ENCRYPTION_KEY: ci_test_pii_encryption_key_32_c
           PII_ENCRYPTION_KEY: ci_test_pii_encryption_key_32_c
           INITIAL_ADMIN_EMAIL: ci-admin@analyzepanel.local

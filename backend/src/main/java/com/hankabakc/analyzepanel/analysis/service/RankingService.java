@@ -4,6 +4,7 @@ import com.hankabakc.analyzepanel.analysis.dto.ClassRankingGroupDto;
 import com.hankabakc.analyzepanel.analysis.dto.RankingEntryDto;
 import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
+import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.core.security.SecurityUtils;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * RankingService: Denemelere göre sınıf bazlı sıralama üretir (T-038 / T-038A / T-038B).
@@ -38,10 +40,12 @@ public class RankingService {
 
     private final EntityManager entityManager;
     private final SecurityUtils securityUtils;
+    private final AppUserRepository userRepository;
 
-    public RankingService(EntityManager entityManager, SecurityUtils securityUtils) {
+    public RankingService(EntityManager entityManager, SecurityUtils securityUtils, AppUserRepository userRepository) {
         this.entityManager = entityManager;
         this.securityUtils = securityUtils;
+        this.userRepository = userRepository;
     }
 
     /**
@@ -73,6 +77,14 @@ public class RankingService {
             classNames.put((UUID) cr[0], (String) cr[1]);
         }
 
+        // T-076: N+1 önleme — Tüm öğrenci kimliklerini topla ve tek sorguda toplu çek
+        Set<UUID> studentIds = new HashSet<>();
+        for (Object[] r : rows) {
+            studentIds.add((UUID) r[0]);
+        }
+        Map<UUID, AppUser> studentMap = userRepository.findAllById(studentIds).stream()
+                .collect(Collectors.toMap(AppUser::getId, u -> u));
+
         // 2. Öğrenci net ortalamalarını topla ve class_id'ye göre grupla
         record Satir(UUID studentId, UUID classId, String fullName, double average, int examCount) {}
         Map<UUID, List<Satir>> gruplanmisSatirlar = new LinkedHashMap<>();
@@ -81,7 +93,7 @@ public class RankingService {
             UUID studentId = (UUID) r[0];
             double ortalama = Math.round(((Number) r[1]).doubleValue() * 100.0) / 100.0;
             int deneme = ((Number) r[2]).intValue();
-            AppUser student = entityManager.find(AppUser.class, studentId);
+            AppUser student = studentMap.get(studentId);
             String ad = (student != null && student.getFullName() != null) ? student.getFullName() : "";
             UUID classId = student != null ? student.getClassId() : null;
 
