@@ -74,10 +74,18 @@ describe("Yönlendirme (S-026)", () => {
     expect(screen.queryByText("Raporlar sayfası")).not.toBeInTheDocument();
   });
 
-  it("oturumsuz ziyaretçi bilinmeyen adreste karşılama sayfasına döner", async () => {
+  it("oturumsuz ziyaretçi bilinmeyen adreste özel 404 sayfasını görür", async () => {
     signedOut();
     renderAt("/olmayan-sayfa");
-    expect(await screen.findByRole("heading", { level: 1, name: "ANALİZ SİSTEMİ" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /Sayfa Bulunamadı/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ana Sayfaya Dön/i })).toBeInTheDocument();
+  });
+
+  it("giriş yapmış kullanıcı bilinmeyen adreste özel 404 sayfasını ve panele dönüş bağlantısını görür", async () => {
+    signedIn(student);
+    renderAt("/bilinmeyen-rota");
+    expect(await screen.findByRole("heading", { level: 1, name: /Sayfa Bulunamadı/i })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /Panele Dön/i }).length).toBeGreaterThanOrEqual(1);
   });
 
   it("giriş yapmış kullanıcı / adresinde kendi panelini görür", async () => {

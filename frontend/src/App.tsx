@@ -11,6 +11,7 @@ import FaqPage from './features/site/pages/FaqPage';
 import ContactPage from './features/site/pages/ContactPage';
 import PrivacyPage from './features/site/pages/PrivacyPage';
 import LoginPage from './features/site/pages/LoginPage';
+import NotFoundPage from './features/site/pages/NotFoundPage';
 import { Toaster } from 'sonner';
 import { confirmLeave } from './lib/unsavedChanges';
 import { LogOut, LayoutDashboard, Settings, User, Trophy, FileBarChart2 } from 'lucide-react';
@@ -176,6 +177,14 @@ export function AppRoutes() {
 
   const mustChangePassword = isAuthenticated && !!user?.mustChangePassword;
 
+  if (mustChangePassword) {
+    return (
+      <Routes>
+        <Route path="*" element={<MustChangePasswordScreen />} />
+      </Routes>
+    );
+  }
+
   return (
     <Routes>
       <Route element={<PublicSite />}>
@@ -186,6 +195,7 @@ export function AppRoutes() {
         <Route path="/iletisim" element={<ContactPage />} />
         <Route path="/gizlilik" element={<PrivacyPage />} />
         {!isAuthenticated && <Route path="/" element={<HomePage />} />}
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
 
       {!isAuthenticated && (
@@ -194,13 +204,10 @@ export function AppRoutes() {
           {PANEL_PATHS.map((path) => (
             <Route key={path} path={path} element={<Navigate to="/giris" replace />} />
           ))}
-          <Route path="*" element={<Navigate to="/" replace />} />
         </>
       )}
 
-      {mustChangePassword && <Route path="*" element={<MustChangePasswordScreen />} />}
-
-      {isAuthenticated && !mustChangePassword && (
+      {isAuthenticated && (
         <>
           <Route path="/giris" element={<Navigate to="/" replace />} />
           <Route element={<AppShell />}>
@@ -210,7 +217,6 @@ export function AppRoutes() {
             <Route path="/sifre-degistir" element={<ChangePasswordScreen />} />
             <Route path="/analysis/:reportId" element={<AnalysisDetail />} />
             <Route path="/analysis/cumulative/:studentId" element={<CumulativeAnalysis />} />
-            <Route path="*" element={<Navigate to="/" />} />
           </Route>
         </>
       )}

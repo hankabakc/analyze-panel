@@ -44,6 +44,10 @@ jobs:
       - name: Maven Wrapper Iznini Ver
         run: chmod +x backend/mvnw
 
+      - name: Ornek Konfigurasyonu Kopyala
+        run: cp src/main/resources/application.properties.example src/main/resources/application.properties
+        working-directory: backend
+
       - name: Backend Testlerini Calistir
         run: ./mvnw clean test -B
         working-directory: backend
@@ -52,6 +56,7 @@ jobs:
           SPRING_DATASOURCE_USERNAME: postgres
           SPRING_DATASOURCE_PASSWORD: postgres
           APPLICATION_SECURITY_JWT_SECRET_KEY: ci_test_jwt_secret_key_minimum_32_characters_long_for_security
+          APPLICATION_SECURITY_PII_ENCRYPTION_KEY: ci_test_pii_encryption_key_32_c
           PII_ENCRYPTION_KEY: ci_test_pii_encryption_key_32_c
           INITIAL_ADMIN_EMAIL: ci-admin@analyzepanel.local
           SENTRY_DSN: ""
@@ -71,6 +76,10 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
+
+      - name: Ornek Ortam Degiskenlerini Kopyala
+        run: cp .env.example .env
+        working-directory: frontend
 
       - name: Bagimliliklari Kur (npm ci)
         run: npm ci
@@ -104,7 +113,10 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             BASE_REF="origin/${{ github.base_ref }}"
           else
-            if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            BEFORE_SHA="${{ github.event.before }}"
+            if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git rev-parse --verify "$BEFORE_SHA" >/dev/null 2>&1; then
+              BASE_REF="$BEFORE_SHA"
+            elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
               BASE_REF="HEAD~1"
             else
               BASE_REF=""

@@ -49,6 +49,7 @@ desktop.ini
 logs/
 tmp/
 temp/
+scratch/
 
 # ============================================================
 # YIGINA OZEL — Java / Maven

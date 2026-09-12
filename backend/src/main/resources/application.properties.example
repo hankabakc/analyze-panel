@@ -70,7 +70,7 @@ sentry.environment=${SENTRY_ENVIRONMENT:local}
 
 # Veri Şifreleme (PII Encryption)
 # Bu anahtar 16, 24 veya 32 karakter olmalıdır.
-application.security.pii.encryption-key=${PII_ENCRYPTION_KEY:yerel_gelistirme_32_karakter_key}
+application.security.pii.encryption-key=${APPLICATION_SECURITY_PII_ENCRYPTION_KEY:${PII_ENCRYPTION_KEY:yerel_gelistirme_32_karakter_key}}
 
 # Actuator ve Gözlemlenebilirlik (T-070 / S-027)
 management.endpoints.web.exposure.include=health
