@@ -13,6 +13,7 @@
 # ==============================================================================
 
 set -euo pipefail
+export MSYS_NO_PATHCONV=1
 
 TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
@@ -45,16 +46,23 @@ echo "Hedef Dizin: ${BACKUP_DIR}"
 
 # 2. Veritabanı Yedeği (pg_dump Custom Binary Formats -Fc)
 echo "⏳ 1/4 Veritabanı yedeği alınıyor (pg_dump -Fc)..."
+HOST_TMP_DIR="$TMP_DIR"
+if command -v cygpath >/dev/null 2>&1; then
+    HOST_TMP_DIR=$(cygpath -m "$TMP_DIR")
+fi
+
 docker exec "$CONTAINER_NAME" pg_dump -U "$DB_USER" -Fc -d "$DB_NAME" -f "/tmp/db_${TIMESTAMP}.dump"
-docker cp "${CONTAINER_NAME}:/tmp/db_${TIMESTAMP}.dump" "${TMP_DIR}/database.dump"
+docker cp "${CONTAINER_NAME}:/tmp/db_${TIMESTAMP}.dump" "${HOST_TMP_DIR}/database.dump"
 docker exec "$CONTAINER_NAME" rm -f "/tmp/db_${TIMESTAMP}.dump"
 
 # 3. Dosya Deposu Arşivi (uploads/analysis)
 echo "⏳ 2/4 Dosya deposu arşivleniyor..."
 if [ -d "$UPLOADS_DIR" ] && [ "$(ls -A "$UPLOADS_DIR" 2>/dev/null)" ]; then
+    FILE_COUNT=$(find "$UPLOADS_DIR" -type f 2>/dev/null | wc -l)
     tar -czf "${TMP_DIR}/uploads.tar.gz" -C "$UPLOADS_DIR" .
+    echo "  ✓ ${FILE_COUNT} adet dosya arşivlendi."
 else
-    # Boş uploads durumu için boş geçerli arşiv üret
+    echo "  ⚠️ UYARI: uploads dizini bulunamadı veya içi boş (${UPLOADS_DIR})! Boş arşiv oluşturuluyor." >&2
     tar -czf "${TMP_DIR}/uploads.tar.gz" --files-from /dev/null
 fi
 

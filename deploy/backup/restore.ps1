@@ -5,17 +5,21 @@
 # ==============================================================================
 
 param(
-    [Parameter(Mandatory=$true, Position=0)]
-    [string]$BackupFile,
+    [Parameter(Position=0)]
+    [string]$BackupFile = $(if ($env:BACKUP_FILE) { $env:BACKUP_FILE } else { "" }),
 
-    [string]$TargetDb = "analyzepanel_restore_test",
-    [string]$ContainerName = "analyzepanel-db",
-    [string]$DbUser = "postgres",
-    [string]$TargetUploadsDir = "./restore_test_uploads",
+    [string]$TargetDb = $(if ($env:TARGET_DB) { $env:TARGET_DB } else { "analyzepanel_restore_test" }),
+    [string]$ContainerName = $(if ($env:CONTAINER_NAME) { $env:CONTAINER_NAME } else { "analyzepanel-db" }),
+    [string]$DbUser = $(if ($env:DB_USER) { $env:DB_USER } else { "postgres" }),
+    [string]$TargetUploadsDir = $(if ($env:TARGET_UPLOADS_DIR) { $env:TARGET_UPLOADS_DIR } else { "./restore_test_uploads" }),
     [switch]$ForceOverwriteLiveDb
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($env:FORCE_OVERWRITE_LIVE_DB -eq "true") {
+    $ForceOverwriteLiveDb = [switch]::Present
+}
 
 # 1. OpenSSL Yolu Tespiti
 $openSslPath = "openssl"
@@ -29,6 +33,11 @@ if (-not (Get-Command "openssl" -ErrorAction SilentlyContinue)) {
 }
 
 # 2. Dosya ve Sifre Kontrolleri
+if (-not $BackupFile) {
+    Write-Error "HATA: Geri yuklenecek yedek dosyasi belirtilmedi!`nKullanim: .\deploy\backup\restore.ps1 -BackupFile <yedek_dosyasi.tar.gz.enc> [-TargetDb <hedef_db>]"
+    exit 1
+}
+
 if (-not (Test-Path $BackupFile)) {
     Write-Error "HATA: Belirtilen yedek dosyasi bulunamadi: $BackupFile"
     exit 1
@@ -95,11 +104,17 @@ try {
 
     # 6. Hedef Veritabaninin Hazirlanmasi ve pg_restore
     Write-Host "3/5 Hedef veritabani '$TargetDb' hazirlaniyor ve veriler aktariliyor..." -ForegroundColor Yellow
-    docker exec $ContainerName psql -U $DbUser -c "DROP DATABASE IF EXISTS `"$TargetDb`";" | Out-Null
-    docker exec $ContainerName psql -U $DbUser -c "CREATE DATABASE `"$TargetDb`";" | Out-Null
+    $dbExists = (docker exec $ContainerName psql -U $DbUser -t -A -c "SELECT 1 FROM pg_database WHERE datname = '$TargetDb';" 2>$null) -eq '1'
+    if ($dbExists) {
+        docker exec $ContainerName psql -q -U $DbUser -c "DROP DATABASE `"$TargetDb`";" 2>$null | Out-Null
+    }
+    docker exec $ContainerName psql -q -U $DbUser -c "CREATE DATABASE `"$TargetDb`";" 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Hedef veritabani '$TargetDb' olusturulamadi!"
+    }
 
     docker cp $dbDump "${ContainerName}:/tmp/restore_db.dump"
-    docker exec $ContainerName pg_restore -U $DbUser -d $TargetDb --no-owner --no-privileges "/tmp/restore_db.dump" | Out-Null
+    docker exec $ContainerName pg_restore -U $DbUser -d $TargetDb --no-owner --no-privileges "/tmp/restore_db.dump" 2>$null | Out-Null
     docker exec $ContainerName rm -f "/tmp/restore_db.dump"
 
     # 7. uploads/ Dosyalarinin Geri Yuklenmesi

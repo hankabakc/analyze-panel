@@ -5,13 +5,13 @@
 # ==============================================================================
 
 param(
-    [string]$BackupDir = "./backups",
-    [string]$ContainerName = "analyzepanel-db",
-    [string]$DbName = "analyzepanel_db",
-    [string]$DbUser = "postgres",
-    [string]$UploadsDir = "./backend/uploads/analysis",
-    [int]$RetentionDays = 7,
-    [int]$RetentionCount = 14
+    [string]$BackupDir = $(if ($env:BACKUP_DIR) { $env:BACKUP_DIR } else { "./backups" }),
+    [string]$ContainerName = $(if ($env:CONTAINER_NAME) { $env:CONTAINER_NAME } else { "analyzepanel-db" }),
+    [string]$DbName = $(if ($env:DB_NAME) { $env:DB_NAME } else { "analyzepanel_db" }),
+    [string]$DbUser = $(if ($env:DB_USER) { $env:DB_USER } else { "postgres" }),
+    [string]$UploadsDir = $(if ($env:UPLOADS_DIR) { $env:UPLOADS_DIR } else { "./backend/uploads/analysis" }),
+    [int]$RetentionDays = $(if ($env:RETENTION_DAYS) { [int]$env:RETENTION_DAYS } else { 7 }),
+    [int]$RetentionCount = $(if ($env:RETENTION_COUNT) { [int]$env:RETENTION_COUNT } else { 14 })
 )
 
 $ErrorActionPreference = "Stop"
@@ -58,9 +58,16 @@ try {
     # 4. uploads/ Arsivi
     Write-Host "2/4 Dosya deposu arsivleniyor..." -ForegroundColor Yellow
     $uploadsTar = Join-Path $tmpDir "uploads.tar.gz"
-    if ((Test-Path $UploadsDir) -and (Get-ChildItem -Path $UploadsDir -Recurse -File).Count -gt 0) {
+    $fileList = @()
+    if (Test-Path $UploadsDir) {
+        $fileList = @(Get-ChildItem -Path $UploadsDir -Recurse -File -ErrorAction SilentlyContinue)
+    }
+
+    if ($fileList.Count -gt 0) {
         tar -czf $uploadsTar -C $UploadsDir .
+        Write-Host "  [OK] $($fileList.Count) adet dosya arsivlendi." -ForegroundColor Green
     } else {
+        Write-Host "  [UYARI] '$UploadsDir' dizini bulunamadi veya ici bos! Bos arsiv olusturuluyor." -ForegroundColor Red
         $emptyDir = Join-Path $tmpDir "empty_uploads"
         New-Item -ItemType Directory -Path $emptyDir -Force | Out-Null
         tar -czf $uploadsTar -C $emptyDir .

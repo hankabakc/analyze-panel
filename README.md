@@ -150,8 +150,9 @@ docker exec analyzepanel-backend java -jar app.jar --create-admin=yeni@kurum.com
 export BACKUP_ENCRYPTION_KEY="kuruma-ozel-guclu-yedekleme-parolasi"
 ./deploy/backup/backup.sh   # Windows için: .\deploy\backup\backup.ps1
 
-# Güvenli hedef veritabanına test geri yüklemesi:
+# Güvenli hedef veritabanına test geri yüklemesi (temiz makinede otomatik oluşturur):
 ./deploy/backup/restore.sh ./backups/backup_YYYYMMDD_HHMMSS.tar.gz.enc analyzepanel_restore_test
+# Windows için: .\deploy\backup\restore.ps1 -BackupFile .\backups\backup_YYYYMMDD_HHMMSS.tar.gz.enc -TargetDb analyzepanel_restore_test
 ```
 
 Ayrıntılı işletim ve saklama politikası yönergeleri için [Yedekleme ve Geri Yükleme Rehberi](PLANLAMA/YEDEKLEME_VE_GERI_YUKLEME_REHBERI.md)'ne bakınız.
@@ -163,11 +164,11 @@ Ayrıntılı işletim ve saklama politikası yönergeleri için [Yedekleme ve Ge
 Tüm backend birim/entegrasyon testleri ve frontend testleri %100 yeşil bayrakla çalışmaktadır:
 
 ```bash
-# Backend testleri (223+ test):
+# Backend testleri (234 test, 0 failure, 0 skipped):
 cd backend
 ./mvnw test
 
-# Frontend testleri (52 test) ve TypeScript tip denetimi:
+# Frontend testleri (56 test, 15 test dosyası) ve TypeScript tip denetimi:
 cd ../frontend
 npm test
 npm run build

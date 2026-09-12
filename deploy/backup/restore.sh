@@ -13,9 +13,10 @@
 # ==============================================================================
 
 set -euo pipefail
+export MSYS_NO_PATHCONV=1
 
 BACKUP_FILE="${1:-}"
-TARGET_DB="${TARGET_DB:-analyzepanel_restore_test}"
+TARGET_DB="${2:-${TARGET_DB:-analyzepanel_restore_test}}"
 CONTAINER_NAME="${CONTAINER_NAME:-analyzepanel-db}"
 DB_USER="${DB_USER:-postgres}"
 TARGET_UPLOADS_DIR="${TARGET_UPLOADS_DIR:-./restore_test_uploads}"
@@ -88,13 +89,21 @@ echo "✅ Bütünlük doğrulandı. Yedek Şema Sürümü: V${SAVED_SCHEMA_VERSI
 # 4. Hedef Veritabanının Hazırlanması ve pg_restore
 echo "⏳ 3/5 Hedef veritabanı '${TARGET_DB}' hazırlanıyor ve veriler aktarılıyor..."
 
-# Hedef veritabanı yoksa oluştur, varsa temizle
-docker exec "$CONTAINER_NAME" psql -U "$DB_USER" -c "DROP DATABASE IF EXISTS \"${TARGET_DB}\";"
-docker exec "$CONTAINER_NAME" psql -U "$DB_USER" -c "CREATE DATABASE \"${TARGET_DB}\";"
+# Hedef veritabanı varsa sil, yoksa temizce oluştur
+DB_EXISTS=$(docker exec "$CONTAINER_NAME" psql -U "$DB_USER" -t -A -c "SELECT 1 FROM pg_database WHERE datname = '${TARGET_DB}';" 2>/dev/null || echo "0")
+if [ "$DB_EXISTS" = "1" ]; then
+    docker exec "$CONTAINER_NAME" psql -q -U "$DB_USER" -c "DROP DATABASE \"${TARGET_DB}\";" 2>/dev/null || true
+fi
+docker exec "$CONTAINER_NAME" psql -q -U "$DB_USER" -c "CREATE DATABASE \"${TARGET_DB}\";"
 
-docker cp "${TMP_DIR}/database.dump" "${CONTAINER_NAME}:/tmp/restore_db.dump"
+HOST_TMP_DIR="$TMP_DIR"
+if command -v cygpath >/dev/null 2>&1; then
+    HOST_TMP_DIR=$(cygpath -m "$TMP_DIR")
+fi
+
+docker cp "${HOST_TMP_DIR}/database.dump" "${CONTAINER_NAME}:/tmp/restore_db.dump"
 # pg_restore ile geri yükleme (-Fc formatı)
-docker exec "$CONTAINER_NAME" pg_restore -U "$DB_USER" -d "$TARGET_DB" --no-owner --no-privileges "/tmp/restore_db.dump" || true
+docker exec "$CONTAINER_NAME" pg_restore -U "$DB_USER" -d "$TARGET_DB" --no-owner --no-privileges "/tmp/restore_db.dump" 2>/dev/null || true
 docker exec "$CONTAINER_NAME" rm -f "/tmp/restore_db.dump"
 
 # 5. uploads/ Dosyalarının Geri Yüklenmesi
