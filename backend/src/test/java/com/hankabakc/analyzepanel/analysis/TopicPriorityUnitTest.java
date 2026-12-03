@@ -18,13 +18,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TopicPriorityUnitTest {
 
-    private static final double PUAN_PER_NET = 4.44;
+    private static final double PUAN_PER_NET = 1.4815;
 
     @Test
     @DisplayName("T-026/T-030: byPoints sıralaması kaçırılan soru/puan sayısına göre azalan yapılır")
     void testByPoints_PrioritizesHigherLostPointsOverLowerRate() {
-        // Konu A: 2 soruda 1 doğru (%50 başarı, 1 kayıp soru = ≈4.4 puan)
-        // Konu B: 5 soruda 3 doğru (%60 başarı, 2 kayıp soru = ≈8.9 puan)
+        // Matematik katsayısı 4. Konu A: 1 kayıp soru = ≈5.9 puan; Konu B: 2 kayıp soru = ≈11.9 puan
         AnalysisResponse.TopicDto topicA = new AnalysisResponse.TopicDto(
                 UUID.randomUUID(), "Konu A", "WRONG", null, 2, 1, 1);
         AnalysisResponse.TopicDto topicB = new AnalysisResponse.TopicDto(
@@ -37,12 +36,27 @@ class TopicPriorityUnitTest {
 
         assertEquals(2, result.byPoints().size());
         assertEquals("Konu B", result.byPoints().get(0).topicName(), "Daha fazla puan kazandıracak konu (2 kayıp) ilk sırada olmalıdır.");
-        assertEquals(8.9, result.byPoints().get(0).lostPoints());
+        assertEquals(11.9, result.byPoints().get(0).lostPoints());
         assertEquals(5, result.byPoints().get(0).totalQuestions());
         assertEquals(3, result.byPoints().get(0).correctCount());
 
         assertEquals("Konu A", result.byPoints().get(1).topicName());
-        assertEquals(4.4, result.byPoints().get(1).lostPoints());
+        assertEquals(5.9, result.byPoints().get(1).lostPoints());
+    }
+
+    @Test
+    @DisplayName("Ders katsayısı: Matematik'te 2 kayıp, Din'de 3 kayıptan daha çok puan kaybettirir")
+    void testByPoints_UsesLessonWeight() {
+        AnalysisResponse.LessonDto din = new AnalysisResponse.LessonDto(UUID.randomUUID(), "Din Kültürü", 1, 3, 0, BigDecimal.valueOf(25),
+                List.of(new AnalysisResponse.TopicDto(UUID.randomUUID(), "Zekat", "WRONG", null, 4, 1, 3)));
+        AnalysisResponse.LessonDto mat = new AnalysisResponse.LessonDto(UUID.randomUUID(), "Matematik", 2, 2, 0, BigDecimal.valueOf(50),
+                List.of(new AnalysisResponse.TopicDto(UUID.randomUUID(), "Üslü", "WRONG", null, 4, 2, 2)));
+
+        var byPoints = TopicPriority.of(List.of(din, mat), PUAN_PER_NET).byPoints();
+
+        assertEquals("Üslü", byPoints.get(0).topicName());
+        assertEquals(11.9, byPoints.get(0).lostPoints());
+        assertEquals(4.4, byPoints.get(1).lostPoints());
     }
 
     @Test

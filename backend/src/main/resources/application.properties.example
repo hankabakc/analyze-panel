@@ -89,7 +89,8 @@ logging.level.org.springframework.web=INFO
 logging.level.com.hankabakc.analyzepanel=DEBUG
 logging.pattern.console=%d{yyyy-MM-dd HH:mm:ss} [%X{correlationId:-SYSTEM}] - %msg%n
 
-analysis.lgs.puan-per-net=${ANALYSIS_LGS_PUAN_PER_NET:4.44}
+# 1 katsayılı netin yaklaşık puanı: 400 / 270 (Türkçe, Mat, Fen ×4; diğerleri ×1)
+analysis.lgs.puan-per-agirlikli-net=${ANALYSIS_LGS_PUAN_PER_AGIRLIKLI_NET:1.4815}
 analysis.lgs.taban-puan=${ANALYSIS_LGS_TABAN_PUAN:100.0}
 
 # Konu Başarı Eşikleri (Performans Bantları: STRONG >= 85.0, MEDIUM >= 50.0, WEAK < 50.0)

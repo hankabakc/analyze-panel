@@ -35,7 +35,8 @@ public final class TopicPriority {
      * of: Ders listesinden öncelik sırasına dizilmiş iki listeyi (puana göre ve orana göre) çıkarır (T-030).
      *
      * <p>Puana Göre Sıra:
-     * 1. Kaçırılan soru sayısı (lostQuestions = total - correct) / puan kaybı (azalan).
+     * 1. Tahmini puan kaybı: kaçırılan soru × ders katsayısı × puan (azalan).
+     * 1b. Kaçırılan soru sayısı (azalan).
      * 2. Toplam soru sayısı (azalan).
      * 3. Başarı oranı (artan).
      * 4. Determinizm: Ders adı (artan) -> Konu adı (artan).</p>
@@ -47,7 +48,7 @@ public final class TopicPriority {
      * 4. Determinizm: Ders adı (artan) -> Konu adı (artan).</p>
      *
      * @param lessons Karnenin ders ve konu kırılımı (null olabilir)
-     * @param puanPerNet 1 netin yaklaşık LGS puan karşılığı (örn: 4.44)
+     * @param puanPerNet 1 katsayılı netin yaklaşık LGS puanı (örn: 1.4815); ders katsayısıyla çarpılır
      * @return Puana ve orana göre sıralanmış, her biri en fazla {@value #MAX_ITEMS} konudan oluşan listeler ikilisi (PriorityListsDto)
      */
     public static AnalysisResponse.PriorityListsDto of(
@@ -71,7 +72,7 @@ public final class TopicPriority {
                 int empty = Math.max(0, total - correct - wrong);
                 int lostQuestions = total - correct; // Kaçırılan soru sayısı (wrong + empty)
                 double rate = correct * 100.0 / total;
-                double lostPointsRaw = lostQuestions * puanPerNet;
+                double lostPointsRaw = lostQuestions * LgsScoreCalculator.weight(lesson.lessonName()) * puanPerNet;
                 double lostPoints = Math.round(lostPointsRaw * 10.0) / 10.0;
 
                 candidates.add(new AnalysisResponse.PriorityTopicDto(
@@ -93,7 +94,8 @@ public final class TopicPriority {
 
         // 1. Puana göre sıralama
         Comparator<AnalysisResponse.PriorityTopicDto> byPointsComparator = Comparator
-                .comparingInt((AnalysisResponse.PriorityTopicDto t) -> (t.totalQuestions() - t.correctCount())).reversed()
+                .comparingDouble(AnalysisResponse.PriorityTopicDto::lostPoints).reversed()
+                .thenComparing(Comparator.comparingInt((AnalysisResponse.PriorityTopicDto t) -> (t.totalQuestions() - t.correctCount())).reversed())
                 .thenComparing(Comparator.comparingInt(AnalysisResponse.PriorityTopicDto::totalQuestions).reversed())
                 .thenComparingDouble(AnalysisResponse.PriorityTopicDto::successRate)
                 .thenComparing(AnalysisResponse.PriorityTopicDto::lessonName, String.CASE_INSENSITIVE_ORDER)

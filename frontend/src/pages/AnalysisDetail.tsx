@@ -431,7 +431,7 @@ export default function AnalysisDetail({ embeddedStudentId }: { embeddedStudentI
                   <div className="space-y-1">
                     <h4 className="font-semibold text-sm tracking-normal text-slate-900">Önce Şu Konular</h4>
                     <p className="text-xs font-medium text-slate-400 leading-relaxed">
-                      Karnedeki sayılardan çıkarıldı. Üstteki konu en çok net kaybettiriyor.
+                      Puan, ders katsayısıyla tahmin edilir (Türkçe, Matematik, Fen ×4; diğerleri ×1). Üstteki konu en çok puan kaybettiriyor.
                     </p>
                   </div>
                   <PriorityTopics priorityLists={data.priorityLists} onSelect={navigateToTopicByName} hasData={data.consolidatedResult.lessons.length > 0} />
@@ -559,7 +559,7 @@ export default function AnalysisDetail({ embeddedStudentId }: { embeddedStudentI
                       <div className="space-y-6">
                          {data.targetComparison ? (
                            data.targetComparison.scoreGap > 0 ? (
-                             <div className="p-6 sm:p-8 bg-red-50 rounded-xl sm:rounded-xl border-2 border-red-100"><p className="text-red-900 font-medium text-base sm:text-lg leading-snug">Hedeflediğin okula ulaşmak için projeksiyonunun <span className="text-xl sm:text-2xl font-semibold">+{data.targetComparison.scoreGap.toFixed(1)}</span> puan (≈{data.targetComparison.netGap.toFixed(1)} net) daha üzerine çıkmalısın.</p></div>
+                             <div className="p-6 sm:p-8 bg-red-50 rounded-xl sm:rounded-xl border-2 border-red-100"><p className="text-red-900 font-medium text-base sm:text-lg leading-snug">Hedeflediğin okula ulaşmak için projeksiyonunun <span className="text-xl sm:text-2xl font-semibold">+{data.targetComparison.scoreGap.toFixed(1)}</span> puan (Türkçe, Matematik veya Fen'de ≈{data.targetComparison.netGap.toFixed(1)} net) daha üzerine çıkmalısın.</p></div>
                            ) : (
                              <div className="p-6 sm:p-8 bg-emerald-50 rounded-xl sm:rounded-xl border-2 border-emerald-100"><p className="text-emerald-900 font-medium text-base sm:text-lg leading-snug">Tebrikler! Mevcut performansın hedeflediğin okulun <span className="text-xl sm:text-2xl font-semibold">{Math.abs(data.targetComparison.scoreGap).toFixed(1)}</span> puan üzerinde.</p></div>
                            )

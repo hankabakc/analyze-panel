@@ -31,7 +31,7 @@ class SinavzaKarneParserTest {
 
     // T-028B: Katsayı ve eşikler üretim kurucusunda gömülü değil; test kendi değerlerini açıkça verir.
     private final SinavzaKarneParser parser = new SinavzaKarneParser(
-            new LgsScoreCalculator(4.44, 100.0), new PerformanceBandCalculator(85.0, 50.0));
+            new LgsScoreCalculator(1.4815, 100.0), new PerformanceBandCalculator(85.0, 50.0));
 
     /**
      * sentetikKarneTutarliAyristirilir: Sıfır kişisel veri içeren sentetik karneyle

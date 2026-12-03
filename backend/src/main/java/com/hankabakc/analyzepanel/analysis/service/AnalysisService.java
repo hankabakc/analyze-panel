@@ -378,7 +378,7 @@ public class AnalysisService {
             new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
             globalFeedback,
             priorityLists,
-            calculateTargetComparison(targetName, targetScore, examList),
+            calculateTargetComparison(targetName, targetScore, examList, lessonDtos),
             null, null);
     }
 
@@ -454,7 +454,8 @@ public class AnalysisService {
      * hedef okul ile karşılaştırır.
      */
     private AnalysisResponse.TargetComparisonDto calculateTargetComparison(
-            String targetName, java.math.BigDecimal targetScore, List<AnalysisResponse.ExamSummaryDto> examList) {
+            String targetName, java.math.BigDecimal targetScore, List<AnalysisResponse.ExamSummaryDto> examList,
+            List<AnalysisResponse.LessonDto> lessons) {
         if (targetName == null || targetScore == null || examList == null || examList.isEmpty()) {
             return null;
         }
@@ -462,7 +463,8 @@ public class AnalysisService {
         if (averageNet.isEmpty()) {
             return null;
         }
-        return lgsCalculator.compareWithTarget(targetName, targetScore, averageNet.getAsDouble());
+        return lgsCalculator.compareWithTarget(targetName, targetScore, averageNet.getAsDouble(),
+                LgsScoreCalculator.weightedNet(lessons, examList.size()));
     }
 
     /**
@@ -668,7 +670,7 @@ public class AnalysisService {
         ).toList();
 
         String globalFeedback = feedbackRepository.findByReportId(reportId).map(AiGlobalFeedback::getContent).orElse("Hazırlanıyor...");
-        AnalysisResponse.TargetComparisonDto targetComparison = calculateTargetComparison(targetName, targetScore, examList);
+        AnalysisResponse.TargetComparisonDto targetComparison = calculateTargetComparison(targetName, targetScore, examList, lessonDtos);
         AnalysisResponse.PriorityListsDto priorityLists = TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet());
         String strategicPriority = report.getStrategicPriority() != null
                 ? report.getStrategicPriority()
