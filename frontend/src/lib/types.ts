@@ -137,6 +137,8 @@ export interface AnalysisData {
   priorityLists?: PriorityLists;
   /** Hedef okul ile mevcut performansın LGS ölçeğinde karşılaştırması (T-028). */
   targetComparison?: TargetComparison | null;
+  /** Karnenin sahibi (PDF başlığı için). */
+  studentName?: string;
 }
 
 /** PriorityLists: Puana ve orana göre sunucuda sıralanmış ilk 5 öncelikli konu listeleri (T-030). */

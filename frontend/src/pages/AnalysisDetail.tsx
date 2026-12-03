@@ -5,6 +5,7 @@ import { analysisApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { PriorityTopics } from "@/features/analysis/components/PriorityTopics";
 import { TopicTrendSection } from "@/features/analysis/components/TopicTrendSection";
+import { exportPdf, pdfFileName } from "@/features/analysis/exportPdf";
 import { toast } from "sonner";
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, 
@@ -47,9 +48,23 @@ export default function AnalysisDetail() {
     window.addEventListener("afterprint", after);
     return () => { window.removeEventListener("beforeprint", before); window.removeEventListener("afterprint", after); };
   }, []);
-  const downloadPdf = () => {
+  const [exporting, setExporting] = useState(false);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const downloadPdf = async () => {
+    if (!pageRef.current || exporting) return;
     setPrinting(true);
-    setTimeout(() => window.print(), 400); // grafikler yeni genişliği ölçsün
+    setExporting(true);
+    const toastId = toast.loading("PDF hazırlanıyor...");
+    try {
+      await new Promise(r => setTimeout(r, 500)); // grafikler A4 genişliğini ölçsün
+      await exportPdf(pageRef.current, pdfFileName(data?.studentName, isCumulative ? "Gelişim dosyası" : data?.examTitle));
+      toast.success("PDF indirildi.", { id: toastId });
+    } catch {
+      toast.error("PDF oluşturulamadı.", { id: toastId });
+    } finally {
+      setExporting(false);
+      setPrinting(false);
+    }
   };
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<ReferenceSchool[]>([]);
@@ -185,10 +200,10 @@ export default function AnalysisDetail() {
   if (!data) return null;
 
   return (
-    <div className={`w-full space-y-8 pb-20 print:pb-0 print:space-y-6 ${printing ? "max-w-[180mm] mx-auto" : ""}`}>
+    <div ref={pageRef} className={`w-full space-y-8 pb-20 print:pb-0 print:space-y-6 ${printing ? "max-w-[180mm] mx-auto" : ""} ${exporting ? "pdf-mode" : ""}`}>
       
       {/* ÜST BAŞLIK */}
-      <div className="space-y-4">
+      <div className="space-y-4" data-pdf-block>
         <div className="flex items-center gap-2 print:hidden">
           <button onClick={() => navigate(-1)} className="tap-44 min-h-[44px] flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900 transition-colors"><ChevronLeft className="h-4 w-4" /> Geri</button>
           {!isCumulative && (user?.role === 'TEACHER' || user?.role === 'MANAGER') && <button onClick={handleDelete} aria-label="Raporu Sil" title="Raporu sil" className="tap-44 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-red-600 rounded-md transition-colors"><Trash2 className="h-4 w-4" /></button>}
@@ -197,11 +212,11 @@ export default function AnalysisDetail() {
           <div className="min-w-0">
             <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight truncate">{isCumulative ? "Gelişim dosyası" : data.examTitle}</h2>
             <p className="text-sm text-slate-500 mt-1 truncate">{isCumulative ? "Öğrencinin onaylanmış bütün karneleri, tek yerde" : "Bu karnedeki denemeler"}</p>
-            <p className="hidden print:block text-xs text-slate-500 mt-1">Hazırlanma tarihi: {new Date().toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}</p>
+            <p className="hidden print:block text-xs text-slate-500 mt-1">{data.studentName && <>Öğrenci: <span className="font-medium text-slate-700">{data.studentName}</span> · </>}Hazırlanma tarihi: {new Date().toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3 print:hidden">
             {data.status === 'APPROVED' && (
-              <button onClick={downloadPdf} className="tap-44 h-9 px-4 rounded-md border border-slate-300 bg-white text-sm text-slate-700 flex items-center gap-2 hover:bg-slate-50 transition-colors"><Download className="h-4 w-4" /> PDF indir</button>
+              <button onClick={downloadPdf} disabled={exporting} className="disabled:opacity-50 tap-44 h-9 px-4 rounded-md border border-slate-300 bg-white text-sm text-slate-700 flex items-center gap-2 hover:bg-slate-50 transition-colors"><Download className="h-4 w-4" /> PDF indir</button>
             )}
             {user?.role === 'TEACHER' && data.status === 'PENDING_APPROVAL' && (
               <>
@@ -236,7 +251,7 @@ export default function AnalysisDetail() {
           { label: "Boş", value: String(sum('empty')), tone: "text-slate-500" },
         ];
         return (
-          <div className="grid grid-cols-3 lg:grid-cols-6 gap-px rounded-xl border border-slate-200 bg-slate-200 overflow-hidden">
+          <div data-pdf-block className="grid grid-cols-3 lg:grid-cols-6 gap-px rounded-xl border border-slate-200 bg-slate-200 overflow-hidden">
             {stats.map((st) => (
               <div key={st.label} className="bg-white px-5 py-4">
                 <p className="text-xs text-slate-500">{st.label}</p>
@@ -257,7 +272,7 @@ export default function AnalysisDetail() {
         {(printing || activeTab === 'PERFORMANCE') && (
           <div className="space-y-12">
              {(printing ? (['DATE', 'NET'] as const) : [performanceView]).map(performanceView => (
-             <Card key={performanceView} className="rounded-xl border border-slate-200 shadow-none bg-white p-5 sm:p-10 print:p-5 break-inside-avoid">
+             <Card key={performanceView} data-pdf-block className="rounded-xl border border-slate-200 shadow-none bg-white p-5 sm:p-10 print:p-5 break-inside-avoid">
                 <div className="flex flex-col md:flex-row items-center justify-between mb-8 sm:mb-10 print:mb-4 gap-4 sm:gap-6">
                    <h4 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight flex items-center gap-2 sm:gap-3"><BarChart3 className="h-5 w-5 sm:h-6 sm:w-6 text-blue-500" /> {performanceView === 'NET' ? 'Derslere göre doğru ve yanlış' : 'Toplam net, deneme sırasıyla'}</h4>
                    <div className="print:hidden flex bg-slate-100 p-1 rounded-lg">
@@ -269,19 +284,19 @@ export default function AnalysisDetail() {
                    <ResponsiveContainer width="100%" height="100%">
                       {performanceView === 'NET' ? (
                         <BarChart data={getFilteredLessons()}>
-                           <CartesianGrid vertical={false} stroke="#e7e7ea" /><XAxis dataKey="lessonName" axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 500}} /><YAxis axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 500}} /><Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e7e7ea', boxShadow: 'none', fontSize: 13 }} /><Bar dataKey="correct" name="Doğru" fill="#3e5aa8" radius={[3, 3, 0, 0]} barSize={22} /><Bar dataKey="wrong" name="Yanlış" fill="#e5484d" radius={[3, 3, 0, 0]} barSize={22} />
+                           <CartesianGrid vertical={false} stroke="#e7e7ea" /><XAxis dataKey="lessonName" axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 500}} /><YAxis axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 500}} /><Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e7e7ea', boxShadow: 'none', fontSize: 13 }} /><Bar dataKey="correct" name="Doğru" fill="#3e5aa8" radius={[3, 3, 0, 0]} barSize={22} isAnimationActive={!printing} /><Bar dataKey="wrong" name="Yanlış" fill="#e5484d" radius={[3, 3, 0, 0]} barSize={22} isAnimationActive={!printing} />
                         </BarChart>
                       ) : (
                         <AreaChart data={getExamHistoryData()}>
                            <defs><linearGradient id="colorNet" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#3e5aa8" stopOpacity={0.12}/><stop offset="95%" stopColor="#3e5aa8" stopOpacity={0}/></linearGradient></defs>
-                           <CartesianGrid vertical={false} stroke="#e7e7ea" /><XAxis dataKey="examDate" axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 500}} /><YAxis axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 500}} /><Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e7e7ea', boxShadow: 'none', fontSize: 13 }} /><Area type="linear" dataKey="totalScore" name="Toplam Net" stroke="#3e5aa8" strokeWidth={2} dot={{ r: 3, fill: "#fff", stroke: "#3e5aa8", strokeWidth: 1.5 }} fillOpacity={1} fill="url(#colorNet)" />
+                           <CartesianGrid vertical={false} stroke="#e7e7ea" /><XAxis dataKey="examDate" axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 500}} /><YAxis axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 500}} /><Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e7e7ea', boxShadow: 'none', fontSize: 13 }} /><Area type="linear" dataKey="totalScore" name="Toplam Net" stroke="#3e5aa8" strokeWidth={2} dot={{ r: 3, fill: "#fff", stroke: "#3e5aa8", strokeWidth: 1.5 }} fillOpacity={1} fill="url(#colorNet)" isAnimationActive={!printing} />
                         </AreaChart>
                       )}
                    </ResponsiveContainer>
                 </div>
              </Card>
              ))}
-             <div className="space-y-6">
+             <div className="space-y-6" data-pdf-block>
                 <h3 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight ml-2 sm:ml-4 flex items-center gap-2 sm:gap-3"><Milestone className="h-5 w-5 sm:h-6 sm:w-6 text-blue-500" /> Sınav Tarihçesi</h3>
                 <Card className="rounded-xl border border-slate-200 shadow-none bg-white overflow-hidden">
                    <div className="overflow-x-auto">
@@ -311,7 +326,7 @@ export default function AnalysisDetail() {
           </div>
         )}
 
-        {(printing || activeTab === 'PERFORMANCE') && isCumulative && <div><TopicTrendSection data={data} /></div>}
+        {(printing || activeTab === 'PERFORMANCE') && isCumulative && <div data-pdf-block><TopicTrendSection data={data} /></div>}
 
         {(printing || activeTab === 'MENTOR') && (
           <div className="space-y-8">
@@ -325,7 +340,7 @@ export default function AnalysisDetail() {
              {/* T-068: Stratejik öncelik ve aksiyon planı kartları küçültüldü; ekranın yarısını kaplayan
                  gradyan pano, sayfanın asıl içeriği olan konu listesinin önüne geçiyordu. */}
              {data.strategicPriority && (
-               <Card className="rounded-xl border border-blue-100 shadow-sm bg-white p-5 sm:p-6">
+               <Card data-pdf-block className="rounded-xl border border-blue-100 shadow-sm bg-white p-5 sm:p-6">
                   <div className="flex items-start gap-4">
                      <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0"><Lightbulb className="h-5 w-5" /></div>
                      <div className="min-w-0 space-y-1">
@@ -352,7 +367,7 @@ export default function AnalysisDetail() {
              )}
 
              <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-1 gap-8 items-start">
-                <Card className="rounded-xl border border-slate-200 shadow-none bg-white p-6 sm:p-10 space-y-7 lg:sticky lg:top-8 print:static break-inside-avoid">
+                <Card data-pdf-block className="rounded-xl border border-slate-200 shadow-none bg-white p-6 sm:p-10 space-y-7 lg:sticky lg:top-8 print:static break-inside-avoid">
                   <div className="space-y-1">
                     <h4 className="font-semibold text-sm tracking-normal text-slate-900">Önce Şu Konular</h4>
                     <p className="text-xs font-medium text-slate-400 leading-relaxed">
@@ -366,7 +381,7 @@ export default function AnalysisDetail() {
                       const { groups, standalone } = getGroupedTopics(lesson.topics);
                       if (showOnlyProblems && Object.keys(groups).length === 0 && standalone.length === 0) return null;
                       const isExpanded = printing || expandedLessons.includes(lesson.id);
-                      return (<Card key={lesson.id} className="rounded-xl border-0 shadow-sm bg-white overflow-hidden"><div onClick={() => toggleLesson(lesson.id)} className="bg-slate-50 px-6 sm:px-8 py-5 sm:py-6 flex justify-between items-center cursor-pointer hover:bg-slate-100 transition-colors border-b border-slate-100 group"><div className="flex items-center gap-3 sm:gap-4"><div className={`p-2 rounded-xl transition-all ${isExpanded ? 'bg-blue-600 text-white rotate-180' : 'bg-white text-slate-400 group-hover:bg-blue-50'}`}><ChevronDown className="h-5 w-5" /></div><span className="font-semibold text-xs tracking-normal text-slate-700">{lesson.lessonName}</span></div><span className="text-xs font-semibold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg">%{lesson.successRate} Başarı</span></div>{isExpanded && (<CardContent className="p-5 sm:p-8 space-y-6 animate-in slide-in-from-top-2 duration-300">{Object.keys(groups).map(mainTitle => (<div key={mainTitle} className="space-y-3"><div className="flex items-center gap-3 px-2"><Layers className="h-4 w-4 text-slate-400" /><span className="font-semibold text-xs tracking-normal text-slate-900">{mainTitle}</span></div><div className="space-y-2 border-l-2 border-slate-100 ml-4 pl-4">{groups[mainTitle].map(topic => { const ui = getStatusUI(topic); const isHigh = highlightedTopicId === topic.id; return (<div key={topic.id} ref={el => { scrollRefs.current[topic.id] = el; }} className={`flex items-center justify-between group p-3 rounded-xl transition-all duration-700 ${isHigh ? 'bg-yellow-400/40 scale-105 shadow-[0_0_30px_rgba(250,204,21,0.6)] border-2 border-yellow-400 z-20' : 'hover:bg-slate-50'}`}><div className="flex items-center gap-3"><div className={`${ui.color} ${ui.bg} p-1.5 rounded-lg shadow-sm`}>{ui.icon}</div><span className={`font-medium text-xs ${isHigh ? 'text-slate-900' : 'text-slate-600'}`}>{topic.topicName.split(" - ").pop()}</span></div><div className="text-xs font-semibold text-slate-400">SS: {topic.totalQuestions || '--'} | D: {topic.correctCount || 0}</div></div>); })}</div></div>))}{standalone.length > 0 && (<div className="space-y-2 pt-4 border-t border-slate-50">{standalone.map(topic => { const ui = getStatusUI(topic); const isHigh = highlightedTopicId === topic.id; return (<div key={topic.id} ref={el => { scrollRefs.current[topic.id] = el; }} className={`flex items-center justify-between group p-3 rounded-xl transition-all duration-700 ${isHigh ? 'bg-yellow-400/40 scale-105 shadow-[0_0_30px_rgba(250,204,21,0.6)] border-2 border-yellow-400 z-20' : 'hover:bg-slate-50'}`}><div className="flex items-center gap-3"><div className={`${ui.color} ${ui.bg} p-1.5 rounded-lg shadow-sm`}>{ui.icon}</div><span className={`font-medium text-xs ${isHigh ? 'text-slate-900' : 'text-slate-600'}`}>{topic.topicName}</span></div><div className="text-xs font-semibold text-slate-400">SS: {topic.totalQuestions || '--'} | D: {topic.correctCount || 0}</div></div>); })}</div>)}</CardContent>)}</Card>);
+                      return (<Card key={lesson.id} data-pdf-block className="rounded-xl border-0 shadow-sm bg-white overflow-hidden"><div onClick={() => toggleLesson(lesson.id)} className="bg-slate-50 px-6 sm:px-8 py-5 sm:py-6 flex justify-between items-center cursor-pointer hover:bg-slate-100 transition-colors border-b border-slate-100 group"><div className="flex items-center gap-3 sm:gap-4"><div className={`p-2 rounded-xl transition-all ${isExpanded ? 'bg-blue-600 text-white rotate-180' : 'bg-white text-slate-400 group-hover:bg-blue-50'}`}><ChevronDown className="h-5 w-5" /></div><span className="font-semibold text-xs tracking-normal text-slate-700">{lesson.lessonName}</span></div><span className="text-xs font-semibold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg">%{lesson.successRate} Başarı</span></div>{isExpanded && (<CardContent className="p-5 sm:p-8 space-y-6 animate-in slide-in-from-top-2 duration-300">{Object.keys(groups).map(mainTitle => (<div key={mainTitle} className="space-y-3"><div className="flex items-center gap-3 px-2"><Layers className="h-4 w-4 text-slate-400" /><span className="font-semibold text-xs tracking-normal text-slate-900">{mainTitle}</span></div><div className="space-y-2 border-l-2 border-slate-100 ml-4 pl-4">{groups[mainTitle].map(topic => { const ui = getStatusUI(topic); const isHigh = highlightedTopicId === topic.id; return (<div key={topic.id} ref={el => { scrollRefs.current[topic.id] = el; }} className={`flex items-center justify-between group p-3 rounded-xl transition-all duration-700 ${isHigh ? 'bg-yellow-400/40 scale-105 shadow-[0_0_30px_rgba(250,204,21,0.6)] border-2 border-yellow-400 z-20' : 'hover:bg-slate-50'}`}><div className="flex items-center gap-3"><div className={`${ui.color} ${ui.bg} p-1.5 rounded-lg shadow-sm`}>{ui.icon}</div><span className={`font-medium text-xs ${isHigh ? 'text-slate-900' : 'text-slate-600'}`}>{topic.topicName.split(" - ").pop()}</span></div><div className="text-xs font-semibold text-slate-400">SS: {topic.totalQuestions || '--'} | D: {topic.correctCount || 0}</div></div>); })}</div></div>))}{standalone.length > 0 && (<div className="space-y-2 pt-4 border-t border-slate-50">{standalone.map(topic => { const ui = getStatusUI(topic); const isHigh = highlightedTopicId === topic.id; return (<div key={topic.id} ref={el => { scrollRefs.current[topic.id] = el; }} className={`flex items-center justify-between group p-3 rounded-xl transition-all duration-700 ${isHigh ? 'bg-yellow-400/40 scale-105 shadow-[0_0_30px_rgba(250,204,21,0.6)] border-2 border-yellow-400 z-20' : 'hover:bg-slate-50'}`}><div className="flex items-center gap-3"><div className={`${ui.color} ${ui.bg} p-1.5 rounded-lg shadow-sm`}>{ui.icon}</div><span className={`font-medium text-xs ${isHigh ? 'text-slate-900' : 'text-slate-600'}`}>{topic.topicName}</span></div><div className="text-xs font-semibold text-slate-400">SS: {topic.totalQuestions || '--'} | D: {topic.correctCount || 0}</div></div>); })}</div>)}</CardContent>)}</Card>);
                    })}
                 </div>
              </div>
@@ -406,7 +421,7 @@ export default function AnalysisDetail() {
                </div>
              )}
 
-             <div className="grid grid-cols-1 lg:grid-cols-3 print:grid-cols-3 gap-8 print:gap-4 break-inside-avoid">
+             <div data-pdf-block className="grid grid-cols-1 lg:grid-cols-3 print:grid-cols-3 gap-8 print:gap-4 break-inside-avoid">
                 {/* HEDEF OKUL KARTI */}
                 <Card
                   onClick={() => user?.role === 'STUDENT' && setIsSearchModalOpen(true)}
@@ -438,7 +453,7 @@ export default function AnalysisDetail() {
                 </Card>
              </div>
 
-             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 sm:gap-12">
+             <div data-pdf-block className="grid grid-cols-1 lg:grid-cols-2 gap-8 sm:gap-12">
                 {/* Projeksiyon yalnızca hesaplanmışsa gösterilir */}
                 {data.futureProjection && (
                 <Card className="rounded-xl border border-slate-200 shadow-none bg-white p-6 sm:p-12 space-y-6 sm:space-y-8 relative overflow-hidden">

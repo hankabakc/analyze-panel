@@ -46,8 +46,20 @@ public record AnalysisResponse(
      * Hedef okul ile mevcut performansın LGS ölçeğinde karşılaştırması (T-028).
      * Hedef okul seçili değilse null döner.
      */
-    TargetComparisonDto targetComparison
+    TargetComparisonDto targetComparison,
+
+    /** Karnenin sahibi; PDF ve başlık için. Ayrıştırıcı doldurmaz, servis ekler. */
+    String studentName
 ) {
+
+    /** Görüntüleyene göre son hâli: öğrenci adı eklenir, öğretmen notu öğrenciye gönderilmez. */
+    public AnalysisResponse forViewer(String studentName, boolean viewerIsStudent) {
+        return new AnalysisResponse(id, fileName, examTitle, processedAt, status, intendedExamCount, validationErrors,
+                reportType, mentorFeedback, futureProjection, strategicPriority,
+                viewerIsStudent ? null : teacherActionPlan,
+                targetSchoolName, targetSchoolScore, examList, consolidatedResult, globalFeedback, topicTrendData,
+                priorityLists, targetComparison, studentName);
+    }
 
     /**
      * PriorityListsDto: Puana ve orana göre sunucuda sıralanmış ilk 5 öncelikli konu listeleri (T-030).

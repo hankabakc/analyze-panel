@@ -143,7 +143,7 @@ public class SinavzaKarneParser {
                 TopicPriority.asText(priorityLists.byPoints()),
                 null,
                 priorityLists,
-                null
+                null, null
         );
     }
 

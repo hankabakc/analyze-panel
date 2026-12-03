@@ -94,6 +94,7 @@ public class AnalysisSecurityIntegrationTest {
         // Öğrenci 1 için örnek bir analiz raporu oluşturulur
         report1 = new AnalysisReport(UUID.randomUUID(), student1.getId(), "test-karne.pdf", "8. Sınıf Deneme Sınavı", 1);
         report1.setStatus("APPROVED");
+        report1.setTeacherActionPlan("Öğretmen notu");
         reportRepository.save(report1);
         createdReportIds.add(report1.getId());
     }
@@ -223,7 +224,9 @@ public class AnalysisSecurityIntegrationTest {
                         .requestAttr("userId", teacherPaired.getId().toString())
                         .requestAttr("role", "TEACHER")
                         .with(csrf()))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.studentName").value("Öğrenci Bir"))
+                .andExpect(jsonPath("$.data.teacherActionPlan").value("Öğretmen notu"));
     }
 
     // 8. Öğrenci kendi karne detayını okuyabilir -> 200 OK
@@ -235,7 +238,10 @@ public class AnalysisSecurityIntegrationTest {
                         .requestAttr("userId", student1.getId().toString())
                         .requestAttr("role", "STUDENT")
                         .with(csrf()))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.studentName").value("Öğrenci Bir"))
+                // Öğretmen notu öğrenciye gönderilmez; ekranda gizlemek yetmez
+                .andExpect(jsonPath("$.data.teacherActionPlan").doesNotExist());
     }
 
     // 9. Yönetici her rapora erişebilir -> 200 OK

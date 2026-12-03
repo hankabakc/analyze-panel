@@ -58,6 +58,8 @@ export default defineConfig({
           if (/\/node_modules\/(react|react-dom|scheduler|react-router|react-router-dom)\//.test(id)) return "react";
           if (id.includes("@sentry")) return "sentry";
           if (id.includes("recharts") || id.includes("d3-") || id.includes("victory")) return undefined;
+          // PDF indirme kütüphaneleri yalnızca düğmeye basılınca yüklenir; ortak pakete girmez
+          if (/\/node_modules\/(jspdf|html-to-image|html2canvas|canvg|fflate|dompurify|core-js|rgbcolor|stackblur-canvas|svg-pathdata|raf|performance-now|@babel)\//.test(id)) return undefined;
           return "vendor";
         },
       },

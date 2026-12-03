@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hankabakc.analyzepanel.analysis.dto.AnalysisResponse;
 import com.hankabakc.analyzepanel.analysis.entity.*;
 import com.hankabakc.analyzepanel.analysis.repository.*;
+import com.hankabakc.analyzepanel.auth.entity.AppUser;
 import com.hankabakc.analyzepanel.auth.enums.UserRole;
+import com.hankabakc.analyzepanel.auth.repository.AppUserRepository;
 import com.hankabakc.analyzepanel.infrastructure.storage.StorageService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -39,6 +41,7 @@ public class AnalysisService {
     private final com.hankabakc.analyzepanel.core.security.SecurityUtils securityUtils;
     private final com.hankabakc.analyzepanel.membership.service.MembershipService membershipService;
     private final LgsScoreCalculator lgsCalculator;
+    private final AppUserRepository userRepository;
     private final PerformanceBandCalculator bandCalculator;
     private final com.hankabakc.analyzepanel.membership.service.ActivityService activityService;
 
@@ -57,7 +60,9 @@ public class AnalysisService {
                            com.hankabakc.analyzepanel.membership.service.MembershipService membershipService,
                            LgsScoreCalculator lgsCalculator,
                            PerformanceBandCalculator bandCalculator,
-                           com.hankabakc.analyzepanel.membership.service.ActivityService activityService) {
+                           com.hankabakc.analyzepanel.membership.service.ActivityService activityService,
+                           AppUserRepository userRepository) {
+        this.userRepository = userRepository;
         this.reportRepository = reportRepository;
         this.lessonRepository = lessonRepository;
         this.topicRepository = topicRepository;
@@ -289,7 +294,7 @@ public class AnalysisService {
     @Transactional(readOnly = true)
     public AnalysisResponse getStudentCumulativeProfile(UUID studentId) {
         validateAccess(studentId); // IDOR Kontrolü
-        return cumulativeResponse(studentId, null, null, java.time.LocalDateTime.now());
+        return forViewer(cumulativeResponse(studentId, null, null, java.time.LocalDateTime.now()), studentId);
     }
 
     /**
@@ -324,7 +329,7 @@ public class AnalysisService {
                 "Henüz onaylanmış bir analiz raporu bulunmuyor.",
                 null,
                 new AnalysisResponse.PriorityListsDto(List.of(), List.of()),
-                null);
+                null, null);
         }
 
         @SuppressWarnings("unchecked")
@@ -357,7 +362,8 @@ public class AnalysisService {
             globalFeedback,
             trendData,
             priorityLists,
-            calculateTargetComparison(targetName, targetScore, examList));
+            calculateTargetComparison(targetName, targetScore, examList),
+            null);
     }
 
     /**
@@ -619,6 +625,17 @@ public class AnalysisService {
     public AnalysisResponse getAnalysisDetail(UUID reportId, boolean cumulative) {
         AnalysisReport report = reportRepository.findById(reportId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rapor bulunamadı."));
+        return forViewer(analysisDetail(report, cumulative), report.getStudentId());
+    }
+
+    private AnalysisResponse forViewer(AnalysisResponse response, UUID studentId) {
+        var viewer = securityUtils.getCurrentUser();
+        String name = userRepository.findById(studentId).map(AppUser::getFullName).orElse(null);
+        return response.forViewer(name, viewer != null && viewer.getRole() == UserRole.STUDENT);
+    }
+
+    private AnalysisResponse analysisDetail(AnalysisReport report, boolean cumulative) {
+        UUID reportId = report.getId();
 
         // T-037: Kimin hangi öğrencinin raporuna baktığı kaydedilir. Yetki kontrolünden SONRA
         // yazılır (aşağıdaki validateAccess) ve kendi transaction'ında çalışır; kaydın hatası
@@ -711,7 +728,8 @@ public class AnalysisService {
             globalFeedback,
             null,
             priorityLists,
-            targetComparison
+            targetComparison,
+            null
         );
     }
 }

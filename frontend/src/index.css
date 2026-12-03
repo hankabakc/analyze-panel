@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* print: varyantı PDF dosyası üretilirken (.pdf-mode) de geçerli; ekran ve PDF aynı kurallarla dizilir */
+@custom-variant print {
+  @media print { @slot; }
+  &:where(.pdf-mode, .pdf-mode *) { @slot; }
+}
+
 /*
  * Görsel dil: beyaz zemin, nötr gri, tek vurgu rengi (mürekkep mavisi). Gradyan, cam efekti, parıltı yok.
  * Ekranlardaki cyan/blue/indigo/violet/purple sınıfları tek tek değiştirilmek yerine burada aynı vurgu
