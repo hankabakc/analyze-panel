@@ -35,5 +35,6 @@ describe("planWindow", () => {
     expect(planDays({ startsAt: null, endsAt: iso("2026-12-03T23:59:59") }, week)).toEqual([3]);
     expect(planDays({ startsAt: iso("2026-11-28T00:00"), endsAt: iso("2026-12-01T23:59:59") }, week)).toEqual([0, 1]);
     expect(planDays({ startsAt: null, endsAt: iso("2026-12-08T23:59:59") }, week)).toEqual([]);
+    expect(planDays({ startsAt: null, endsAt: iso("2026-12-08T23:59:59") }, week, 42)).toEqual([8]);
   });
 });

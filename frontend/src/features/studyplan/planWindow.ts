@@ -72,13 +72,13 @@ export function startOfWeek(d: Date): Date {
   return s;
 }
 
-/** Plan haftanın hangi günlerinde görünür (0 = pazartesi). Başlangıçsız plan yalnız son gününde. */
-export function planDays(p: Window, weekStart: Date): number[] {
+/** Plan, rangeStart'tan başlayan dayCount günün hangilerinde görünür. Başlangıçsız plan yalnız son gününde. */
+export function planDays(p: Window, rangeStart: Date, dayCount = 7): number[] {
   const end = new Date(p.endsAt);
   const start = p.startsAt ? new Date(p.startsAt) : end;
   const days: number[] = [];
-  for (let i = 0; i < 7; i++) {
-    const dayStart = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
+  for (let i = 0; i < dayCount; i++) {
+    const dayStart = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate() + i);
     const dayEnd = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1);
     if (start < dayEnd && end >= dayStart) days.push(i);
   }
