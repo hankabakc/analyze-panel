@@ -347,7 +347,6 @@ public class AnalysisService {
                 targetName, targetScore, List.of(),
                 new AnalysisResponse.ConsolidatedResultDto(List.of()),
                 "Henüz onaylanmış bir analiz raporu bulunmuyor.",
-                null,
                 new AnalysisResponse.PriorityListsDto(List.of(), List.of()),
                 null, null, null);
         }
@@ -366,21 +365,18 @@ public class AnalysisService {
             .toList();
 
         List<AnalysisResponse.LessonDto> lessonDtos = cumulativeLessonDtos(studentId);
-        AnalysisResponse.TopicTrendDataDto trendData = calculateTopicTrendData(studentId);
-        java.util.Set<String> chronicSet = new java.util.HashSet<>(trendData.chronicTopics());
         String globalFeedback = null; // genel özet istemcide ders toplamlarından yapılı gösterilir
-        AnalysisResponse.PriorityListsDto priorityLists = TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet(), chronicSet);
+        AnalysisResponse.PriorityListsDto priorityLists = TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet());
 
         return new AnalysisResponse(
             reportId, fileName, "Gelişim dosyası", processedAt, "APPROVED", examList.size(), null, "SUMMARY",
             globalFeedback,
             null,
             TopicPriority.strategicPriority(lessonDtos),
-            TopicPriority.teacherActionPlan(trendData.chronicTopics(), priorityLists.byPoints()),
+            TopicPriority.teacherActionPlan(priorityLists.byPoints()),
             targetName, targetScore, examList,
             new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
             globalFeedback,
-            trendData,
             priorityLists,
             calculateTargetComparison(targetName, targetScore, examList),
             null, null);
@@ -399,7 +395,7 @@ public class AnalysisService {
         // Artık iki sorgu var: biri ders toplamları, biri konu toplamları. Gruplama bellekte.
         @SuppressWarnings("unchecked")
         List<Object[]> lessonRows = entityManager.createNativeQuery(
-            "SELECT la.lesson_name, SUM(la.correct_count), SUM(la.wrong_count), SUM(la.empty_count), AVG(la.success_rate) " +
+            "SELECT la.lesson_name, SUM(la.correct_count), SUM(la.wrong_count), SUM(la.empty_count) " +
             "FROM lesson_analyses la JOIN analysis_reports ar ON la.report_id = ar.id " +
             "WHERE ar.student_id = :sid AND ar.status = 'APPROVED' " +
             "GROUP BY la.lesson_name")
@@ -439,9 +435,10 @@ public class AnalysisService {
             int correct = toInt(row[1]);
             int wrong = toInt(row[2]);
             int empty = toInt(row[3]);
-            java.math.BigDecimal success = row[4] != null
-                    ? java.math.BigDecimal.valueOf(((Number) row[4]).doubleValue())
-                    : java.math.BigDecimal.ZERO;
+            // Havuzun oranı toplamdan; karne oranlarının ortalaması farklı büyüklükteki karneleri eşit sayardı
+            int total = correct + wrong + empty;
+            java.math.BigDecimal success = total == 0 ? java.math.BigDecimal.ZERO
+                    : java.math.BigDecimal.valueOf(correct * 100.0 / total).setScale(1, java.math.RoundingMode.HALF_UP);
 
             return new AnalysisResponse.LessonDto(UUID.randomUUID(), lname, correct, wrong, empty, success,
                     topicsByLesson.getOrDefault(lname, List.of()));
@@ -483,53 +480,6 @@ public class AnalysisService {
                 .filter(e -> e.totalScore() != null)
                 .mapToDouble(e -> e.totalScore().doubleValue())
                 .average();
-    }
-
-    private AnalysisResponse.TopicTrendDataDto calculateTopicTrendData(UUID studentId) {
-        @SuppressWarnings("unchecked")
-        List<Object[]> topicRows = entityManager.createNativeQuery(
-            "SELECT la.lesson_name, td.topic_name, td.status, ar.processed_at " +
-            "FROM topic_details td " +
-            "JOIN lesson_analyses la ON td.lesson_analysis_id = la.id " +
-            "JOIN analysis_reports ar ON la.report_id = ar.id " +
-            "WHERE ar.student_id = :sid AND ar.status = 'APPROVED' " +
-            "ORDER BY td.topic_name, ar.processed_at ASC")
-            .setParameter("sid", studentId).getResultList();
-
-        java.util.Map<String, List<String>> topicMap = new java.util.HashMap<>();
-        java.util.Map<String, String> topicToLesson = new java.util.HashMap<>();
-
-        for (Object[] row : topicRows) {
-            String lesson = (String) row[0];
-            String topic = (String) row[1];
-            String status = (String) row[2];
-            topicMap.computeIfAbsent(topic, k -> new java.util.ArrayList<>()).add(status);
-            topicToLesson.put(topic, lesson);
-        }
-
-        List<AnalysisResponse.TopicHistoryDto> heatmap = new java.util.ArrayList<>();
-        List<String> chronic = new java.util.ArrayList<>();
-        List<String> improved = new java.util.ArrayList<>();
-        List<String> inconsistent = new java.util.ArrayList<>();
-
-        topicMap.forEach((topic, history) -> {
-            heatmap.add(new AnalysisResponse.TopicHistoryDto(topicToLesson.get(topic), topic, history));
-            
-            if (history.size() >= 2) {
-                String last = history.get(history.size() - 1);
-                String prev = history.get(history.size() - 2);
-
-                if ("WRONG".equals(last) && "WRONG".equals(prev)) {
-                    chronic.add(topic);
-                } else if ("CORRECT".equals(last) && "WRONG".equals(prev)) {
-                    improved.add(topic);
-                } else if (history.contains("WRONG") && history.contains("CORRECT")) {
-                    inconsistent.add(topic);
-                }
-            }
-        });
-
-        return new AnalysisResponse.TopicTrendDataDto(heatmap, chronic, improved, inconsistent);
     }
 
     /**
@@ -725,7 +675,7 @@ public class AnalysisService {
                 : TopicPriority.strategicPriority(lessonDtos);
         String teacherActionPlan = report.getTeacherActionPlan() != null
                 ? report.getTeacherActionPlan()
-                : TopicPriority.teacherActionPlan(List.of(), priorityLists.byPoints());
+                : TopicPriority.teacherActionPlan(priorityLists.byPoints());
 
         return new AnalysisResponse(
             report.getId(),
@@ -745,7 +695,6 @@ public class AnalysisService {
             examList,
             new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
             globalFeedback,
-            null,
             priorityLists,
             targetComparison,
             null,

@@ -148,7 +148,6 @@ export interface AnalysisData {
   examList: ExamSummary[];
   consolidatedResult: ConsolidatedResult;
   globalFeedback: string;
-  topicTrendData?: TopicTrendData;
   /** Öncelik sırasına dizilmiş eksik konu listeleri (T-030). Sıralamayı sunucu yapar. */
   priorityLists?: PriorityLists;
   /** Hedef okul ile mevcut performansın LGS ölçeğinde karşılaştırması (T-028). */
@@ -184,20 +183,6 @@ export interface PriorityTopic {
   emptyCount: number;
   successRate: number;
   lostPoints: number;
-  chronic?: boolean;
-}
-
-export interface TopicTrendData {
-  heatmap: TopicHistory[];
-  chronicTopics: string[];
-  improvedTopics: string[];
-  inconsistentTopics: string[];
-}
-
-export interface TopicHistory {
-  lessonName: string;
-  topicName: string;
-  statusHistory: ('CORRECT' | 'WRONG' | 'EMPTY')[];
 }
 
 export interface ExamSummary {

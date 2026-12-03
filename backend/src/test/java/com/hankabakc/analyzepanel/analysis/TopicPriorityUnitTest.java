@@ -125,45 +125,15 @@ class TopicPriorityUnitTest {
     }
 
     @Test
-    @DisplayName("T-026: Kronik konular kümesindeki konular chronic=true olarak işaretlenir")
-    void testChronicMarking() {
-        AnalysisResponse.TopicDto topic = new AnalysisResponse.TopicDto(
-                UUID.randomUUID(), "Çaprazlamalar", "WRONG", null, 5, 3, 2);
-        AnalysisResponse.LessonDto lesson = new AnalysisResponse.LessonDto(
-                UUID.randomUUID(), "Fen Bilimleri", 3, 2, 0, BigDecimal.valueOf(60.0), List.of(topic));
-
-        Set<String> chronicTopics = Set.of("Çaprazlamalar");
-        AnalysisResponse.PriorityListsDto result = TopicPriority.of(List.of(lesson), PUAN_PER_NET, chronicTopics);
-
-        assertEquals(1, result.byPoints().size());
-        assertTrue(result.byPoints().get(0).chronic(), "Kronik konu chronic=true olmalıdır.");
-    }
-
-    @Test
-    @DisplayName("T-026: Tekil modda veya kronik olmayan konularda chronic=false olur")
-    void testNonChronicMarking() {
-        AnalysisResponse.TopicDto topic = new AnalysisResponse.TopicDto(
-                UUID.randomUUID(), "Basınç", "WRONG", null, 6, 4, 2);
-        AnalysisResponse.LessonDto lesson = new AnalysisResponse.LessonDto(
-                UUID.randomUUID(), "Fen Bilimleri", 4, 2, 0, BigDecimal.valueOf(66.7), List.of(topic));
-
-        AnalysisResponse.PriorityListsDto result = TopicPriority.of(List.of(lesson), PUAN_PER_NET);
-
-        assertEquals(1, result.byPoints().size());
-        assertFalse(result.byPoints().get(0).chronic(), "Tekil veya kronik olmayan konuda chronic=false olmalıdır.");
-    }
-
-    @Test
-    @DisplayName("T-026: asText çıktısı yaklaşık puanı ve kronik durumunu içerir")
+    @DisplayName("T-026: asText çıktısı yaklaşık puanı içerir")
     void testAsTextFormatting() {
         AnalysisResponse.PriorityTopicDto dto = new AnalysisResponse.PriorityTopicDto(
-                "Fen Bilimleri", "Çaprazlamalar", 5, 3, 2, 0, 60.0, 8.9, true);
+                "Fen Bilimleri", "Çaprazlamalar", 5, 3, 2, 0, 60.0, 8.9);
 
         String text = TopicPriority.asText(List.of(dto));
 
         assertTrue(text.contains("Çaprazlamalar"));
         assertTrue(text.contains("≈8,9 puan") || text.contains("≈8.9 puan"), "Puan bilgisi metinde yer almalıdır.");
-        assertTrue(text.contains("Son 2 denemede de yanlış"), "Kronik bilgisi metinde yer almalıdır.");
     }
 
     @Test
@@ -172,7 +142,7 @@ class TopicPriorityUnitTest {
         List<AnalysisResponse.PriorityTopicDto> dtos = new ArrayList<>();
         for (int i = 1; i <= 8; i++) {
             dtos.add(new AnalysisResponse.PriorityTopicDto(
-                    "Matematik", "Konu " + i, 4, 2, 2, 0, 50.0, 8.9, false));
+                    "Matematik", "Konu " + i, 4, 2, 2, 0, 50.0, 8.9));
         }
 
         String text = TopicPriority.asText(dtos);

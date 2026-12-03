@@ -136,12 +136,11 @@ public class SinavzaKarneParser {
                 null,                            // mentorFeedback
                 null,                            // futureProjection: tek karneden trend çıkmaz
                 TopicPriority.strategicPriority(lessonDtos), // strategicPriority (T-039)
-                TopicPriority.teacherActionPlan(List.of(), priorityLists.byPoints()), // teacherActionPlan (T-039)
+                TopicPriority.teacherActionPlan(priorityLists.byPoints()), // teacherActionPlan (T-039)
                 null, null,                      // hedef okul, hedef puan
                 exams,
                 new AnalysisResponse.ConsolidatedResultDto(lessonDtos),
                 TopicPriority.asText(priorityLists.byPoints()),
-                null,
                 priorityLists,
                 null, null, null
         );

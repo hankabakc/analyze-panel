@@ -5,7 +5,6 @@ import com.hankabakc.analyzepanel.analysis.dto.AnalysisResponse;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Set;
 
 /**
  * TopicPriority: Öğrencinin hangi konuya önce çalışması gerektiğini karne verisinden türetir.
@@ -49,18 +48,15 @@ public final class TopicPriority {
      *
      * @param lessons Karnenin ders ve konu kırılımı (null olabilir)
      * @param puanPerNet 1 netin yaklaşık LGS puan karşılığı (örn: 4.44)
-     * @param chronicTopics Son 2 denemede de WRONG olan kronik konu adları kümesi (kümülatif mod için)
      * @return Puana ve orana göre sıralanmış, her biri en fazla {@value #MAX_ITEMS} konudan oluşan listeler ikilisi (PriorityListsDto)
      */
     public static AnalysisResponse.PriorityListsDto of(
             List<AnalysisResponse.LessonDto> lessons,
-            double puanPerNet,
-            Set<String> chronicTopics) {
+            double puanPerNet) {
         if (lessons == null || lessons.isEmpty()) {
             return new AnalysisResponse.PriorityListsDto(List.of(), List.of());
         }
 
-        Set<String> chronicSet = chronicTopics != null ? chronicTopics : Set.of();
         List<AnalysisResponse.PriorityTopicDto> candidates = new ArrayList<>();
 
         for (AnalysisResponse.LessonDto lesson : lessons) {
@@ -77,7 +73,6 @@ public final class TopicPriority {
                 double rate = correct * 100.0 / total;
                 double lostPointsRaw = lostQuestions * puanPerNet;
                 double lostPoints = Math.round(lostPointsRaw * 10.0) / 10.0;
-                boolean isChronic = chronicSet.contains(topic.topicName());
 
                 candidates.add(new AnalysisResponse.PriorityTopicDto(
                         lesson.lessonName(),
@@ -87,8 +82,7 @@ public final class TopicPriority {
                         wrong,
                         empty,
                         rate,
-                        lostPoints,
-                        isChronic
+                        lostPoints
                 ));
             }
         }
@@ -126,15 +120,6 @@ public final class TopicPriority {
     }
 
     /**
-     * of: Tekil karne modu için (kronik geçmişi olmadan) öncelik listeleri üretir.
-     */
-    public static AnalysisResponse.PriorityListsDto of(
-            List<AnalysisResponse.LessonDto> lessons,
-            double puanPerNet) {
-        return of(lessons, puanPerNet, Set.of());
-    }
-
-    /**
      * asText: Puana göre öncelik listesinin düz metin karşılığı. Veritabanında saklanan özet alanı için kullanılır.
      *
      * <p>Metin özeti tek bir sıralamaya bağlanır; en çok puan/net kazandıracak varsayılan
@@ -148,9 +133,8 @@ public final class TopicPriority {
         int count = 0;
         for (AnalysisResponse.PriorityTopicDto t : byPoints) {
             if (count++ >= MAX_ITEMS) break;
-            String chronicText = t.chronic() ? " [Son 2 denemede de yanlış]" : "";
-            sb.append(String.format("• %s — %s (%d soruda %d doğru, %%%.0f, ≈%.1f puan)%s%n",
-                    t.lessonName(), t.topicName(), t.totalQuestions(), t.correctCount(), t.successRate(), t.lostPoints(), chronicText));
+            sb.append(String.format("• %s — %s (%d soruda %d doğru, %%%.0f, ≈%.1f puan)%n",
+                    t.lessonName(), t.topicName(), t.totalQuestions(), t.correctCount(), t.successRate(), t.lostPoints()));
         }
         return sb.toString().trim();
     }
@@ -192,27 +176,10 @@ public final class TopicPriority {
     }
 
     /**
-     * teacherActionPlan: Kronik konular veya en çok puan kaybettiren konular üzerinden öğretmen aksiyon planı üretir (T-039).
-     *
-     * <p>Öncelik sıralaması:
-     * 1. Kronik konular varsa (Son 2 denemede de yanlış yapılmış konular): Bu konular öne çıkarılır.
-     * 2. Kronik konu yok ama puan kaybettiren konular varsa: En çok puan kaybettiren ilk 1-3 konu özetlenir.
-     * 3. Hiç eksik konu yoksa: null döner ve arayüzde kart gizlenir.</p>
-     *
-     * @param chronicTopics Son 2 denemede de yanlış yapılan kronik konu adları
-     * @param byPoints Puana göre öncelikli konu listesi
-     * @return Öğretmen aksiyon planı metni veya null
+     * teacherActionPlan: En çok puan kaybettiren ilk 1-3 konuyu öğretmene özetler (T-039).
+     * Eksik konu yoksa null döner ve arayüzde kart gizlenir.
      */
-    public static String teacherActionPlan(List<String> chronicTopics, List<AnalysisResponse.PriorityTopicDto> byPoints) {
-        if (chronicTopics != null && !chronicTopics.isEmpty()) {
-            int limit = Math.min(3, chronicTopics.size());
-            String topicsStr = String.join(", ", chronicTopics.subList(0, limit));
-            return String.format(
-                    "Kronik sorunlu konular: %s.%nBu konularda temel kavram tekrarları ve hedefe yönelik soru çalışmaları yapılmalıdır.",
-                    topicsStr
-            );
-        }
-
+    public static String teacherActionPlan(List<AnalysisResponse.PriorityTopicDto> byPoints) {
         if (byPoints != null && !byPoints.isEmpty()) {
             int limit = Math.min(3, byPoints.size());
             String topicsStr = byPoints.stream()

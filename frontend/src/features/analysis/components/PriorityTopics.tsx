@@ -147,11 +147,6 @@ export function PriorityTopics({ priorityLists, onSelect, hasData = true }: Prio
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-semibold text-sm text-slate-900 leading-snug">{t.topicName}</p>
-                      {t.chronic && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold tracking-normal bg-rose-50 text-rose-700 border border-rose-200">
-                          Son 2 denemede de yanlış
-                        </span>
-                      )}
                     </div>
                   </div>
                   <div className="shrink-0 text-right space-y-0.5">

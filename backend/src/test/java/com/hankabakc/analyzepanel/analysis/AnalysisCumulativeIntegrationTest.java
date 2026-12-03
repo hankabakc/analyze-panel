@@ -212,8 +212,7 @@ public class AnalysisCumulativeIntegrationTest {
                 .andExpect(jsonPath("$.data.priorityLists.byPoints", hasSize(2)))
                 .andExpect(jsonPath("$.data.priorityLists.byPoints[0].totalQuestions", is(12)))
                 .andExpect(jsonPath("$.data.priorityLists.byPoints[0].wrongCount", is(3)))
-                .andExpect(jsonPath("$.data.priorityLists.byPoints[0].lostPoints", is(13.3)))
-                .andExpect(jsonPath("$.data.priorityLists.byPoints[0].chronic", is(true)));
+                .andExpect(jsonPath("$.data.priorityLists.byPoints[0].lostPoints", is(13.3)));
     }
 
     @Test
@@ -236,8 +235,7 @@ public class AnalysisCumulativeIntegrationTest {
                 .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].correct", is(10)))
                 .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].wrong", is(2)))
                 .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].topics[0].totalQuestions", is(6)))
-                .andExpect(jsonPath("$.data.priorityLists.byPoints[0].lostPoints", is(4.4)))
-                .andExpect(jsonPath("$.data.priorityLists.byPoints[0].chronic", is(false)));
+                .andExpect(jsonPath("$.data.priorityLists.byPoints[0].lostPoints", is(4.4)));
     }
 
     /**
@@ -363,10 +361,10 @@ public class AnalysisCumulativeIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-039: Kümülatif modda kronik konu varsa Öğretmen Aksiyon Planı kronik konuları vurgular")
+    @DisplayName("Havuz: ders oranı karne oranlarının ortalaması değil toplamdan; öğretmen notu karne kıyaslamaz")
     @WithMockUser(username = TEACHER_EMAIL, roles = "TEACHER")
-    void testCumulativeTeacherActionPlan_WhenChronicTopicsExist_HighlightsChronicTopics() throws Exception {
-        // 1. Rapor: Üslü İfadeler WRONG
+    void testCumulative_RateFromSums_NoKarneComparison() throws Exception {
+        // 1. Rapor: 10 soruda 4 doğru (%40)
         AnalysisReport report1 = new AnalysisReport(UUID.randomUUID(), student.getId(), "deneme1.pdf", "1. Deneme", 1);
         report1.setStatus("APPROVED");
         report1 = reportRepository.save(report1);
@@ -376,23 +374,24 @@ public class AnalysisCumulativeIntegrationTest {
                 UUID.randomUUID(), report1.getId(), "Matematik", 4, 6, 0, BigDecimal.valueOf(40.0)));
         topicRepository.save(new TopicDetail(UUID.randomUUID(), mat1.getId(), "Üslü İfadeler", "WRONG", null, 10, 4, 6));
 
-        // 2. Rapor: Üslü İfadeler yine WRONG (Kronikleşti)
+        // 2. Rapor: 40 soruda 15 doğru (%37,5). Ortalama %38,75 olurdu; toplam 19/50 = %38
         AnalysisReport report2 = new AnalysisReport(UUID.randomUUID(), student.getId(), "deneme2.pdf", "2. Deneme", 1);
         report2.setStatus("APPROVED");
         report2 = reportRepository.save(report2);
         createdReportIds.add(report2.getId());
 
         LessonAnalysis mat2 = lessonRepository.save(new LessonAnalysis(
-                UUID.randomUUID(), report2.getId(), "Matematik", 3, 7, 0, BigDecimal.valueOf(30.0)));
-        topicRepository.save(new TopicDetail(UUID.randomUUID(), mat2.getId(), "Üslü İfadeler", "WRONG", null, 10, 3, 7));
+                UUID.randomUUID(), report2.getId(), "Matematik", 15, 25, 0, BigDecimal.valueOf(37.5)));
+        topicRepository.save(new TopicDetail(UUID.randomUUID(), mat2.getId(), "Üslü İfadeler", "WRONG", null, 40, 15, 25));
 
         mockMvc.perform(get("/api/v1/analysis/details/" + report2.getId() + "?cumulative=true")
                         .requestAttr("userId", teacher.getId().toString())
                         .requestAttr("role", "TEACHER")
                         .with(csrf()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.teacherActionPlan", containsString("Kronik sorunlu konular: Üslü İfadeler.")))
-                .andExpect(jsonPath("$.data.teacherActionPlan", containsString("temel kavram tekrarları ve hedefe yönelik soru çalışmaları")));
+                .andExpect(jsonPath("$.data.consolidatedResult.lessons[0].successRate", is(38.0)))
+                .andExpect(jsonPath("$.data.teacherActionPlan", containsString("En çok puan kaybettiren konular: Üslü İfadeler.")))
+                .andExpect(jsonPath("$.data.topicTrendData").doesNotExist());
     }
 
     @Test

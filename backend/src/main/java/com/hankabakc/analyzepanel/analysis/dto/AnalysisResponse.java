@@ -32,9 +32,6 @@ public record AnalysisResponse(
     
     String globalFeedback,
 
-    // Kümülatif Trend Analizi Verileri
-    TopicTrendDataDto topicTrendData,
-
     /**
      * Öncelik sırasına dizilmiş eksik konu listeleri (T-030).
      * İki liste de (puana göre ve orana göre) sunucuda sıralanıp ilk 5 ile sınırlandırılır;
@@ -60,7 +57,7 @@ public record AnalysisResponse(
         return new AnalysisResponse(id, fileName, examTitle, processedAt, status, intendedExamCount, validationErrors,
                 reportType, mentorFeedback, futureProjection, strategicPriority,
                 viewerIsStudent ? null : teacherActionPlan,
-                targetSchoolName, targetSchoolScore, examList, consolidatedResult, globalFeedback, topicTrendData,
+                targetSchoolName, targetSchoolScore, examList, consolidatedResult, globalFeedback,
                 priorityLists, targetComparison, studentName, viewerIsStudent ? null : nameMismatch);
     }
 
@@ -98,21 +95,9 @@ public record AnalysisResponse(
         int wrongCount,
         int emptyCount,
         double successRate,
-        double lostPoints,
-        boolean chronic
-    ) {}
-    public record TopicTrendDataDto(
-        List<TopicHistoryDto> heatmap,
-        List<String> chronicTopics,
-        List<String> improvedTopics,
-        List<String> inconsistentTopics
+        double lostPoints
     ) {}
 
-    public record TopicHistoryDto(
-        String lessonName,
-        String topicName,
-        List<String> statusHistory // CORRECT, WRONG, EMPTY listesi
-    ) {}
 
     /**
      * ExamSummaryDto: Karnenin üst kısmındaki 5 sınavın özeti.
