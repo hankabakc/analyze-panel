@@ -57,6 +57,10 @@ public class AnalysisReport {
     @Column(name = "teacher_action_plan", columnDefinition = "TEXT")
     private String teacherActionPlan;
 
+    /** Karnedeki ad seçilen öğrenciyle uyuşmuyor; adın kendisi saklanmaz. */
+    @Column(name = "name_mismatch", nullable = false)
+    private boolean nameMismatch;
+
     /* No-args constructor (JPA için gerekli) */
     public AnalysisReport() {
     }
@@ -88,6 +92,9 @@ public class AnalysisReport {
 
     public String getTeacherActionPlan() { return teacherActionPlan; }
     public void setTeacherActionPlan(String teacherActionPlan) { this.teacherActionPlan = teacherActionPlan; }
+
+    public boolean isNameMismatch() { return nameMismatch; }
+    public void setNameMismatch(boolean nameMismatch) { this.nameMismatch = nameMismatch; }
 
     public Integer getIntendedExamCount() { return intendedExamCount; }
     public void setIntendedExamCount(Integer intendedExamCount) { this.intendedExamCount = intendedExamCount; }

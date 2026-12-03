@@ -94,6 +94,20 @@ export interface AnalysisReportSummary {
   intendedExamCount: number | null;
   reportType: string;
   validationErrors?: string | null;
+  /** Karnedeki ad seçilen öğrenciyle uyuşmuyor (adın kendisi gelmez). */
+  nameMismatch?: boolean;
+}
+
+/** ExamRow: Öğrencinin "Denemeler" tablosundaki bir deneme (onaylı karnelerden). */
+export interface ExamRow {
+  reportId: string;
+  /** Temizlenmiş kısa ad */
+  name: string;
+  rawName: string;
+  date: string | null;
+  score: number | null;
+  /** Bir önceki denemeye göre net farkı */
+  change: number | null;
 }
 
 /** ReferenceSchool: Hedef okul aramasında dönen okul kaydı. */
@@ -129,6 +143,8 @@ export interface AnalysisData {
   targetSchoolName?: string;
   targetSchoolScore?: number;
   validationErrors?: string;
+  /** Yalnızca öğretmene gelir */
+  nameMismatch?: boolean | null;
   examList: ExamSummary[];
   consolidatedResult: ConsolidatedResult;
   globalFeedback: string;

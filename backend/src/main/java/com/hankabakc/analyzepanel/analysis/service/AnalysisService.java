@@ -138,6 +138,7 @@ public class AnalysisService {
 
         // Dosya içeriği istek iş parçacığı kapanmadan okunur; MultipartFile'ın geçici
         // dosyası istek bitince silinebileceği için arka plana taşınamaz.
+        String studentFullName = userRepository.findById(studentId).map(AppUser::getFullName).orElse(null);
         final byte[] pdfBytes;
         try {
             pdfBytes = file.getBytes();
@@ -157,9 +158,10 @@ public class AnalysisService {
                 String validationErrors = (data.validationErrors() != null && !data.validationErrors().isBlank())
                         ? data.validationErrors()
                         : validateAiData(data);
+                boolean nameMismatch = !ExamOverlap.sameStudent(karneParser.studentName(pdfBytes), studentFullName);
 
                 transactionTemplate.execute(status -> {
-                    saveAnalysisData(report.getId(), data, raw, validationErrors);
+                    saveAnalysisData(report.getId(), data, raw, validationErrors, nameMismatch);
                     return null;
                 });
             } catch (Exception e) {
@@ -190,8 +192,9 @@ public class AnalysisService {
 
 
     @Transactional
-    protected void saveAnalysisData(UUID reportId, AnalysisResponse data, String rawResponse, String validationErrors) {
+    protected void saveAnalysisData(UUID reportId, AnalysisResponse data, String rawResponse, String validationErrors, boolean nameMismatch) {
         AnalysisReport report = reportRepository.findById(reportId).orElseThrow();
+        report.setNameMismatch(nameMismatch);
         report.setExamTitle(data.examTitle());
         report.setRawAiResponse(rawResponse);
         report.setValidationErrors(validationErrors);
@@ -329,7 +332,7 @@ public class AnalysisService {
                 "Henüz onaylanmış bir analiz raporu bulunmuyor.",
                 null,
                 new AnalysisResponse.PriorityListsDto(List.of(), List.of()),
-                null, null);
+                null, null, null);
         }
 
         @SuppressWarnings("unchecked")
@@ -363,7 +366,7 @@ public class AnalysisService {
             trendData,
             priorityLists,
             calculateTargetComparison(targetName, targetScore, examList),
-            null);
+            null, null);
     }
 
     /**
@@ -512,8 +515,56 @@ public class AnalysisService {
         return new AnalysisResponse.TopicTrendDataDto(heatmap, chronic, improved, inconsistent);
     }
 
+    /**
+     * getExams: Öğrencinin onaylı karnelerindeki denemeler, en yenisi önce. Değişim, tarihçe
+     * sırasında bir önceki denemenin netine göredir.
+     */
+    @Transactional(readOnly = true)
+    public List<com.hankabakc.analyzepanel.analysis.dto.ExamRowDto> getExams(UUID studentId) {
+        validateAccess(studentId); // IDOR Kontrolü
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = entityManager.createNativeQuery(
+            "SELECT es.report_id, es.exam_name, es.exam_date, es.total_score " +
+            "FROM exam_summaries es JOIN analysis_reports ar ON es.report_id = ar.id " +
+            "WHERE ar.student_id = :sid AND ar.status = 'APPROVED' " +
+            "ORDER BY es.exam_date ASC NULLS FIRST, ar.processed_at ASC")
+            .setParameter("sid", studentId).getResultList();
+
+        List<com.hankabakc.analyzepanel.analysis.dto.ExamRowDto> exams = new java.util.ArrayList<>();
+        BigDecimal previous = null;
+        for (Object[] row : rows) {
+            BigDecimal score = (BigDecimal) row[3];
+            BigDecimal change = previous != null && score != null ? score.subtract(previous) : null;
+            String raw = (String) row[1];
+            exams.add(new com.hankabakc.analyzepanel.analysis.dto.ExamRowDto(
+                (UUID) row[0], ExamName.shortName(raw), raw, ExamDate.format(row[2]), score, change));
+            if (score != null) previous = score;
+        }
+        java.util.Collections.reverse(exams);
+        return exams;
+    }
+
+    /** Raporun deneme kimlikleri (ham ad + tarih), rapor kimliğine göre. */
+    private java.util.Map<UUID, java.util.Set<String>> examKeys(String where, String param, UUID value) {
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = entityManager.createNativeQuery(
+            "SELECT es.report_id, es.exam_name, es.exam_date FROM exam_summaries es " +
+            "JOIN analysis_reports ar ON es.report_id = ar.id WHERE " + where)
+            .setParameter(param, value).getResultList();
+        java.util.Map<UUID, java.util.Set<String>> keys = new java.util.HashMap<>();
+        for (Object[] row : rows) {
+            keys.computeIfAbsent((UUID) row[0], k -> new java.util.LinkedHashSet<>()).add(ExamOverlap.key((String) row[1], row[2]));
+        }
+        return keys;
+    }
+
+    /**
+     * approveReport: Onaydan önce denemeler öğrencinin onaylı karneleriyle karşılaştırılır.
+     * Kısmi örtüşme engellenir (422). Eski karneyi tamamen kapsayan karne, öğretmen açıkça
+     * istemedikçe (replace) onaylanmaz (409); isterse eski karne silinir, yerine bu geçer.
+     */
     @Transactional
-    public void approveReport(UUID reportId) {
+    public void approveReport(UUID reportId, boolean replace) {
         AnalysisReport report = reportRepository.findById(reportId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rapor bulunamadı."));
         validateAccess(report.getStudentId()); // IDOR Kontrolü
@@ -528,6 +579,26 @@ public class AnalysisService {
         }
         if (!"PENDING_APPROVAL".equals(report.getStatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Yalnızca onay bekleyen raporlar onaylanabilir.");
+        }
+
+        java.util.Set<String> newExams = examKeys("es.report_id = :rid", "rid", reportId)
+                .getOrDefault(reportId, java.util.Set.of());
+        java.util.Map<UUID, java.util.Set<String>> approved = examKeys(
+                "ar.status = 'APPROVED' AND ar.student_id = :sid", "sid", report.getStudentId());
+        approved.remove(reportId);
+        ExamOverlap.Result overlap = ExamOverlap.check(newExams, approved);
+        if (overlap.partial()) {
+            String names = overlap.shared().stream().map(k -> ExamName.shortName(k.substring(0, k.lastIndexOf('|'))))
+                    .distinct().collect(java.util.stream.Collectors.joining(", "));
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    names + " bu öğrencide zaten yüklü. Yayınevinden bu denemeler olmadan karne alıp yükleyin.");
+        }
+        if (!overlap.covered().isEmpty()) {
+            if (!replace) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, overlap.covered().size()
+                        + " yüklü karnenin bütün denemeleri bu karnede de var. Onaylarsanız eski karne silinir, yerine bu karne geçer.");
+            }
+            reportRepository.deleteAllById(overlap.covered());
         }
 
         report.setStatus("APPROVED");
@@ -729,7 +800,8 @@ public class AnalysisService {
             null,
             priorityLists,
             targetComparison,
-            null
+            null,
+            report.isNameMismatch()
         );
     }
 }

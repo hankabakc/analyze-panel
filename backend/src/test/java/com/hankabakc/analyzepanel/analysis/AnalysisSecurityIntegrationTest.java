@@ -52,6 +52,9 @@ public class AnalysisSecurityIntegrationTest {
     private MembershipService membershipService;
 
     @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired
     private com.hankabakc.analyzepanel.auth.service.RefreshTokenService refreshTokenService;
 
     @Autowired
@@ -369,5 +372,73 @@ public class AnalysisSecurityIntegrationTest {
 
         AnalysisReport reloaded = reportRepository.findById(processingReport.getId()).orElseThrow();
         assertEquals("PROCESSING", reloaded.getStatus(), "Ayrıştırma sürecindeki raporun durumu değişmemelidir.");
+    }
+
+    private AnalysisReport reportWithExams(String status, String... examNames) {
+        AnalysisReport r = new AnalysisReport(UUID.randomUUID(), student1.getId(), "k.pdf", "Karne", examNames.length);
+        r.setStatus(status);
+        reportRepository.save(r);
+        createdReportIds.add(r.getId());
+        for (String name : examNames) {
+            jdbc.update("INSERT INTO exam_summaries (id, report_id, exam_name, exam_date, total_score) VALUES (?, ?, ?, DATE '2026-01-10', 70)",
+                    UUID.randomUUID(), r.getId(), name);
+        }
+        return r;
+    }
+
+    private org.springframework.test.web.servlet.ResultActions approve(AnalysisReport r, boolean replace) throws Exception {
+        return mockMvc.perform(post("/api/v1/analysis/approve/" + r.getId()).param("replace", String.valueOf(replace))
+                .requestAttr("userId", teacherPaired.getId().toString()).requestAttr("role", "TEACHER").with(csrf()));
+    }
+
+    @Test
+    @DisplayName("Kısmen örtüşen karne onaylanamaz -> 422")
+    @WithMockUser(username = T_PAIRED_EMAIL, roles = "TEACHER")
+    void testApproveReport_PartialOverlap_Rejected() throws Exception {
+        reportWithExams("APPROVED", "A DENEME", "B DENEME");
+        AnalysisReport pending = reportWithExams("PENDING_APPROVAL", "B DENEME", "C DENEME");
+        approve(pending, true).andExpect(status().isUnprocessableContent());
+        assertEquals("PENDING_APPROVAL", reportRepository.findById(pending.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    @DisplayName("Eskisini tamamen kapsayan karne izin isteyip eskisinin yerine geçer")
+    @WithMockUser(username = T_PAIRED_EMAIL, roles = "TEACHER")
+    void testApproveReport_FullCover_ReplacesOld() throws Exception {
+        AnalysisReport old = reportWithExams("APPROVED", "A DENEME");
+        AnalysisReport pending = reportWithExams("PENDING_APPROVAL", "A DENEME", "C DENEME");
+        approve(pending, false).andExpect(status().isConflict());
+        assertTrue(reportRepository.existsById(old.getId()));
+
+        approve(pending, true).andExpect(status().isOk());
+        assertFalse(reportRepository.existsById(old.getId()));
+        assertEquals("APPROVED", reportRepository.findById(pending.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    @DisplayName("Denemeler listesi eşleşmemiş öğretmene kapalı -> 403")
+    @WithMockUser(username = T_UNPAIRED_EMAIL, roles = "TEACHER")
+    void testGetExams_UnpairedTeacher_ReturnsForbidden() throws Exception {
+        mockMvc.perform(get("/api/v1/analysis/exams/" + student1.getId())
+                        .requestAttr("userId", teacherUnpaired.getId().toString()).requestAttr("role", "TEACHER"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Denemeler listesi yalnızca onaylı karnelerden, en yenisi önce ve değişimle gelir")
+    @WithMockUser(username = T_PAIRED_EMAIL, roles = "TEACHER")
+    void testGetExams_PairedTeacher_ReturnsApprovedExams() throws Exception {
+        AnalysisReport r = reportWithExams("APPROVED");
+        jdbc.update("INSERT INTO exam_summaries (id, report_id, exam_name, exam_date, total_score) VALUES (?, ?, 'ESKİ DENEME', DATE '2026-01-01', 70)", UUID.randomUUID(), r.getId());
+        jdbc.update("INSERT INTO exam_summaries (id, report_id, exam_name, exam_date, total_score) VALUES (?, ?, 'YENİ DENEME', DATE '2026-02-01', 75.5)", UUID.randomUUID(), r.getId());
+        reportWithExams("PENDING_APPROVAL", "BEKLEYEN DENEME");
+
+        mockMvc.perform(get("/api/v1/analysis/exams/" + student1.getId())
+                        .requestAttr("userId", teacherPaired.getId().toString()).requestAttr("role", "TEACHER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].name").value("Yeni Deneme"))
+                .andExpect(jsonPath("$.data[0].change").value(5.5))
+                .andExpect(jsonPath("$.data[1].change").doesNotExist());
     }
 }

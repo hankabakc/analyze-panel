@@ -42,6 +42,12 @@ public final class SyntheticKarneBuilder {
             PDType0Font fontBold = loadFont(doc, "/fonts/Roboto-Bold.ttf");
 
             try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                // 0. Üst bilgi: uydurma ad (isim uyarısı için okunur)
+                writeText(cs, font, 8, 30, 770, "Ad Soyad");
+                writeText(cs, font, 8, 90, 770, "TEST ÖĞRENCİ");
+                writeText(cs, font, 8, 200, 770, "Numara");
+                writeText(cs, font, 8, 240, 770, "123");
+
                 // 1. Sınav listesi tablosu (EXAM_ROW deseniyle eşleşir)
                 writeText(cs, font, 8, 30, 750, "1 DENEME SINAVI 15.01.2026 80,00");
 

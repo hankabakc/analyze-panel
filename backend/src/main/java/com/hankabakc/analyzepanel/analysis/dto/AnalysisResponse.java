@@ -49,7 +49,10 @@ public record AnalysisResponse(
     TargetComparisonDto targetComparison,
 
     /** Karnenin sahibi; PDF ve başlık için. Ayrıştırıcı doldurmaz, servis ekler. */
-    String studentName
+    String studentName,
+
+    /** Karnedeki ad seçilen öğrenciyle uyuşmuyor; yalnızca öğretmene gider. */
+    Boolean nameMismatch
 ) {
 
     /** Görüntüleyene göre son hâli: öğrenci adı eklenir, öğretmen notu öğrenciye gönderilmez. */
@@ -58,7 +61,7 @@ public record AnalysisResponse(
                 reportType, mentorFeedback, futureProjection, strategicPriority,
                 viewerIsStudent ? null : teacherActionPlan,
                 targetSchoolName, targetSchoolScore, examList, consolidatedResult, globalFeedback, topicTrendData,
-                priorityLists, targetComparison, studentName);
+                priorityLists, targetComparison, studentName, viewerIsStudent ? null : nameMismatch);
     }
 
     /**

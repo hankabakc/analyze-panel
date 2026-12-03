@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
-import type { Activity, AnalysisData, AnalysisReportSummary, ApiResponse, ClassRankingGroup, SchoolClass, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, Pairing, ReferenceSchool, ResetPasswordResponse, StudentProfile, User } from './types';
+import type { Activity, AnalysisData, AnalysisReportSummary, ApiResponse, ClassRankingGroup, ExamRow, SchoolClass, ChangePasswordPayload, CreateUserPayload, CreatedUserResponse, LoginPayload, Pairing, ReferenceSchool, ResetPasswordResponse, StudentProfile, User } from './types';
 
 /**
  * api: Uygulama genelinde backend ile iletişim kurmak için kullanılan Axios instance'ı.
@@ -228,9 +228,13 @@ export const analysisApi = {
   getAnalysisDetail: (reportId: string) => 
     api.get<ApiResponse<AnalysisData>>(`/analysis/details/${reportId}`),
 
-  // Bekleyen analizi onaylar ve öğrenciye gönderir
-  approveReport: (reportId: string) => 
-    api.post<ApiResponse<void>>(`/analysis/approve/${reportId}`),
+  // Bekleyen analizi onaylar ve öğrenciye gönderir. replace: eskisini tamamen kapsayan karne onun yerine geçer.
+  approveReport: (reportId: string, replace = false) =>
+    api.post<ApiResponse<void>>(`/analysis/approve/${reportId}`, null, { params: { replace } }),
+
+  // Öğrencinin onaylı karnelerindeki denemeler, en yenisi önce
+  getExams: (studentId: string) =>
+    api.get<ApiResponse<ExamRow[]>>(`/analysis/exams/${studentId}`),
 
   // Bekleyen analizi reddeder
   rejectReport: (reportId: string) => 

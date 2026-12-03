@@ -196,5 +196,10 @@ class SinavzaKarneParserTest {
             return files.filter(p -> p.toString().toLowerCase().endsWith(".pdf")).toList();
         }
     }
-}
 
+    @Test
+    void ustBilgidenOgrenciAdiOkunur() throws IOException {
+        assertEquals("TEST ÖĞRENCİ", parser.studentName(SyntheticKarneBuilder.createValidKarnePdf()));
+        assertEquals(null, parser.studentName(SyntheticKarneBuilder.createPageBreakKarnePdf()));
+    }
+}

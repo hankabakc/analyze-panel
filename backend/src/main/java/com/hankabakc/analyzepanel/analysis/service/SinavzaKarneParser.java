@@ -27,8 +27,8 @@ import java.util.regex.Pattern;
  * SS/D/Y/B/Baş.(%) değerleri boşlukla değil x koordinatıyla ayrılır - bir değer boş
  * bırakıldığında metin olarak hiçbir iz kalmadığı için kolon ataması koordinattan yapılır.</p>
  *
- * <p><b>Anonimlik:</b> Ayrıştırma yalnızca sınav listesi ve konu tablosu bölümlerini okur.
- * Karnenin tepesindeki "Ad Soyad" ve "Numara" satırlarına hiç dokunulmaz.</p>
+ * <p><b>Anonimlik:</b> Ayrıştırma yalnızca sınav listesi ve konu tablosu bölümlerini okur. "Numara" hiç
+ * okunmaz; "Ad Soyad" yalnızca {@link #studentName} ile, isim uyarısı için bellekte okunur.</p>
  */
 @Service
 public class SinavzaKarneParser {
@@ -143,7 +143,7 @@ public class SinavzaKarneParser {
                 TopicPriority.asText(priorityLists.byPoints()),
                 null,
                 priorityLists,
-                null, null
+                null, null, null
         );
     }
 
@@ -350,6 +350,24 @@ public class SinavzaKarneParser {
     }
 
     // ---------------------------------------------------------------- içerik okuma
+
+    /**
+     * studentName: Karnenin üst bilgisindeki "Ad Soyad" değeri; bulunamazsa null.
+     * Yalnızca yanlış öğrenciye yükleme uyarısı için bellekte karşılaştırılır, hiçbir yere yazılmaz.
+     */
+    public String studentName(byte[] pdfBytes) {
+        List<List<Glyph>> pages = readPages(pdfBytes);
+        if (pages.isEmpty()) return null;
+        for (List<Glyph> row : rowsOf(pages.get(0))) {
+            List<String> words = tokensOf(row).stream().map(Tok::text).toList();
+            int i = words.indexOf("Soyad");
+            if (i < 1 || !"Ad".equals(words.get(i - 1))) continue;
+            int end = words.indexOf("Numara");
+            List<String> name = words.subList(i + 1, end > i ? end : words.size());
+            return name.isEmpty() ? null : String.join(" ", name);
+        }
+        return null;
+    }
 
     /** readExamList: Karnenin üstündeki "HESAPLANAN DENEME SINAVLARI" tablosunu okur. */
     private List<AnalysisResponse.ExamSummaryDto> readExamList(List<Glyph> page) {

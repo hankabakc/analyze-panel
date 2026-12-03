@@ -1,3 +1,4 @@
+import axios from "axios";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { flushSync } from "react-dom";
 import { useParams, useNavigate } from "react-router-dom";
@@ -190,7 +191,21 @@ export default function AnalysisDetail() {
     return data.examList;
   };
 
-  const handleApprove = async () => { if (!reportId) return; try { const res = await analysisApi.approveReport(reportId); if (res.data.success) { toast.success("Onaylandı."); if (data) setData({ ...data, status: 'APPROVED' }); } } catch { toast.error("Hata"); } };
+  // Sunucu denemeleri öğrencinin onaylı karneleriyle karşılaştırır: 409 = eski karneyi tamamen kapsıyor (yerine geçsin mi), 422 = kısmi örtüşme
+  const handleApprove = async (replace = false) => {
+    if (!reportId) return;
+    try {
+      const res = await analysisApi.approveReport(reportId, replace);
+      if (res.data.success) { toast.success(replace ? "Onaylandı; eski karnenin yerine geçti." : "Onaylandı."); if (data) setData({ ...data, status: 'APPROVED' }); }
+    } catch (error) {
+      const message = axios.isAxiosError(error) ? error.response?.data?.message : undefined;
+      if (axios.isAxiosError(error) && error.response?.status === 409 && !replace) {
+        if (window.confirm(message)) await handleApprove(true);
+        return;
+      }
+      toast.error(message || "Onaylanamadı.", { duration: 10000 });
+    }
+  };
   const handleReject = async () => { if (!reportId) return; try { const res = await analysisApi.rejectReport(reportId); if (res.data.success) { toast.info("Reddedildi."); navigate(-1); } } catch { toast.error("Hata"); } };
   const handleDelete = async () => { if (!reportId || !window.confirm("Emin misiniz?")) return; try { const res = await analysisApi.deleteReport(reportId); if (res.data.success) { toast.success("Silindi."); navigate(-1); } } catch { toast.error("Hata"); } };
 
@@ -221,7 +236,7 @@ export default function AnalysisDetail() {
             {user?.role === 'TEACHER' && data.status === 'PENDING_APPROVAL' && (
               <>
                 <button onClick={handleReject} className="tap-44 h-9 px-4 rounded-md border border-slate-300 bg-white text-sm text-slate-700 hover:bg-slate-50 transition-colors">Reddet</button>
-                <button onClick={handleApprove} className="tap-44 h-9 px-4 rounded-md bg-slate-900 text-white text-sm flex items-center gap-2 hover:bg-slate-700 transition-colors"><Send className="h-4 w-4" /> Onayla ve yayınla</button>
+                <button onClick={() => handleApprove()} className="tap-44 h-9 px-4 rounded-md bg-slate-900 text-white text-sm flex items-center gap-2 hover:bg-slate-700 transition-colors"><Send className="h-4 w-4" /> Onayla ve yayınla</button>
               </>
             )}
             {data.status === 'PROCESSING' && (
@@ -233,6 +248,13 @@ export default function AnalysisDetail() {
           </div>
         </div>
       </div>
+
+      {data.nameMismatch && data.status === 'PENDING_APPROVAL' && (
+        <div role="alert" className="print:hidden flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
+          <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+          <p>Karnedeki öğrenci adı, bu karnenin yüklendiği öğrencinin adıyla uyuşmuyor. Yanlış öğrenciye yüklenmiş olabilir; onaylamadan önce kontrol edin.</p>
+        </div>
+      )}
 
       {/* ÖZET ŞERİDİ: karnede yazan sayılar; yalnızca toplama ve son değer, iş kuralı yok */}
       {(() => {

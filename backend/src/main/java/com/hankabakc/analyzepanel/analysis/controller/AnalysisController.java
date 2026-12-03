@@ -67,8 +67,9 @@ public class AnalysisController {
 
     @PostMapping("/approve/{reportId}")
     @AuditAction("REPORT_APPROVE")
-    public ApiResponse<Void> approveReport(@PathVariable UUID reportId) {
-        analysisService.approveReport(reportId);
+    public ApiResponse<Void> approveReport(@PathVariable UUID reportId,
+                                           @RequestParam(value = "replace", defaultValue = "false") boolean replace) {
+        analysisService.approveReport(reportId, replace);
         return ApiResponse.success(null, "Onaylandı.");
     }
 
@@ -97,6 +98,12 @@ public class AnalysisController {
 
         // Yetkili personel (Öğretmen veya Müdür) için raporları getir (validateAccess içinde eşleşme doğrulanır)
         return ApiResponse.success(analysisService.getStudentReportsForTeacher(studentId), "Öğrenci raporları listelendi.");
+    }
+
+    /** getExams: Öğrencinin onaylı karnelerindeki denemeler, en yenisi önce. */
+    @GetMapping("/exams/{studentId}")
+    public ApiResponse<List<com.hankabakc.analyzepanel.analysis.dto.ExamRowDto>> getExams(@PathVariable UUID studentId) {
+        return ApiResponse.success(analysisService.getExams(studentId), "Denemeler listelendi.");
     }
 
     @GetMapping("/schools/search")

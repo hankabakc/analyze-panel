@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { membershipApi, analysisApi, studyPlansApi, psychTestsApi } from "@/lib/api";
-import type { AnalysisReportSummary, User } from "@/lib/types";
+import type { AnalysisReportSummary, ExamRow, User } from "@/lib/types";
+import { ExamsTable, karneNumbers } from "@/features/analysis/components/ExamsTable";
 import type { StudyPlanDto, PsychTestResultDto, BourdonResultDto } from "@/lib/api";
 import { toast } from "sonner";
 import { 
@@ -36,6 +37,8 @@ export default function TeacherDashboard() {
   const navigate = useNavigate();
   const [students, setStudents] = useState<User[]>([]);
   const [reports, setReports] = useState<AnalysisReportSummary[]>([]); 
+  const [exams, setExams] = useState<ExamRow[]>([]);
+  const [historyTab, setHistoryTab] = useState<"EXAMS" | "FILES">("EXAMS");
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -131,7 +134,8 @@ export default function TeacherDashboard() {
     if (!isAutoRefresh) setSelectedStudentId(studentId);
     
     try {
-      const response = await analysisApi.getStudentReports(studentId);
+      const [response, examsRes] = await Promise.all([analysisApi.getStudentReports(studentId), analysisApi.getExams(studentId)]);
+      if (examsRes.data.success) setExams(examsRes.data.data);
       if (response.data.success) {
         const fetchedReports = response.data.data;
         setReports(fetchedReports);
@@ -1004,6 +1008,11 @@ export default function TeacherDashboard() {
                         <div className="space-y-1">
                            <h3 className="font-semibold text-slate-900 text-base tracking-tight">Karne yükle</h3>
                            <p className="text-sm text-slate-500">PDF karneyi seçin; netler ve konular okunur, onayınızdan sonra öğrenciye görünür.</p>
+                           {/* Yayınevinden karne alınırken yüklü denemeler dışarıda bırakılsın diye */}
+                           <p className="text-xs text-slate-500 pt-1">
+                             <span className="font-medium text-slate-700">Bu öğrencide yüklü denemeler:</span>{" "}
+                             {exams.length === 0 ? "yok" : exams.map(e => `${e.name}${e.date ? ` (${e.date.slice(0, 5)})` : ""}`).join(", ")}
+                           </p>
                         </div>
                      </div>
 
@@ -1624,7 +1633,14 @@ export default function TeacherDashboard() {
                   {/* Rapor Listesi */}
                   <div className="space-y-4">
                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-2 sm:px-4 mb-6">
-                        <h3 className="text-lg font-semibold text-slate-900 tracking-tight">Analiz Geçmişi</h3>
+                        <div role="tablist" aria-label="Öğrencinin sonuçları" className="flex items-center gap-6 border-b border-slate-200">
+                          {([["EXAMS", `Denemeler (${exams.length})`], ["FILES", `Yüklenen dosyalar (${reports.length})`]] as const).map(([key, label]) => (
+                            <button key={key} role="tab" aria-selected={historyTab === key} onClick={() => setHistoryTab(key)}
+                              className={`tap-44 -mb-px h-11 px-1 border-b-2 text-sm transition-colors ${historyTab === key ? "border-slate-900 text-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-900"}`}>
+                              {label}
+                            </button>
+                          ))}
+                        </div>
                         <button 
                           onClick={() => navigate(`/analysis/cumulative/${selectedStudentId}`)}
                           className="tap-44 min-h-[44px] self-start sm:self-auto bg-indigo-600 text-white px-6 py-3 rounded-lg font-semibold text-xs tracking-normal hover:bg-indigo-700 transition-all shadow-sm shadow-indigo-100 flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
@@ -1632,7 +1648,9 @@ export default function TeacherDashboard() {
                           <Layers className="h-4 w-4" /> Gelişim dosyası
                         </button>
                      </div>
-                     {reports.length === 0 ? (
+                     {historyTab === "EXAMS" ? (
+                       <ExamsTable exams={exams} karneNo={karneNumbers(reports)} onOpenReport={id => navigate(`/analysis/${id}`)} />
+                     ) : reports.length === 0 ? (
                        <p className="text-center py-16 sm:py-20 text-slate-400 text-xs font-semibold tracking-normal border-2 border-dashed border-slate-100 rounded-xl sm:rounded-xl px-4">Henüz bir analiz raporu bulunmuyor.</p>
                      ) : (
                        reports.map(report => (
@@ -1649,7 +1667,7 @@ export default function TeacherDashboard() {
                                   <div className="min-w-0">
                                      <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                                         <h4 className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight truncate">
-                                          {report.examTitle}
+                                          {report.examTitle.replace(/^Karne(?= |$)/, `Karne ${karneNumbers(reports)[report.id]}`)}
                                           {report.examTitle === "Analiz Ediliyor..." && <span className="ml-2 inline-block w-1.5 h-1.5 bg-blue-500 rounded-full animate-ping"></span>}
                                         </h4>
                                         <span className={`text-xs font-semibold tracking-normal px-2 py-1 rounded-md shrink-0 ${
@@ -1663,8 +1681,11 @@ export default function TeacherDashboard() {
                                             report.status === 'FAILED' ? 'Başarısız' : 'Onay Bekliyor'}
                                         </span>
                                      </div>
+                                     {report.nameMismatch && (
+                                       <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-red-600"><AlertCircle className="h-3.5 w-3.5" /> Karnedeki ad bu öğrenciyle uyuşmuyor</p>
+                                     )}
                                      <p className="text-sm text-slate-500 mt-1 truncate">
-                                        Yüklendi {new Date(report.processedAt).toLocaleDateString('tr-TR')}
+                                        {exams.filter(e => e.reportId === report.id).map(e => e.name).reverse().join(" · ") || `Yüklendi ${new Date(report.processedAt).toLocaleDateString('tr-TR')}`}
                                      </p>
                                   </div>
                                </div>
