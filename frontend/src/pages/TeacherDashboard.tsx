@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { membershipApi, analysisApi, studyPlansApi, psychTestsApi } from "@/lib/api";
 import type { AnalysisReportSummary, ExamRow, User } from "@/lib/types";
+import { useUrlParam } from "@/lib/useUrlParam";
 import { ExamsTable, karneNumbers } from "@/features/analysis/components/ExamsTable";
 import type { StudyPlanDto, PsychTestResultDto, BourdonResultDto } from "@/lib/api";
 import { toast } from "sonner";
@@ -38,8 +39,10 @@ export default function TeacherDashboard() {
   const [students, setStudents] = useState<User[]>([]);
   const [reports, setReports] = useState<AnalysisReportSummary[]>([]); 
   const [exams, setExams] = useState<ExamRow[]>([]);
-  const [historyTab, setHistoryTab] = useState<"EXAMS" | "FILES">("EXAMS");
-  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [historyTabParam, setHistoryTab] = useUrlParam("sekme");
+  const historyTab = historyTabParam === "dosyalar" ? "FILES" : "EXAMS";
+  const [selectedStudentId, setSelectedStudentId] = useUrlParam("ogrenci");
   const [isLoading, setIsLoading] = useState(true);
 
   // Çalışma Planı State'leri (T-050B)
@@ -75,6 +78,8 @@ export default function TeacherDashboard() {
 
   // T-052D: Psikolojik Ölçek Sonuçları State'leri
   const [psychResults, setPsychResults] = useState<PsychTestResultDto[]>([]);
+  // Test türü başına ayrıntısı gösterilen uygulama (geçmiş tablosundan seçilir)
+  const [psychSelected, setPsychSelected] = useState<Record<string, string>>({});
   const [isLoadingPsychResults, setIsLoadingPsychResults] = useState(false);
   const [psychResultsForbidden, setPsychResultsForbidden] = useState(false);
 
@@ -286,11 +291,14 @@ export default function TeacherDashboard() {
     setIsPlanModalOpen(false);
   };
 
-  const openCreatePlanModal = () => {
+  // day: takvimde tıklanan gün; ödev o gün yapılacak şekilde açılır
+  const openCreatePlanModal = (day?: Date) => {
     const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const today = ymd(new Date());
     const inWeek = ymd(new Date(Date.now() + 7 * 86400000));
-    setPlanWindow({ mode: "UNTIL", startDate: today, endDate: inWeek, date: today, startTime: "19:00", endTime: "20:00" });
+    setPlanWindow(day
+      ? { mode: "RANGE", startDate: ymd(day), endDate: ymd(day), date: ymd(day), startTime: "19:00", endTime: "20:00" }
+      : { mode: "UNTIL", startDate: today, endDate: inWeek, date: today, startTime: "19:00", endTime: "20:00" });
     const initialLesson = availableTopics[0]?.lessonName || "";
     setPlanItems([
       {
@@ -695,6 +703,16 @@ export default function TeacherDashboard() {
     (item) => item.status === "PENDING" || item.status === "FAILED" || item.status === "TIMEOUT"
   ).length;
 
+  // Adreste seçili öğrenci varsa (karneden geri dönüş, sayfa yenileme) ayrıntıları bir kez yüklenir
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (restoredRef.current || students.length === 0) return;
+    restoredRef.current = true;
+    if (selectedStudentId && students.some(st => st.id === selectedStudentId)) fetchStudentDetails(selectedStudentId);
+    else if (selectedStudentId) setSelectedStudentId(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- yalnızca öğrenci listesi ilk geldiğinde
+  }, [students]);
+
   // Sayfa kapanırken veya öğrenci değişirken polling'i temizle
   useEffect(() => {
     fetchInitialData();
@@ -1051,20 +1069,33 @@ export default function TeacherDashboard() {
                           type="button"
                           id="btn-create-plan"
                           data-testid="btn-create-plan"
-                          onClick={openCreatePlanModal}
+                          onClick={() => openCreatePlanModal()}
                           className="tap-44 min-h-[44px] px-5 py-2.5 bg-blue-600 text-white rounded-xl font-semibold text-xs tracking-normal hover:bg-blue-700 transition-all shadow-md shadow-blue-200 flex items-center gap-2 self-start sm:self-auto focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
                         >
-                          <Plus className="h-4 w-4" /> Yeni Plan Ver
+                          <Plus className="h-4 w-4" /> Ödev ver
                         </button>
                       )}
                     </div>
 
-                    {/* Yeni Plan Verme Formu */}
+                    {/* Ödev takvimi: ödev verme ve ödevleri görme aynı yerde */}
+                    <div className="space-y-4">
+                      {isLoadingPlans ? (
+                        <div className="flex justify-center py-8">
+                          <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
+                        </div>
+                      ) : (
+                        <>
+                          <WeekCalendar plans={studyPlans} onAddDay={openCreatePlanModal} selectedPlanId={selectedPlanId}
+                            onSelectPlan={id => setSelectedPlanId(cur => (cur === id ? null : id))} />
+                          {studyPlans.length === 0 && !isPlanModalOpen && (
+                            <p className="text-center text-slate-500 text-xs">Henüz ödev yok. Takvimde bir günün altındaki "Ödev" düğmesiyle ödev verin.</p>
+                          )}
+                          {/* Ödev verme formu, takvimin hemen altında */}
                     {isPlanModalOpen && (
                       <form onSubmit={submitPlan} className="p-5 sm:p-7 rounded-lg border-2 border-blue-100 bg-blue-50/20 space-y-5 animate-in fade-in duration-300">
                         <div className="flex items-center justify-between gap-2 border-b border-blue-100 pb-3">
                           <h4 className="font-semibold text-sm text-slate-900 flex items-center gap-2">
-                            <Plus className="h-4 w-4 text-blue-600" /> Öğrenciye Yeni Çalışma Planı Ata
+                            <Plus className="h-4 w-4 text-blue-600" /> Ödev ver
                           </h4>
                           <button
                             type="button"
@@ -1282,7 +1313,7 @@ export default function TeacherDashboard() {
                                   </>
                                 ) : (
                                   <>
-                                    <CheckCircle2 className="h-4 w-4" /> Planı Kaydet
+                                    <CheckCircle2 className="h-4 w-4" /> Ödevi kaydet
                                   </>
                                 )}
                               </button>
@@ -1292,20 +1323,7 @@ export default function TeacherDashboard() {
                       </form>
                     )}
 
-                    {/* Mevcut Planlar Listesi */}
-                    <div className="space-y-4">
-                      {isLoadingPlans ? (
-                        <div className="flex justify-center py-8">
-                          <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
-                        </div>
-                      ) : studyPlans.length === 0 ? (
-                        <p className="text-center py-8 text-slate-400 text-xs font-semibold tracking-normal border border-dashed border-slate-200 rounded-lg p-6">
-                          Henüz bu öğrenciye atanmış bir çalışma planı bulunmuyor.
-                        </p>
-                      ) : (
-                        <div className="space-y-4">
-                          <WeekCalendar plans={studyPlans} />
-                          {studyPlans.map(plan => {
+                          {/* Takvimde seçilen ödevin ayrıntısı */}{studyPlans.filter(pl => pl.id === selectedPlanId).map(plan => {
                             const completedCount = plan.items.filter(i => i.completedAt).length;
                             const totalCount = plan.items.length;
                             const isAllCompleted = totalCount > 0 && completedCount === totalCount;
@@ -1374,7 +1392,7 @@ export default function TeacherDashboard() {
                               </div>
                             );
                           })}
-                        </div>
+                        </>
                       )}
                     </div>
                   </div>
@@ -1422,14 +1440,23 @@ export default function TeacherDashboard() {
                       </p>
                     ) : (
                       <div className="space-y-4">
-                        {psychResults.map((result) => {
+                        {/* Aynı test birden çok uygulandıysa tek kartta toplanır: geçmiş tablosu + seçilen uygulamanın ayrıntısı */}
+                        {Object.entries(psychResults.reduce<Record<string, PsychTestResultDto[]>>((acc, r) => {
+                          (acc[r.testCode] ??= []).push(r);
+                          return acc;
+                        }, {})).map(([testCode, runs]) => {
+                          const when = (r: PsychTestResultDto) => r.completedAt ?? r.assignedAt;
+                          const sorted = [...runs].sort((a, b) => when(b).localeCompare(when(a)));
+                          const result = sorted.find(r => r.id === psychSelected[testCode])
+                            ?? sorted.find(r => r.status === 'COMPLETED') ?? sorted[0];
                           const isCompleted = result.status === 'COMPLETED';
                           const isBourdon = result.testCode === 'BOURDON';
                           const bDetail = isBourdon ? bourdonDetails[result.id] : null;
+                          const shortDate = (d: string) => new Date(d).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
 
                           return (
                             <div
-                              key={result.id}
+                              key={testCode}
                               data-testid={`psych-result-card-${result.id}`}
                               className="p-5 sm:p-6 rounded-lg border border-slate-200 bg-white shadow-sm space-y-4"
                             >
@@ -1442,6 +1469,7 @@ export default function TeacherDashboard() {
                                       ? 'STAI (Durumluk–Sürekli Kaygı Envanteri)'
                                       : result.testCode}
                                   </span>
+                                  {sorted.length > 1 && <span className="text-xs text-slate-500">{sorted.length} uygulama</span>}
                                 </div>
                                 <div className="flex items-center gap-2">
                                   {isCompleted ? (
@@ -1461,6 +1489,45 @@ export default function TeacherDashboard() {
                                   )}
                                 </div>
                               </div>
+
+                              {sorted.length > 1 && (
+                                <div className="overflow-x-auto rounded-lg border border-slate-100">
+                                  <table className="w-full text-xs text-left" data-testid={`psych-history-${testCode}`}>
+                                    <caption className="sr-only">Uygulamalar; ayrıntısını görmek için satır seçin</caption>
+                                    <thead className="bg-slate-50 text-slate-500">
+                                      <tr>
+                                        <th className="py-2 px-3 font-medium">Tarih</th>
+                                        <th className="py-2 px-3 font-medium">Durum</th>
+                                        <th className="py-2 px-3 font-medium">{isBourdon ? 'Doğru / Atlanan / Yanlış' : 'Durumluk / Sürekli'}</th>
+                                        <th className="py-2 px-3"><span className="sr-only">Seç</span></th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {sorted.map(r => {
+                                        const done = r.status === 'COMPLETED';
+                                        const active = r.id === result.id;
+                                        return (
+                                          <tr key={r.id} className={active ? 'bg-purple-50/60' : ''}>
+                                            <td className="py-1 px-3 text-slate-700 whitespace-nowrap">{shortDate(when(r))}</td>
+                                            <td className="py-1 px-3 text-slate-500">{done ? 'Tamamlandı' : 'Bekliyor'}</td>
+                                            <td className="py-1 px-3 font-medium text-slate-800 tabular-nums">
+                                              {!done ? '–' : isBourdon
+                                                ? `${r.bourdonTotalCorrect ?? 0} / ${r.bourdonTotalOmitted ?? 0} / ${r.bourdonTotalIncorrect ?? 0}`
+                                                : `${r.stateScore ?? '-'} / ${r.traitScore ?? '-'}`}
+                                            </td>
+                                            <td className="py-1 px-2 text-right">
+                                              {active ? <span className="text-xs text-purple-700 font-medium px-2">Gösteriliyor</span> : (
+                                                <button type="button" onClick={() => setPsychSelected(sel => ({ ...sel, [testCode]: r.id }))}
+                                                  className="tap-44 min-h-[44px] px-2 text-xs text-blue-600 hover:text-blue-800">Göster</button>
+                                              )}
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
 
                               <div className="text-xs text-slate-500 space-y-1">
                                 <div>
@@ -1635,7 +1702,7 @@ export default function TeacherDashboard() {
                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-2 sm:px-4 mb-6">
                         <div role="tablist" aria-label="Öğrencinin sonuçları" className="flex items-center gap-6 border-b border-slate-200">
                           {([["EXAMS", `Denemeler (${exams.length})`], ["FILES", `Yüklenen dosyalar (${reports.length})`]] as const).map(([key, label]) => (
-                            <button key={key} role="tab" aria-selected={historyTab === key} onClick={() => setHistoryTab(key)}
+                            <button key={key} role="tab" aria-selected={historyTab === key} onClick={() => setHistoryTab(key === "FILES" ? "dosyalar" : null)}
                               className={`tap-44 -mb-px h-11 px-1 border-b-2 text-sm transition-colors ${historyTab === key ? "border-slate-900 text-slate-900 font-medium" : "border-transparent text-slate-500 hover:text-slate-900"}`}>
                               {label}
                             </button>

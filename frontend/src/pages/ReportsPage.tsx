@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { useUrlParam } from "@/lib/useUrlParam";
 import { useAuth } from "@/lib/auth-context";
 import { analysisApi, membershipApi } from "@/lib/api";
 import type { User, AnalysisData } from "@/lib/types";
@@ -21,7 +22,7 @@ export default function ReportsPage() {
 
   // Öğretmen / Yönetici için öğrenci listesi ve seçili öğrenci
   const [students, setStudents] = useState<User[]>([]);
-  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+  const [selectedStudentId, setSelectedStudentId] = useUrlParam("ogrenci");
 
   // Rapor listesi ve yüklenme durumu
   const [reports, setReports] = useState<AnalysisData[]>([]);
@@ -50,13 +51,15 @@ export default function ReportsPage() {
         .then((res) => {
           const list = res.data.data || [];
           setStudents(list);
-          if (list.length > 0) {
+          // Adresteki seçim (karneden geri dönüş) korunur; yoksa ilk öğrenci
+          if (list.length > 0 && !list.some(st => st.id === new URLSearchParams(window.location.search).get("ogrenci"))) {
             setSelectedStudentId(list[0].id);
           }
         })
         .catch(() => setStudents([]))
         .finally(() => setIsLoading(false));
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- setter adres değişince yenilenir; liste yalnızca kullanıcı değişince çekilir
   }, [user]);
 
   // Öğrenci seçimi değiştiğinde raporları getir (Öğretmen / Yönetici)

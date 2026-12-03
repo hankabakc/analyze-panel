@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { StudyPlanDto } from "@/lib/api";
-import { ChevronLeft, ChevronRight } from "@/components/icons";
+import { ChevronLeft, ChevronRight, Plus } from "@/components/icons";
 import { planDays, startOfWeek, timeLabel, windowState } from "./planWindow";
 
 const DAY_NAMES = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
@@ -17,8 +17,16 @@ function tone(p: StudyPlanDto, now: Date) {
   return "border-blue-200 bg-blue-50 text-blue-800";
 }
 
-/** Ödev takvimi: haftalık ya da aylık; her plan, yapılma aralığının düştüğü günlerde görünür. */
-export function WeekCalendar({ plans }: { plans: StudyPlanDto[] }) {
+/**
+ * Ödev takvimi: haftalık ya da aylık; her plan, yapılma aralığının düştüğü günlerde görünür.
+ * Öğretmen ekranında ödev verme (onAddDay) ve ödev ayrıntısı (onSelectPlan) da buradan açılır.
+ */
+export function WeekCalendar({ plans, onAddDay, onSelectPlan, selectedPlanId }: {
+  plans: StudyPlanDto[];
+  onAddDay?: (day: Date) => void;
+  onSelectPlan?: (planId: string) => void;
+  selectedPlanId?: string | null;
+}) {
   const now = new Date();
   const [view, setView] = useState<View>("week");
   // Haftada haftanın pazartesisi, ayda ayın 1'i
@@ -95,14 +103,22 @@ export function WeekCalendar({ plans }: { plans: StudyPlanDto[] }) {
                 </div>
                 {byDay[i].map(p => {
                   const topics = p.items.map(it => it.topicName);
+                  const Chip = onSelectPlan ? "button" : "div";
                   return (
-                    <div key={p.id} className={`rounded-md border px-2 py-1.5 text-xs ${tone(p, now)}`} title={topics.join(", ")}>
+                    <Chip key={p.id} {...(onSelectPlan ? { type: "button" as const, onClick: () => onSelectPlan(p.id), "aria-pressed": selectedPlanId === p.id } : {})}
+                      className={`block w-full text-left rounded-md border px-2 py-1.5 text-xs ${tone(p, now)} ${selectedPlanId === p.id ? "ring-2 ring-slate-900" : ""}`} title={topics.join(", ")}>
                       <div className="font-semibold">{timeLabel(p)}</div>
                       <div className="truncate">{topics[0]}{topics.length > 1 ? ` +${topics.length - 1}` : ""}</div>
                       <div className="opacity-80">{p.items.filter(it => it.completedAt).length}/{p.items.length} tamam</div>
-                    </div>
+                    </Chip>
                   );
                 })}
+                {onAddDay && day >= addDays(now, 0) && (
+                  <button type="button" onClick={() => onAddDay(day)} aria-label={`${fmt(day)} için ödev ver`}
+                    className="tap-44 min-h-[44px] w-full flex items-center justify-center gap-1 rounded-md border border-dashed border-slate-300 text-xs text-slate-500 hover:border-blue-400 hover:text-blue-700 hover:bg-blue-50">
+                    <Plus className="h-3.5 w-3.5" /> Ödev
+                  </button>
+                )}
               </div>
             );
           })}
