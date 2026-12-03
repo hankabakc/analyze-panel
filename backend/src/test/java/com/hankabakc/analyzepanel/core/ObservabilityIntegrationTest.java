@@ -30,11 +30,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>Kabul Kriterleri Kapsamı:</p>
  * <ul>
- *   <li>KK 1 & KK 3: /actuator/health ucu veritabanı bağlantısını kapsar (db.status: UP); sürüm/ortam detayı sızmaz (APP-01 §2.2).</li>
- *   <li>KK 2: Sağlık ucu dış ağa kapalıdır; yalnızca yerel loopback erişebilir, dış IP 403 Forbidden alır (IST-01 §3.2).</li>
+ *   <li>KK 1 & KK 3: /actuator/health ucu veritabanı bağlantısını kapsar (db.status: UP); sürüm/ortam detayı sızmaz.</li>
+ *   <li>KK 2: Sağlık ucu dış ağa kapalıdır; yalnızca yerel loopback erişebilir, dış IP 403 Forbidden alır.</li>
  *   <li>KK 1: Diğer actuator uçları (/env, /beans vb.) kapalıdır.</li>
  *   <li>KK 4: İsteklere Correlation ID atanır, yanıtta X-Correlation-ID başlığı döner ve iki istek farklı kimlik alır.</li>
- *   <li>KK 5: Sentry beforeSend kancası kişisel veri (e-posta, ad, IP), parola ve token başlıklarını arındırır (APP-03 §4).</li>
+ *   <li>KK 5: Sentry beforeSend kancası kişisel veri (e-posta, ad, IP), parola ve token başlıklarını arındırır.</li>
  * </ul>
  */
 @SpringBootTest

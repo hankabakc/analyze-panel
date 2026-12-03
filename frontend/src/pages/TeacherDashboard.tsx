@@ -56,7 +56,7 @@ export default function TeacherDashboard() {
   ]);
   const [isSubmittingPlan, setIsSubmittingPlan] = useState(false);
 
-  // T-060 / APP-01 §2.7: Konu seçimi için benzersiz ders listesi
+  // T-060 / Konu seçimi için benzersiz ders listesi
   const availableLessons = useMemo(() => {
     return Array.from(new Set(availableTopics.map(t => t.lessonName))).sort();
   }, [availableTopics]);
@@ -196,7 +196,7 @@ export default function TeacherDashboard() {
   };
 
   /**
-   * T-050B: Öğrencinin kümülatif analizinden ayrıştırılmış konuları derler (Yeni uç açılmaz, APP-01 §2.1).
+   * T-050B: Öğrencinin kümülatif analizinden ayrıştırılmış konuları derler (Yeni uç açılmaz).
    */
   const fetchAvailableTopics = async (studentId: string) => {
     try {
@@ -223,7 +223,7 @@ export default function TeacherDashboard() {
 
   /**
    * T-052D: Öğrencinin psikolojik ölçek sonuçlarını sunucudan getirir.
-   * Yalnızca öğretmenin aktif eşleştiği öğrenciler için 200 döner, eşleşmemişse 403 döner (ENG-11 §3.1).
+   * Yalnızca öğretmenin aktif eşleştiği öğrenciler için 200 döner, eşleşmemişse 403 döner.
    */
   const [bourdonDetails, setBourdonDetails] = useState<Record<string, BourdonResultDto>>({});
 
@@ -465,7 +465,7 @@ export default function TeacherDashboard() {
     let successCount = 0;
     let failCount = 0;
 
-    // Sıralı çağrı döngüsü (APP-01 §2.7, ENG-11 §3.1)
+    // Sıralı çağrı döngüsü
     for (const item of pendingItems) {
       setBulkItems((prev) =>
         prev.map((it) =>
@@ -549,7 +549,7 @@ export default function TeacherDashboard() {
       const currentItems = bulkItemsRef.current;
       const now = Date.now();
 
-      // 1. Süresi 2 dakikayı (120 saniye) aşan kalemleri TIMEOUT durumuna al (T-051, IST-03)
+      // 1. Süresi 2 dakikayı (120 saniye) aşan kalemleri TIMEOUT durumuna al
       const timedOutItemIds = new Set<string>();
       for (const item of currentItems) {
         if (item.status === "PROCESSING" && item.reportId && item.studentId) {
@@ -642,7 +642,7 @@ export default function TeacherDashboard() {
       )
     );
 
-    // İlk denemeyi hemen gönder (IST-02 §4.2)
+    // İlk denemeyi hemen gönder
     try {
       const res = await analysisApi.getStudentReports(item.studentId);
       if (res.data.success) {
@@ -1561,7 +1561,7 @@ export default function TeacherDashboard() {
                                           </table>
                                         </div>
 
-                                        {/* NÖTR GÖZLEM NOTU (APP-03 §5) */}
+                                        {/* NÖTR GÖZLEM NOTU */}
                                         {bDetail.observationNote && (
                                           <div data-testid="bourdon-observation-note" className="p-3.5 rounded-xl bg-cyan-50/60 border border-cyan-100 text-xs text-cyan-900 flex items-start gap-2.5">
                                             <Info className="h-4 w-4 text-cyan-600 shrink-0 mt-0.5" />
@@ -1571,7 +1571,7 @@ export default function TeacherDashboard() {
                                       </div>
                                     ) : null}
 
-                                    {/* APP-03 §5 YASAL BİLGİLENDİRME */}
+                                    {/* YASAL BİLGİLENDİRME */}
                                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs text-slate-500 flex items-start gap-2">
                                       <Info className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
                                       <p className="leading-relaxed">
@@ -1603,7 +1603,7 @@ export default function TeacherDashboard() {
                                       </div>
                                     </div>
 
-                                    {/* GİZLİLİK VE STAI AÇIKLAMA NOTU (APP-03 §4, S-024, T-061B) */}
+                                    {/* GİZLİLİK VE STAI AÇIKLAMA NOTU */}
                                     <StaiExplanationNote variant="blue" />
                                   </div>
                                 )

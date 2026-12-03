@@ -11,7 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * SyntheticKarneBuilder: CI boru hattı ve yerel birim testleri için sıfır kişisel veri (0 PII, APP-03 §4)
+ * SyntheticKarneBuilder: CI boru hattı ve yerel birim testleri için sıfır kişisel veri (0 PII)
  * içeren, bellek içinde (in-memory) sentetik Sinavza karne PDF'leri üreten yardımcı sınıftır.
  *
  * <p>Unicode ve Türkçe karakter desteği için Apache 2.0 lisanslı Roboto yazı tipleri

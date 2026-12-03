@@ -7,9 +7,9 @@ import com.hankabakc.analyzepanel.auth.dto.UserDto;
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>APP-01 §2.2 & K3: Üretilen geçici ilk şifre (generatedPassword) yalnızca oluşturma anında tek seferlik
+ *   <li>Üretilen geçici ilk şifre (generatedPassword) yalnızca oluşturma anında tek seferlik
  *       bu DTO ile döndürülür; UserDto içine konulmaz ve veritabanında düz metin olarak saklanmaz.</li>
- *   <li>ENG-11 §1.1 & K5: Yeni kullanıcı mustChangePassword = true olarak doğar.</li>
+ *   <li>Yeni kullanıcı mustChangePassword = true olarak doğar.</li>
  * </ul>
  */
 public record CreatedUserResponse(

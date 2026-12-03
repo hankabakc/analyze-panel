@@ -20,8 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * SinavzaKarneParserTest: "SINAVZA Birleştirilmiş Karne" ayrıştırıcısının işlevselliğini,
  * hata yönetimini ve aritmetik tutarlılığını doğrular.
  *
- * <p><b>CI ve Determinizm (IST-08 §1.1, ENG-04 §3.3):</b> Bu test sınıfı, kişisel veri
- * içermeyen (0 PII, APP-03 §4) bellek içi sentetik PDF üreticisi ({@link SyntheticKarneBuilder})
+ * <p><b>CI ve Determinizm:</b> Bu test sınıfı, kişisel veri
+ * içermeyen (0 PII) bellek içi sentetik PDF üreticisi ({@link SyntheticKarneBuilder})
  * kullanarak her ortamda (CI boru hattı, temiz klon, yerel geliştirici makinesi) %100 koşar
  * ve 0 atlanan (0 skipped) test üretir.</p>
  */
@@ -122,7 +122,7 @@ class SinavzaKarneParserTest {
     /**
      * taninmayanFormatHataFirlatir: Desteklenmeyen veya genel formatlı bir PDF verildiğinde
      * sistemin sessizce başarısız olmak yerine açıklayıcı IllegalArgumentException
-     * fırlattığını doğrular (APP-01 §2.7).
+     * fırlattığını doğrular.
      */
     @Test
     void taninmayanFormatHataFirlatir() throws IOException {

@@ -49,8 +49,8 @@ public class AnalysisController {
     /**
      * getRanking: Denemelere göre sınıf bazlı sıralama (T-038 / T-038A / T-038B).
      *
-     * <p>Maskeleme <b>sunucuda</b> yapılır; yanıt başka sınıfın ve başka öğrencinin kimlik bilgisini içermez
-     * (APP-02 §1). Öğrenci yalnızca kendi sınıf grubunu, öğretmen ve yönetici tüm sınıfları görür.</p>
+     * <p>Maskeleme <b>sunucuda</b> yapılır; yanıt başka sınıfın ve başka öğrencinin kimlik bilgisini içermez.
+     * Öğrenci yalnızca kendi sınıf grubunu, öğretmen ve yönetici tüm sınıfları görür.</p>
      */
     @GetMapping("/ranking")
     @AuditAction("RANKING_VIEW")

@@ -25,7 +25,7 @@ import java.util.UUID;
  * <ul>
  *   <li>Pure Java Politikası: Constructor injection kullanılmıştır.</li>
  *   <li>API Standardı: Tüm yanıtlar ApiResponse&lt;T&gt; zarfında döner.</li>
- *   <li>ENG-07: REST standartlarına uygun uç nokta hiyerarşisi.</li>
+ *   <li>REST standartlarına uygun uç nokta hiyerarşisi.</li>
  * </ul>
  */
 @RestController

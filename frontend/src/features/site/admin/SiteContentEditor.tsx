@@ -22,10 +22,10 @@ const FIELD_CLASS =
 /**
  * SiteContentEditor: Yöneticinin karşılama sitesinin yazılarını doldurduğu ekran (T-063C / S-026).
  *
- * - Alanlar ve azami uzunluklar sunucudan okunur; sınırın tek kaynağı sunucudur (APP-01 §2.1).
+ * - Alanlar ve azami uzunluklar sunucudan okunur; sınırın tek kaynağı sunucudur.
  * - Yalnızca değişen alanlar gönderilir; kayıttan sonra sunucunun temizlediği değer gösterilir.
  * - Kaydedilmemiş değişiklik varken sekme kapatma, yenileme, başka adrese geçiş (geri düğmesi dahil) ve çıkış
- *   onay ister; panelde sekme değiştirmek taslağı silmez (IST-02 §4.3).
+ *   onay ister; panelde sekme değiştirmek taslağı silmez.
  */
 export function SiteContentEditor() {
   const [attempt, setAttempt] = useState(0);

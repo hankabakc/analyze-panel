@@ -133,7 +133,7 @@ export interface AnalysisData {
   consolidatedResult: ConsolidatedResult;
   globalFeedback: string;
   topicTrendData?: TopicTrendData;
-  /** Öncelik sırasına dizilmiş eksik konu listeleri (T-030). Sıralamayı sunucu yapar (APP-01 §2.1). */
+  /** Öncelik sırasına dizilmiş eksik konu listeleri (T-030). Sıralamayı sunucu yapar. */
   priorityLists?: PriorityLists;
   /** Hedef okul ile mevcut performansın LGS ölçeğinde karşılaştırması (T-028). */
   targetComparison?: TargetComparison | null;

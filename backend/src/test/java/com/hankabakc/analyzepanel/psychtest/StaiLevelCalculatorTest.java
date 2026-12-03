@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * StaiLevelCalculatorTest: T-061 STAI kaygı seviyesi hesaplayıcısı için sınır değer ve yapılandırma testleri.
- * APP-01 §2.1: Seviye hesabı sunucu tarafında tek merkezde yapılır.
+ * Seviye hesabı sunucu tarafında tek merkezde yapılır.
  * S-024 / T-061:
  *  - Düşük (LOW): 20–39 (varsayılan)
  *  - Orta (MEDIUM): 40–59 (varsayılan)

@@ -10,7 +10,7 @@ import { AuthContext } from "./auth-context";
 /**
  * AuthProvider: Uygulama genelinde kimlik doğrulama durumunu (state) yöneten sarmalayıcı bileşen.
  *
- * <p>K5 Kararı (IST-06 §1.1): Kişisel veriler (ad, e-posta) localStorage'a asla yazılmaz.
+ * <p>K5 Kararı: Kişisel veriler (ad, e-posta) localStorage'a asla yazılmaz.
  * Oturum açılışta sunucudan /auth/me ile sorgulanır.</p>
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -87,7 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /**
    * logout: Backend çerezlerini temizler ve yerel state'i sıfırlar.
-   * T-060 / IST-01 §3.2: Çıkış yapıldığında her zaman dashboard/ana rota (/) rotasına geçilir.
+   * T-060 / Çıkış yapıldığında her zaman dashboard/ana rota (/) rotasına geçilir.
    */
   const logout = async (): Promise<void> => {
     try {

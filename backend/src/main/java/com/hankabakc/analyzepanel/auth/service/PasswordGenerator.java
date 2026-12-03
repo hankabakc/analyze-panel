@@ -12,7 +12,7 @@ import java.security.SecureRandom;
  * <ul>
  *   <li>T-009 / K4: Şifre en az 12 karakterdir. Görsel olarak birbiriyle karışabilen karakterler
  *       (0/O, 1/l/I) çıkarılmış güvenli alfabe kullanılır.</li>
- *   <li>ENG-11 §1.1: Kriptografik olarak güvenli SecureRandom kullanılır.</li>
+ *   <li>Kriptografik olarak güvenli SecureRandom kullanılır.</li>
  * </ul>
  */
 @Component

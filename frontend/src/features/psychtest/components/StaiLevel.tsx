@@ -2,8 +2,8 @@ import { Info } from "@/components/icons";
 
 /**
  * StaiLevelBadge: Sunucudan gelen kaygı seviyesine göre renkli rozet çizer (T-061 / S-024 / T-061B / T-062).
- * APP-01 §2.1: İstemcide puan karşılaştırması yapılmaz, yalnızca sunucunun seviye alanı kullanılır.
- * ENG-01 (DRY): Ortak seviye rozeti bileşeni.
+ * İstemcide puan karşılaştırması yapılmaz, yalnızca sunucunun seviye alanı kullanılır.
+ * DRY: Ortak seviye rozeti bileşeni.
  */
 export function StaiLevelBadge({
   level,
@@ -53,7 +53,7 @@ interface StaiExplanationNoteProps {
 
 /**
  * StaiExplanationContent: Şartnamedeki standart sabit STAI açıklama metni ve seviye açıklamaları içeriği.
- * ENG-01 (DRY): Açıklama metni tek bir yerde tanımlanır; varyantlar yalnızca dış çerçeveyi değiştirir.
+ * DRY: Açıklama metni tek bir yerde tanımlanır; varyantlar yalnızca dış çerçeveyi değiştirir.
  */
 function StaiExplanationContent({
   dividerClass = "border-slate-100",
@@ -87,7 +87,7 @@ function StaiExplanationContent({
 
 /**
  * StaiExplanationNote: Şartnamedeki standart sabit STAI açıklama kartı (T-061 / T-061B / T-062).
- * ENG-01 (DRY): Öğretmen ve yönetici ekranlarında kullanılan ortak bilgilendirme kartı.
+ * DRY: Öğretmen ve yönetici ekranlarında kullanılan ortak bilgilendirme kartı.
  */
 export function StaiExplanationNote({
   variant = "blue",

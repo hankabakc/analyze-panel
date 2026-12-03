@@ -37,7 +37,7 @@ export default function ManagerDashboard() {
   // T-075: Sistemdeki aktif yönetici sayısı (tek yönetici kalırsa uyarı gösterilir)
   const [managerCount, setManagerCount] = useState<number>(0);
 
-  // T-063C: Site içeriği editörü ilk açıldıktan sonra bağlı kalır; sekme değişince taslak kaybolmaz (IST-02 §4.3).
+  // T-063C: Site içeriği editörü ilk açıldıktan sonra bağlı kalır; sekme değişince taslak kaybolmaz.
   const [siteEditorOpened, setSiteEditorOpened] = useState(false);
   useEffect(() => {
     if (activeTab === "SITE_CONTENT") setSiteEditorOpened(true);
@@ -654,7 +654,7 @@ export default function ManagerDashboard() {
                    </div>
                  </div>
 
-                 {/* Sınıf Seviyesi (Yalnızca Öğrenci için görünür - T-016 / IST-02 §3) */}
+                 {/* Sınıf Seviyesi (Yalnızca Öğrenci için görünür) */}
                  {createRole === "STUDENT" && (
                    <fieldset className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300 border-0 p-0 m-0">
                      <legend className="text-sm text-slate-500 ml-4 mb-2">

@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>ENG-11 §1.1 & NIST 800-63B (K2): Yeni şifre en az 12 karakter olmalıdır; anlamsız sembol/rakam
+ *   <li>NIST 800-63B: Yeni şifre en az 12 karakter olmalıdır; anlamsız sembol/rakam
  *       karmaşıklık dayatması yapılmaz.</li>
  *   <li>İlk şifre tanımlamasında (şifresi olmayan kullanıcılar için) currentPassword null veya boş geçilebilir.</li>
  * </ul>

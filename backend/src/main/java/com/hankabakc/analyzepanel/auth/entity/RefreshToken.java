@@ -6,7 +6,7 @@ import java.util.UUID;
 
 /**
  * RefreshToken: Kullanıcıların uzun süreli oturumlarını yönetmek için kullanılır.
- * T-006 / ENG-11 §2.3: Refresh token rotasyonu ve yeniden kullanım tespiti desteklenir.
+ * T-006 / Refresh token rotasyonu ve yeniden kullanım tespiti desteklenir.
  * T-007 / K4: "Beni hatırla" (30 gün) seçimi remembered alanında saklanır ve rotasyonda devredilir.
  * 
  * <p>İlkeler:</p>

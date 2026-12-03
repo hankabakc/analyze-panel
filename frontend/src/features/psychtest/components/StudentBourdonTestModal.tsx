@@ -29,10 +29,10 @@ type ModalPhase = "INTRO" | "ACTIVE" | "COMPLETED";
  * 3 dakikalık süre kısıtlaması altında harf ızgarası üzerinde işaretlemesini sağlayan modal bileşeni (T-053B / T-053F).
  * 
  * Kurallar ve Güvenlik:
- * - APP-01 §2.1: İş kuralı ve 185 saniyelik süre sınırı sunucuda denetlenir; yarıda kalan testte saat sıfırlanmaz.
- * - APP-03 §4: Öğrenciye teslim sonrasında KESİNLİKLE hiçbir puan veya doğru/yanlış sayısı gösterilmez.
- * - IST-02 §1.1 / §3.1: 375×812 px mobil ekranda 0 px yatay taşma; harf hücreleri gerçek en az 44×44 px boyuttadır.
- * - IST-02 §4.2: Sayaç, durum rozetleri ve bildirimler net Türkçe sunulur.
+ * - İş kuralı ve 185 saniyelik süre sınırı sunucuda denetlenir; yarıda kalan testte saat sıfırlanmaz.
+ * - Öğrenciye teslim sonrasında KESİNLİKLE hiçbir puan veya doğru/yanlış sayısı gösterilmez.
+ * - 375×812 px mobil ekranda 0 px yatay taşma; harf hücreleri gerçek en az 44×44 px boyuttadır.
+ * - Sayaç, durum rozetleri ve bildirimler net Türkçe sunulur.
  */
 export function StudentBourdonTestModal({
   assignmentId,
@@ -52,7 +52,7 @@ export function StudentBourdonTestModal({
 
   const isContinuing = assignmentStatus === "IN_PROGRESS";
 
-  // Dokunarak kaydırma ile harf işaretlemeyi ayıran kancalar (IST-02 §3.1)
+  // Dokunarak kaydırma ile harf işaretlemeyi ayıran kancalar
   const touchStartPos = useRef<{ x: number; y: number } | null>(null);
   const isDraggingRef = useRef(false);
 
@@ -89,7 +89,7 @@ export function StudentBourdonTestModal({
     isDraggingRef.current = false;
   }, [isOpen]);
 
-  // Testi başlatma veya devam ettirme ucu çağrısı (T-053F / APP-01 §2.1)
+  // Testi başlatma veya devam ettirme ucu çağrısı
   const handleStartTest = async () => {
     setIsStarting(true);
     setServerError(null);
@@ -99,7 +99,7 @@ export function StudentBourdonTestModal({
         const data = res.data.data;
         setStartData(data);
 
-        // T-060 / APP-01 §2.1: Kalan süre sunucuda hesaplanan remainingSeconds değerinden alınır.
+        // T-060 / Kalan süre sunucuda hesaplanan remainingSeconds değerinden alınır.
         // Cihaz saatine (Date.now()) kesinlikle güvenilmez; telefon saati ileride olsa bile süre doğru başlar.
         let remaining: number;
         if (typeof data.remainingSeconds === "number") {
@@ -151,7 +151,7 @@ export function StudentBourdonTestModal({
     });
   };
 
-  // Hücre tıklama olayı (kaydırma hareketiyle tıklamayı ayırt eder - IST-02 §3.1)
+  // Hücre tıklama olayı (kaydırma hareketiyle tıklamayı ayırt eder)
   const handleCellClick = (row: number, col: number) => {
     if (isDraggingRef.current) {
       isDraggingRef.current = false;
@@ -422,7 +422,7 @@ export function StudentBourdonTestModal({
                 </div>
               </div>
 
-              {/* HARF IZGARASI (30 SATIR × 22 SÜTUN) (IST-02 §3.1: En az 44×44 px hücreler) */}
+              {/* HARF IZGARASI (30 SATIR × 22 SÜTUN) (En az 44×44 px hücreler) */}
               <div className="p-2 sm:p-4 bg-slate-50 border border-slate-200/80 rounded-lg sm:rounded-xl shadow-inner">
                 <div className="overflow-x-auto overflow-y-auto max-h-[55vh] sm:max-h-[60vh] custom-scrollbar touch-pan-x pr-1">
                   <div className="inline-block min-w-full space-y-2">
@@ -437,7 +437,7 @@ export function StudentBourdonTestModal({
                           {rowIdx + 1}
                         </div>
 
-                        {/* Harf Butonları (IST-02 §3.1: 44×44 px gerçek dokunma boyutu) */}
+                        {/* Harf Butonları (44×44 px gerçek dokunma boyutu) */}
                         <div className="flex items-center gap-1.5">
                           {rowStr.split("").map((letter, colIdx) => {
                             const key = `${rowIdx}-${colIdx}`;
@@ -476,7 +476,7 @@ export function StudentBourdonTestModal({
             </div>
           )}
 
-          {/* 3. FAZ: BAŞARIYLA TAMAMLANDI EKRANI (APP-03 §4: PUAN YOK) */}
+          {/* 3. FAZ: BAŞARIYLA TAMAMLANDI EKRANI (PUAN YOK) */}
           {phase === "COMPLETED" && (
             <Card
               data-testid="bourdon-completed-card"

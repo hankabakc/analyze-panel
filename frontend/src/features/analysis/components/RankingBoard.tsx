@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth-context";
  * RankingBoard: Denemelere göre sınıf bazlı sıralama tablosu (T-038 / T-038A / T-038B).
  *
  * <p>Bu bileşen <b>maskeleme veya gruplama yapmaz.</b> Gruplar ve gösterilecek adlar sunucuda
- * kararlaştırılır ve buraya hazır gelir (ENG-11 §3.3 / APP-02 §1):
+ * kararlaştırılır ve buraya hazır gelir:
  * - Öğrenci yalnızca kendi sınıf grubunu alır; başka sınıfın verisi ağ yanıtında hiç yer almaz.
  * - Öğretmen ve yönetici tüm sınıfları ayrı bölümler halinde görür (T-038A/B).
  * - Sınıfsız öğrenciler "Sınıfsız" grubu altında gösterilir.</p>

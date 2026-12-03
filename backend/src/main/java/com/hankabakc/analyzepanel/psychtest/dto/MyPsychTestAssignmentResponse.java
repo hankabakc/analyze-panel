@@ -5,7 +5,7 @@ import java.util.UUID;
 
 /**
  * MyPsychTestAssignmentResponse: Öğrencinin kendisine atanan testleri listelediği yanıt DTO'su.
- * APP-03 §4 İstisnası: Öğrenci kendi puanlarını asla görmez, bu nedenle stateScore ve traitScore alanları bu yanıtta yer almaz.
+ * Gizlilik istisnası: Öğrenci kendi puanlarını asla görmez, bu nedenle stateScore ve traitScore alanları bu yanıtta yer almaz.
  */
 public record MyPsychTestAssignmentResponse(
         UUID id,

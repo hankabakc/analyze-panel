@@ -12,11 +12,11 @@ import { Eye, EyeOff, Loader2, ArrowLeft, AlertTriangle, ShieldCheck } from "@/c
  *
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>APP-01 §2.1: Mevcut şifre denetimi sunucuda yapılır (T-015). Buradaki boşluk denetimi
+ *   <li>Mevcut şifre denetimi sunucuda yapılır (T-015). Buradaki boşluk denetimi
  *       yalnızca gereksiz ağ isteğini önler; karar sunucunundur.</li>
- *   <li>ENG-11 §2.4: Şifre değiştiğinde sunucu tüm oturumları düşürür ve bu isteğe yeni çerez yazar;
+ *   <li>Şifre değiştiğinde sunucu tüm oturumları düşürür ve bu isteğe yeni çerez yazar;
  *       kullanıcı bu cihazda oturumda kalır, diğer cihazlar düşer.</li>
- *   <li>IST-02 §3.3: Form yalnızca klavyeyle doldurulup gönderilebilir; odak göstergesi görünürdür.</li>
+ *   <li>Form yalnızca klavyeyle doldurulup gönderilebilir; odak göstergesi görünürdür.</li>
  * </ul>
  *
  * <p>Zorunlu ilk değişiklik ekranı (MustChangePasswordScreen) bundan ayrıdır ve mevcut şifre sormaz.</p>
@@ -71,7 +71,7 @@ export function ChangePasswordScreen() {
     }
   };
 
-  /** Göz düğmesi: odak sırasını bozmaması için tabIndex -1, alan zaten klavyeyle doldurulabilir. Dokunma alanı min 44×44 px (IST-02 §3.1 / T-048B). */
+  /** Göz düğmesi: odak sırasını bozmaması için tabIndex -1, alan zaten klavyeyle doldurulabilir. Dokunma alanı min 44×44 px. */
   const gozDugmesi = (gorunur: boolean, degistir: () => void) => (
     <button
       type="button"

@@ -38,7 +38,7 @@ public record AnalysisResponse(
     /**
      * Öncelik sırasına dizilmiş eksik konu listeleri (T-030).
      * İki liste de (puana göre ve orana göre) sunucuda sıralanıp ilk 5 ile sınırlandırılır;
-     * istemci yalnızca gösterir (APP-01 §2.1). globalFeedback puana göre listenin düz metin hâlidir.
+     * istemci yalnızca gösterir. globalFeedback puana göre listenin düz metin hâlidir.
      */
     PriorityListsDto priorityLists,
 

@@ -11,10 +11,10 @@ import java.math.BigDecimal;
  *
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>APP-01 §2.1: İş kuralları ve ölçek dönüşümleri sunucuda yapılır; istemci aritmetik hesaplamaz.</li>
- *   <li>ENG-01 §1.2 (DRY): Taban puan ve 1 net puan katsayısı tek bir merkezde yönetilir.</li>
- *   <li>IST-02 §2: Doğru ve dürüst bilgi sunulur; net ile LGS puanı doğrudan karşılaştırılamaz.</li>
- *   <li>UYGULAMA_OZELLIKLERI.md §5: Ayarlanabilir katsayılar koda gömülmez, yapılandırmadan okunur.</li>
+ *   <li>İş kuralları ve ölçek dönüşümleri sunucuda yapılır; istemci aritmetik hesaplamaz.</li>
+ *   <li>DRY: Taban puan ve 1 net puan katsayısı tek bir merkezde yönetilir.</li>
+ *   <li>Doğru ve dürüst bilgi sunulur; net ile LGS puanı doğrudan karşılaştırılamaz.</li>
+ *   <li>Ayarlanabilir katsayılar koda gömülmez, yapılandırmadan okunur.</li>
  * </ul>
  */
 @Component
@@ -28,7 +28,7 @@ public class LgsScoreCalculator {
             @Value("${analysis.lgs.taban-puan:100.0}") double tabanPuan) {
         // T-028B: netGap hesabı puanPerNet'e böler. Sıfır veya negatif katsayı yapılandırma
         // hatasıdır; sessizce Infinity üretip istemciye geçersiz JSON göndermek yerine
-        // uygulama açılışta durur (ENG-03 §2).
+        // uygulama açılışta durur.
         if (puanPerNet <= 0) {
             throw new IllegalArgumentException(
                     "analysis.lgs.puan-per-net sıfırdan büyük olmalıdır, verilen: " + puanPerNet);

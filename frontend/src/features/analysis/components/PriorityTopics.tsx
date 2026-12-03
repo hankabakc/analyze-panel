@@ -12,14 +12,14 @@ import type { PriorityLists, PriorityTopic } from "@/lib/types";
  *
  * <p>T-030: Öğretmen listeyi hem "Puana Göre" (en çok puan kazandıracak kaçırılan sorular)
  * hem de "Orana Göre" (başarı yüzdesi en düşük konular) görebilir. Her iki liste de sunucuda
- * sıralanıp ilk 5'e kesilmiş olarak gelir (APP-01 §2.1). İstemci yalnızca seçilen listeyi gösterir;
+ * sıralanıp ilk 5'e kesilmiş olarak gelir. İstemci yalnızca seçilen listeyi gösterir;
  * yeni ağ isteği veya yerel sıralama hesabı yapılmaz.</p>
  *
  * <p>Her satırın barı <b>soru sayısı kadar uzundur</b>. Yüzde tek başına yanıltıcıdır:
  * 2 soruda 1 doğru da %50'dir, 10 soruda 5 doğru da. İkincisi beş kat fazla net kaybettirir
  * ve bar bunu tek bakışta gösterir.</p>
  *
- * <p>Erişilebilirlik (IST-02 §3.2, §3.3): sıralama düğmeleri `aria-pressed` ile hangi sıralamanın
+ * <p>Erişilebilirlik: sıralama düğmeleri `aria-pressed` ile hangi sıralamanın
  * etkin olduğunu ekran okuyucuya bildirir; bilgi yalnızca renge bırakılmaz.
  * Doğru/yanlış/boş ayrımı da yalnızca renge bırakılmaz;
  * her segmentin sayısı ayrıca yazıyla verilir. Sıralama seçici klavyeyle kullanılabilir ve
@@ -51,7 +51,7 @@ interface PriorityTopicsProps {
 export function PriorityTopics({ priorityLists, onSelect, hasData = true }: PriorityTopicsProps) {
   const [sortMode, setSortMode] = useState<SortMode>("points");
 
-  // T-030: Sunucudan hazır sıralanmış ve 5 elemanla kesilmiş gelen liste doğrudan seçilir (APP-01 §2.1)
+  // T-030: Sunucudan hazır sıralanmış ve 5 elemanla kesilmiş gelen liste doğrudan seçilir
   const currentTopics: PriorityTopic[] =
     (sortMode === "points" ? priorityLists?.byPoints : priorityLists?.byRate) || [];
 
@@ -156,7 +156,7 @@ export function PriorityTopics({ priorityLists, onSelect, hasData = true }: Prio
                   </div>
                   <div className="shrink-0 text-right space-y-0.5">
                     <span className="block text-sm font-semibold tabular-nums text-slate-900">%{oran}</span>
-                    {/* B-60: İstemcideki gömülü sabit hesap yedeği kaldırıldı; puan sunucudan geliyorsa gösterilir (IST-02 §2) */}
+                    {/* B-60: İstemcideki gömülü sabit hesap yedeği kaldırıldı; puan sunucudan geliyorsa gösterilir */}
                     {t.lostPoints != null && (
                       <span className="block text-xs font-semibold tabular-nums text-rose-600">
                         ≈{t.lostPoints.toFixed(1)} puan

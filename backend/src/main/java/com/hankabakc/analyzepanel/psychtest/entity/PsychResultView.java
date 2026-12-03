@@ -13,7 +13,7 @@ import java.time.Instant;
  * 
  * Standartlar:
  * - Pure Java: Lombok yasaktır.
- * - APP-03 §4: Özel Nitelikli Kişisel Veri Açık İstisnası.
+ * - Özel Nitelikli Kişisel Veri Açık İstisnası.
  * - Görüldü kaydı kişi başına bağımsızdır: Bir öğretmenin görmesi diğer öğretmenin veya yöneticinin
  *   sayacını etkilemez.
  */

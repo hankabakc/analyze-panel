@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * CriticalSecuritySecretsValidatorTest: Kritik güvenlik sırları ve ortam değişkenlerinin
- * açılış doğrulamalarını test eder (ENG-10 §1, T-075 / T-079).
+ * açılış doğrulamalarını test eder.
  */
 class CriticalSecuritySecretsValidatorTest {
 

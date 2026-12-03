@@ -18,7 +18,7 @@ import java.util.List;
  * - Blok 3 (Satır 21-30): 10 a, 11 b,  9 d, 10 g (Toplam 40 hedef harf)
  * - Genel Toplam: 31 a, 30 b, 29 d, 29 g (Toplam 119 hedef harf)
  * 
- * Süre Kuralı (APP-01 §2.1):
+ * Süre Kuralı:
  * - Standart süre: 180 saniye (3 dakika).
  * - Ağ toleransı: 5 saniye (maksimum 185 saniye).
  */

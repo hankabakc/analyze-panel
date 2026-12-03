@@ -15,8 +15,8 @@ import java.util.UUID;
  * PsychResultViewRepository: Görülmüş psikolojik test sonuçlarını izleme ve sayım sorguları (T-062).
  * 
  * Standartlar:
- * - ENG-06: Sayım sorguları tek sorguda çözülür, N+1 sorgusu oluşmaz.
- * - ENG-07 §1.1: Okuma sorguları kesinlikle yan etki üretmez.
+ * - Sayım sorguları tek sorguda çözülür, N+1 sorgusu oluşmaz.
+ * - Okuma sorguları kesinlikle yan etki üretmez.
  * - ON CONFLICT DO NOTHING: Mükerrer görüldü çağrıları ilk görüldü zaman damgasını korur.
  */
 @Repository

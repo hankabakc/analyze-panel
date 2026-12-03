@@ -12,7 +12,7 @@ public interface TopicDetailRepository extends JpaRepository<TopicDetail, UUID> 
 
     /**
      * T-050A: Bir öğrencinin ayrıştırılmış tüm karnelerindeki benzersiz konu adlarını getirir.
-     * Konu uydurmayı engellemek (APP-01 §2.1, §2.7) için kullanılır.
+     * Konu uydurmayı engellemek için kullanılır.
      *
      * @param studentId Öğrencinin kimliği
      * @return Ayrıştırılmış benzersiz konu adları listesi

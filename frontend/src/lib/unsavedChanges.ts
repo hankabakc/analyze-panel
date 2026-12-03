@@ -1,5 +1,5 @@
 /**
- * unsavedChanges: Kaydedilmemiş değişiklik koruması (T-063C / IST-02 §4.3).
+ * unsavedChanges: Kaydedilmemiş değişiklik koruması.
  *
  * Adres değiştiren her gezinme (menü, logo, tarayıcının geri/ileri düğmesi) formun `useBlocker` engeliyle
  * onaya düşer; sekme kapatma ve yenileme için form `beforeunload` uyarısı kurar. Çıkış adres değiştirmeden

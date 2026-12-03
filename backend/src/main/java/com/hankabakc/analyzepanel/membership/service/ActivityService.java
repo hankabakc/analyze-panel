@@ -31,12 +31,12 @@ import java.util.stream.Collectors;
  * geri alınmaya işaretlendiğinde istisna, metot dönerken transaction katmanından
  * ({@code UnexpectedRollbackException}) yeniden fırlar ve dış işlemi düşürür. Bu tuzağa proje
  * daha önce de düşmüştü (T-001C / B-5). Bu yüzden {@code recordLogin} / {@code recordReportView} sarmalayıcıları
- * <b>transaction dışıdır</b> ve gerçek yazmayı çağırıp hatasını yutar (ENG-03 §3).</p>
+ * <b>transaction dışıdır</b> ve gerçek yazmayı çağırıp hatasını yutar.</p>
  *
  * <p><b>Saklama süresi (Kullanıcı Kararı, 2026-09-08 / T-037B / S-005):</b> Aktiflik ve rapor görüntüleme
  * kayıtları kullanıcının açık kararıyla şimdilik <b>süresiz</b> saklanmaktadır ("Şu anlık silmek gibi bir
  * niyetimiz yok. İleride değiştirebiliriz, ama şu an buna karar vermeyeceğim."). Bu geçici bir karardır.
- * <b>Açık Kalan Borç:</b> Kullanıcıların çoğu 18 yaş altı olduğu için süresiz saklama APP-03 §4 ile
+ * <b>Açık Kalan Borç:</b> Kullanıcıların çoğu 18 yaş altı olduğu için süresiz saklama veri minimizasyonu ile
  * çelişmektedir; sistem yayına çıkmadan önce çocuk verisi minimizasyonu gereği saklama süresi yeniden
  * ele alınmalı ve süresi dolan kayıtları temizleyen bir mekanizma eklenmelidir.</p>
  */

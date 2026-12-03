@@ -15,8 +15,8 @@ import {
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>IST-01 §3.2 & IST-06 §1.1: Kullanıcı şifreyi değiştirmeden korumalı rotalara erişemez.</li>
- *   <li>ENG-11 §1.2: Yeni şifre en az 12 karakterden oluşmalıdır (NIST SP 800-63B / OWASP 2026).</li>
+ *   <li>Kullanıcı şifreyi değiştirmeden korumalı rotalara erişemez.</li>
+ *   <li>Yeni şifre en az 12 karakterden oluşmalıdır (NIST SP 800-63B / OWASP 2026).</li>
  * </ul>
  */
 export function MustChangePasswordScreen() {
@@ -50,7 +50,7 @@ export function MustChangePasswordScreen() {
     try {
       await changePassword(newPassword);
       // T-022: Zorunlu şifre değişikliği başarılı olduğunda kullanıcı adres çubuğundaki
-      // önceki rotadan bağımsız olarak doğrudan ana sayfaya (Dashboard '/') yönlendirilir (IST-01 §3.2, ENG-04).
+      // önceki rotadan bağımsız olarak doğrudan ana sayfaya (Dashboard '/') yönlendirilir.
       navigate("/", { replace: true });
     } catch (err: unknown) {
       const errorObj = err as { response?: { data?: { message?: string } } };

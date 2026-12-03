@@ -33,7 +33,7 @@ import java.util.List;
  * <p>Mühendislik Standartları:</p>
  * <ul>
  *   <li>T-009 / K1, K5: /api/v1/auth/login CSRF muafiyetine eklendi; MustChangePasswordFilter ile zorunlu şifre kapısı bağlandı.</li>
- *   <li>T-070 / S-027: CorrelationIdFilter eklendi, /actuator/health ucu yalnızca yerel loopback erişimine bağlandı (IST-01 §3.2).</li>
+ *   <li>T-070 / S-027: CorrelationIdFilter eklendi, /actuator/health ucu yalnızca yerel loopback erişimine bağlandı.</li>
  * </ul>
  */
 @Configuration
@@ -106,7 +106,7 @@ public class SecurityConfig {
                 // yüklenen dosya boyut sınırını aştığında- kimlik doğrulanamamış sayılıp
                 // asıl hata "Oturum süresi doldu" (401) diye maskeleniyordu.
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
-                // T-070 / IST-01 §3.2: Sağlık ucu yalnızca yerel loopback erişimine (127.0.0.1, ::1) açıktır.
+                // T-070 / Sağlık ucu yalnızca yerel loopback erişimine (127.0.0.1, ::1) açıktır.
                 // Dış ağdan gelen istekler 403 Forbidden alır.
                 .requestMatchers("/actuator/health", "/actuator/health/**").access((authentication, context) -> {
                     String remoteAddr = context.getRequest().getRemoteAddr();
@@ -123,7 +123,7 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
             )
             // Kimliği doğrulanmamış istekler 401 döner, 403 değil.
-            // Actuator sağlık uçlarına dış IP'den gelen erişim reddedildiğinde 403 döner (IST-01 §3.2).
+            // Actuator sağlık uçlarına dış IP'den gelen erişim reddedildiğinde 403 döner.
             .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
                 if (request.getRequestURI().startsWith("/actuator")) {
                     response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);

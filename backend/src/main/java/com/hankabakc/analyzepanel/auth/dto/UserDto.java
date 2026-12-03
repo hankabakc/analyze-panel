@@ -12,7 +12,7 @@ import java.util.UUID;
  *   <li>OWASP 2026 / T-016 / S-010: Sensitive Data Exposure (A02) riskini engellemek için telefon bilgisi dönülmez;
  *       öğrencilere ait sınıf seviyesi bilgisi (grade: 5-12) eklenmiştir.</li>
  *   <li>T-009 / K5: mustChangePassword alanı ile ilk girişte şifre değiştirme zorunluluğu istemciye iletilir.</li>
- *   <li>T-041B / S-018: currentPasswordRequired alanı ile mevcut şifre zorunluluğu sunucudan istemciye bildirilir (ENG-11 §3.3).</li>
+ *   <li>T-041B / S-018: currentPasswordRequired alanı ile mevcut şifre zorunluluğu sunucudan istemciye bildirilir.</li>
  * </ul>
  */
 public record UserDto(

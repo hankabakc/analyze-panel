@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * <p>Tasarım İlkeleri:</p>
  * <ul>
  *   <li>K1: Sınıf seviyesinde @Transactional kullanılmaz; veritabanı durumları doğrudan committed sorgulanır.</li>
- *   <li>K2: Testler her çalıştırma öncesi ve sonrası veritabanını temizler (APP-03 §4).</li>
+ *   <li>K2: Testler her çalıştırma öncesi ve sonrası veritabanını temizler.</li>
  * </ul>
  */
 @SpringBootTest
@@ -110,7 +110,7 @@ public class RefreshTokenIntegrationTest {
         );
         assertEquals(401, ex.getStatusCode().value());
 
-        // 3. K2 / ENG-11 §2.4: Kullanıcının veritabanındaki TÜM token ailesi silinmiş olmalıdır!
+        // 3. K2 / Kullanıcının veritabanındaki TÜM token ailesi silinmiş olmalıdır!
         List<RefreshToken> afterAttack = refreshTokenRepository.findAllByUser(testUser);
         assertTrue(afterAttack.isEmpty(), "Yeniden kullanım tespit edildiğinde kullanıcının tüm refresh token satırları silinmelidir");
     }

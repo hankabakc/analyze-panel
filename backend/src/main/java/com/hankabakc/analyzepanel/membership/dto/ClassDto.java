@@ -7,7 +7,7 @@ import java.util.UUID;
 /**
  * ClassDto: Adlandırılmış bir sınıf ve içindeki öğrenciler (T-040).
  *
- * <p>APP-01 §2.2: Yanıtta öğrencinin telefonu veya e-postası yer almaz; sınıf yönetimi için
+ * <p>Yanıtta öğrencinin telefonu veya e-postası yer almaz; sınıf yönetimi için
  * ad ve seviye yeterlidir.</p>
  */
 public record ClassDto(

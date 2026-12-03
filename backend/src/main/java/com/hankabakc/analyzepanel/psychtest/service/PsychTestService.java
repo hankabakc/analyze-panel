@@ -49,11 +49,11 @@ import java.util.stream.Collectors;
  * puanlama ve sonuç görüntüleme iş mantığını merkezi olarak yönetir.
  * 
  * Güvenlik ve Gizlilik Prensipleri:
- * - APP-03 §4: Özel Nitelikli Veri (Ruh Sağlığı/Psikolojik Testler) Açık İstisnası.
+ * - Özel Nitelikli Veri (Ruh Sağlığı/Psikolojik Testler) Açık İstisnası.
  * - Yalnızca YÖNETİCİ test atayabilir.
  * - Öğrenci kendi puanlarını asla göremez (puansız DTO'lar iletilir).
  * - Öğretmen yalnızca eşleştiği öğrencilerin sonuçlarını görebilir.
- * - APP-01 §2.1: Puanlama ve süre kontrolü sunucu tarafında yapılır.
+ * - Puanlama ve süre kontrolü sunucu tarafında yapılır.
  */
 @Service
 public class PsychTestService {
@@ -167,7 +167,7 @@ public class PsychTestService {
 
     /**
      * getMyAssignments: Öğrencinin kendisine atanan testleri listeler.
-     * APP-03 §4: Öğrenciye kesinlikle puan dönülmez (MyPsychTestAssignmentResponse puansızdır).
+     * Öğrenciye kesinlikle puan dönülmez (MyPsychTestAssignmentResponse puansızdır).
      */
     @Transactional(readOnly = true)
     public List<MyPsychTestAssignmentResponse> getMyAssignments() {
@@ -235,8 +235,8 @@ public class PsychTestService {
 
     /**
      * submitTest: Öğrencinin STAI ölçeğini 40 cevapla tamamlayıp teslim etmesini sağlar.
-     * Sunucu tarafında puanlama yapılır (APP-01 §2.1).
-     * Öğrenciye puan dönülmez (APP-03 §4).
+     * Sunucu tarafında puanlama yapılır.
+     * Öğrenciye puan dönülmez.
      */
     @Transactional
     public PsychTestSubmitResponse submitTest(UUID assignmentId, SubmitPsychTestRequest request) {
@@ -248,7 +248,7 @@ public class PsychTestService {
         PsychTestAssignment assignment = assignmentRepository.findById(assignmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Test ataması bulunamadı."));
 
-        // Sahiplik ve rol kontrolü (ENG-11 §3.1)
+        // Sahiplik ve rol kontrolü
         if (currentUser.getRole() != UserRole.STUDENT || !assignment.getStudentId().equals(currentUser.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sadece kendinize ait test atamasını doldurabilirsiniz.");
         }
@@ -285,7 +285,7 @@ public class PsychTestService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tüm soruların (40 madde) cevaplanması zorunludur.");
         }
 
-        // Puanların sunucuda hesaplanması (APP-01 §2.1)
+        // Puanların sunucuda hesaplanması
         int stateScore = staiScaleDefinition.calculateStateScore(answersMap);
         int traitScore = staiScaleDefinition.calculateTraitScore(answersMap);
 
@@ -319,7 +319,7 @@ public class PsychTestService {
 
     /**
      * startBourdonTest: Öğrencinin Bourdon dikkat testini başlatmasını sağlar.
-     * Sunucu tarafında started_at damgası vurulur ve durum IN_PROGRESS yapılır (APP-01 §2.1).
+     * Sunucu tarafında started_at damgası vurulur ve durum IN_PROGRESS yapılır.
      * İstemciden hiçbir zaman kabul edilmez.
      */
     @Transactional
@@ -332,7 +332,7 @@ public class PsychTestService {
         PsychTestAssignment assignment = assignmentRepository.findById(assignmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Test ataması bulunamadı."));
 
-        // Sahiplik ve rol kontrolü (ENG-11 §3.1)
+        // Sahiplik ve rol kontrolü
         if (currentUser.getRole() != UserRole.STUDENT || !assignment.getStudentId().equals(currentUser.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sadece kendinize ait test atamasını başlatabilirsiniz.");
         }
@@ -350,7 +350,7 @@ public class PsychTestService {
             assignment.setStartedAt(Instant.now());
             assignmentRepository.save(assignment);
         }
-        // T-053F / T-060 / APP-01 §2.1: IN_PROGRESS durumunda test reddedilmez; aynı ızgarayı ve ilk started_at damgasını döndürür.
+        // T-053F / T-060 / IN_PROGRESS durumunda test reddedilmez; aynı ızgarayı ve ilk started_at damgasını döndürür.
         // T-060: Kalan süre sunucuda hesaplanır; istemci cihaz saatine bağımlı kalmaz.
         long elapsedSeconds = Duration.between(assignment.getStartedAt(), Instant.now()).toSeconds();
         int remainingSeconds = Math.max(0, (int) (BourdonScaleDefinition.DURATION_SECONDS - elapsedSeconds));
@@ -368,7 +368,7 @@ public class PsychTestService {
      * submitBourdonTest: Öğrencinin işaretlediği hücreleri teslim etmesini sağlar.
      * - Süre doğrulaması sunucuda yapılır: started_at üzerinden 180 sn + 5 sn tolerans = 185 sn aşılmışsa reddedilir.
      * - Puanlama sunucuda yapılır: 3 blok bazında doğru, atlanan ve yanlış işaretler hesaplanır.
-     * - Öğrenciye puan dönülmez (APP-03 §4).
+     * - Öğrenciye puan dönülmez.
      */
     @Transactional
     public PsychTestSubmitResponse submitBourdonTest(UUID assignmentId, BourdonSubmissionRequest request) {
@@ -380,7 +380,7 @@ public class PsychTestService {
         PsychTestAssignment assignment = assignmentRepository.findById(assignmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Test ataması bulunamadı."));
 
-        // Sahiplik ve rol kontrolü (ENG-11 §3.1)
+        // Sahiplik ve rol kontrolü
         if (currentUser.getRole() != UserRole.STUDENT || !assignment.getStudentId().equals(currentUser.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sadece kendinize ait test atamasını teslim edebilirsiniz.");
         }
@@ -583,8 +583,8 @@ public class PsychTestService {
 
     /**
      * getStudentResults: Belirli bir öğrenciye ait test sonuçlarını döndürür.
-     * Yönetici tüm öğrencileri, öğretmen yalnızca eşleştiği öğrencileri görebilir (APP-03 §3, ENG-11 §3.1).
-     * Öğrenci test sonuçlarını sorgulayamaz (APP-03 §4).
+     * Yönetici tüm öğrencileri, öğretmen yalnızca eşleştiği öğrencileri görebilir.
+     * Öğrenci test sonuçlarını sorgulayamaz.
      */
     @Transactional(readOnly = true)
     public List<PsychTestResultResponse> getStudentResults(UUID studentId) {
@@ -611,7 +611,7 @@ public class PsychTestService {
 
     /**
      * getUnseenCounts: Çağıran kullanıcının (öğretmen veya yönetici) henüz görmediği tamamlanmış
-     * psikolojik test sayılarını tek sorguda döner (T-062, ENG-06).
+     * psikolojik test sayılarını tek sorguda döner.
      * - Öğrenci: 403 Forbidden
      * - Öğretmen: Yalnızca eşleştiği öğrenciler için görülmemiş tamamlanmış test sayıları ({studentId: adet}) ve toplamı
      * - Yönetici: Sistemdeki tüm öğrenciler için görülmemiş tamamlanmış test sayıları ({studentId: adet}) ve toplamı
@@ -660,7 +660,7 @@ public class PsychTestService {
      * - Öğrenci: 403 Forbidden
      * - Öğretmen: Yalnızca eşleştiği öğrencinin sonuçlarını görüldü yapabilir (studentId zorunlu, eşleşmemişse 403)
      * - Yönetici: Yalnızca gönderdiği tamamlanmış atama kimlikleri işaretlenir; kimlik gelmezse 400 (T-062C).
-     *   "Ekranda listelenen" kuralı sunucuda korunur (APP-01 §2.1); toptan veya öğrenci bazında işaretleme yolu yoktur.
+     *   "Ekranda listelenen" kuralı sunucuda korunur; toptan veya öğrenci bazında işaretleme yolu yoktur.
      * - Mükerrer çağrılarda ilk damga korunur (ON CONFLICT DO NOTHING).
      *
      * @param studentId Öğretmenin görüldü yapacağı öğrencinin kimliği
@@ -697,7 +697,7 @@ public class PsychTestService {
 
     /**
      * calculateStaiLevel: STAI puanına karşılık gelen kaygı seviyesi etiketini üretir (T-061 / S-024).
-     * APP-01 §2.1: Seviye hesabı sunucuda tek yerde yapılır.
+     * Seviye hesabı sunucuda tek yerde yapılır.
      * Eşikler application.properties üzerinden yapılandırılır (varsayılan: Düşük 20–39, Orta 40–59, Yüksek 60–80).
      *
      * @param score 20–80 aralığındaki STAI puanı (null ise null döner)
@@ -772,7 +772,7 @@ public class PsychTestService {
 
     /**
      * generateObservationNote: Bourdon blok verilerinden üçüncü şahıs nötr gözlem notu üretir.
-     * APP-03 §5: Kesinlikle tanı, kategorik etiket veya sıralama içermez.
+     * Kesinlikle tanı, kategorik etiket veya sıralama içermez.
      * T-060: Eşik toplam hedef sayısına göre oransal belirlenir; blok eğilimi hata oranları üzerinden incelenir.
      */
     private String generateObservationNote(BourdonResponse response) {

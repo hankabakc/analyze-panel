@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import type { SiteContent } from "./siteContent";
 
 /**
- * SiteContentState: Genel sitenin içerik durumu açıkça modellenir (IST-01 §2.2).
+ * SiteContentState: Genel sitenin içerik durumu açıkça modellenir.
  */
 export type SiteContentState =
   | { status: "loading" }

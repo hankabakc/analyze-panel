@@ -41,10 +41,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * AuthBruteForceIntegrationTest: Giriş ucunun kaba kuvvet korumasını ve /auth/me davranışını sınar.
  *
  * <ul>
- *   <li>ENG-07 §3.1 (T-056B / B-1): IP başına dakikada 5 giriş isteği. IP yalnızca bağlantı adresinden okunur;
+ *   <li>IP başına dakikada 5 giriş isteği. IP yalnızca bağlantı adresinden okunur;
  *       istemcinin uydurduğu {@code X-Forwarded-For} başlığı sınırı atlatamaz.</li>
- *   <li>ENG-11 §1.3 (T-056B / B-2): Aynı e-postaya 5 ardışık hatalı denemeden sonra, IP değişse bile 429.</li>
- *   <li>ENG-11 §1.2: Var olan ve olmayan e-posta aynı eşikte aynı 429 yanıtını alır (kullanıcı sayımı yok).</li>
+ *   <li>Aynı e-postaya 5 ardışık hatalı denemeden sonra, IP değişse bile 429.</li>
+ *   <li>Var olan ve olmayan e-posta aynı eşikte aynı 429 yanıtını alır (kullanıcı sayımı yok).</li>
  * </ul>
  */
 @SpringBootTest
@@ -126,7 +126,7 @@ class AuthBruteForceIntegrationTest {
     }
 
     @Test
-    @DisplayName("ENG-07 §3.1: Aynı IP'den giriş ucuna 6. istek 429 ve Retry-After: 60 döner")
+    @DisplayName("Aynı IP'den giriş ucuna 6. istek 429 ve Retry-After: 60 döner")
     void testIpRateLimit_SixthRequest_Returns429WithRetryAfter() throws Exception {
         RateLimitingFilter filter = new RateLimitingFilter();
         FilterChain chain = mock(FilterChain.class);
@@ -171,7 +171,7 @@ class AuthBruteForceIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-056B / ENG-11 §1.2: Var olan ve olmayan e-posta aynı eşikte, aynı mesaj ve aynı Retry-After ile 429 alır")
+    @DisplayName("T-056B / Var olan ve olmayan e-posta aynı eşikte, aynı mesaj ve aynı Retry-After ile 429 alır")
     void testAccountBackoff_ExistingAndMissingEmail_IdenticalResponse() throws Exception {
         createUserWithPassword();
 

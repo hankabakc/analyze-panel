@@ -93,12 +93,12 @@ analysis.lgs.puan-per-net=${ANALYSIS_LGS_PUAN_PER_NET:4.44}
 analysis.lgs.taban-puan=${ANALYSIS_LGS_TABAN_PUAN:100.0}
 
 # Konu Başarı Eşikleri (Performans Bantları: STRONG >= 85.0, MEDIUM >= 50.0, WEAK < 50.0)
-# UYGULAMA_OZELLIKLERI.md §5: Ayarlanabilir parametre koda gömülmez.
+# Ayarlanabilir parametre koda gömülmez.
 analysis.topic.threshold-strong=${ANALYSIS_TOPIC_THRESHOLD_STRONG:85.0}
 analysis.topic.threshold-medium=${ANALYSIS_TOPIC_THRESHOLD_MEDIUM:50.0}
 
 # Psikolojik Test STAI Kaygı Seviye Eşikleri (T-061 / S-024)
-# UYGULAMA_OZELLIKLERI.md §5: Düşük 20-39 · Orta 40-59 · Yüksek 60-80
+# Düşük 20-39 · Orta 40-59 · Yüksek 60-80
 application.psych-test.stai.medium-min=${APPLICATION_PSYCH_TEST_STAI_MEDIUM_MIN:40}
 application.psych-test.stai.high-min=${APPLICATION_PSYCH_TEST_STAI_HIGH_MIN:60}
 

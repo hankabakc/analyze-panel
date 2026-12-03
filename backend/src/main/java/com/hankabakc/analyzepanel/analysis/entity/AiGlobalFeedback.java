@@ -5,7 +5,7 @@ import java.util.UUID;
 
 /**
  * <p><b>İsim uyarısı (T-039A):</b> Baştaki "Ai" eki tarihseldir; bu proje karne verisi için
- * <b>hiçbir dış AI servisine çağrı yapmaz</b> (APP-01 §1.1, §2.7). Buradaki içerik
+ * <b>hiçbir dış AI servisine çağrı yapmaz</b>. Buradaki içerik
  * {@code AnalysisService.generateGlobalStrategicSummary} tarafından doğrudan veritabanındaki
  * sayılardan, kural tabanlı ve deterministik olarak üretilir: aynı veri her zaman aynı metni verir.
  * Sınıf adı, mevcut şema ve kayıtlarla uyum bozulmasın diye değiştirilmedi.</p>

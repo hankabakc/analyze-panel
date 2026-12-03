@@ -81,9 +81,9 @@ public class AnalysisService {
      * 
      * <p>Mühendislik Standartları:</p>
      * <ul>
-     *   <li>ENG-11 §3.1: İstemciden gelen hedef kimlik oturumdaki kullanıcının yetki sınırlarıyla doğrulanır.</li>
-     *   <li>APP-01 §2.1 & §2.2: Yetki kararı sunucuda verilir; dize yerine enum karşılaştırması kullanılır.</li>
-     *   <li>ENG-07 §2: Yetkisiz erişim denemeleri 403 Forbidden, oturumsuz çağrılar 401 Unauthorized döner.</li>
+     *   <li>İstemciden gelen hedef kimlik oturumdaki kullanıcının yetki sınırlarıyla doğrulanır.</li>
+     *   <li>Yetki kararı sunucuda verilir; dize yerine enum karşılaştırması kullanılır.</li>
+     *   <li>Yetkisiz erişim denemeleri 403 Forbidden, oturumsuz çağrılar 401 Unauthorized döner.</li>
      * </ul>
      */
     private void validateAccess(UUID targetStudentId) {
@@ -248,7 +248,7 @@ public class AnalysisService {
     /**
      * getStudentProfileView: Öğrencinin hedefini okunur hâlde döner (T-065).
      *
-     * <p>Okuma yan etkisizdir: profil yoksa kayıt oluşturulmaz, boş hedef döner (ENG-07 §1.1). Okul seçiliyse
+     * <p>Okuma yan etkisizdir: profil yoksa kayıt oluşturulmaz, boş hedef döner. Okul seçiliyse
      * adı ve elle puan girilmemişse taban puanı okul kaydından gelir — analiz detayıyla aynı kaynak.</p>
      */
     @Transactional(readOnly = true)
@@ -365,7 +365,7 @@ public class AnalysisService {
      *
      * <p><b>B-58/B-59:</b> Bu blok eskiden iki ayrı yerde birebir aynı gövdeyle duruyordu ve her ikisi de
      * ders başına iki sorgu açıyordu (1 + 2N istek). Artık tek bir yerde ve iki düz sorguda toplanıyor;
-     * gruplama bellekte yapılıyor. Sorgu sayısı ders sayısından bağımsızdır (ENG-01 §1.2, ENG-06 §3).</p>
+     * gruplama bellekte yapılıyor. Sorgu sayısı ders sayısından bağımsızdır.</p>
      */
     private List<AnalysisResponse.LessonDto> cumulativeLessonDtos(UUID studentId) {
         // T-027 (B-59): Kümülatif toplama eskiden ders başına iki ayrı sorgu açıyordu
@@ -428,7 +428,7 @@ public class AnalysisService {
 
     /**
      * calculateTargetComparison: Öğrencinin sınav net ortalamasını LGS ölçeğine çevirip
-     * hedef okul ile karşılaştırır (T-028 / APP-01 §2.1).
+     * hedef okul ile karşılaştırır.
      */
     private AnalysisResponse.TargetComparisonDto calculateTargetComparison(
             String targetName, java.math.BigDecimal targetScore, List<AnalysisResponse.ExamSummaryDto> examList) {
@@ -446,7 +446,7 @@ public class AnalysisService {
      * averageNet: Sınav listesinin net ortalamasını verir (T-028B).
      *
      * <p>Puanı okunamamış (null) sınav ortalamaya <b>katılmaz</b>. Eskiden 0 net sayılıp katılıyordu;
-     * tek bir okunamayan sınav öğrencinin tahmini LGS puanını sessizce aşağı çekiyordu (IST-02 §2).
+     * tek bir okunamayan sınav öğrencinin tahmini LGS puanını sessizce aşağı çekiyordu.
      * Hiç geçerli puan yoksa boş döner ve çağıran hedef karşılaştırması üretmez.</p>
      */
     static java.util.OptionalDouble averageNet(List<AnalysisResponse.ExamSummaryDto> examList) {
@@ -516,7 +516,7 @@ public class AnalysisService {
         if ("FAILED".equals(report.getStatus()) || (report.getExamTitle() != null && report.getExamTitle().startsWith("Analiz Başarısız"))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ayrıştırması başarısız olan bir analiz raporu onaylanamaz.");
         }
-        // T-043C: Ayrıştırması henüz sürmekte olan raporlar onaylanamaz (APP-01 §2.7).
+        // T-043C: Ayrıştırması henüz sürmekte olan raporlar onaylanamaz.
         if ("PROCESSING".equals(report.getStatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ayrıştırması henüz tamamlanmamış bir rapor onaylanamaz.");
         }

@@ -209,7 +209,7 @@ public class MembershipService {
     /**
      * pairStudentWithTeacher: Bir öğrenciyi bir öğretmenle eşleştirir (T-021).
      * 
-     * <p>İş ve Güvenlik Kuralları (APP-01 §2.1, ENG-03 §1.1):</p>
+     * <p>İş ve Güvenlik Kuralları:</p>
      * <ul>
      *   <li>1. Girdi kimliklerinin varlığı doğrulanır (404 NOT_FOUND).</li>
      *   <li>2. Kullanıcıların rolleri denetlenir (öğrenci STUDENT, eğitmen TEACHER olmalıdır; 400 BAD_REQUEST).</li>
@@ -256,7 +256,7 @@ public class MembershipService {
     /**
      * getAllPairings: Sistemdeki tüm aktif öğretmen-öğrenci eşleşmelerini listeler (T-036).
      * 
-     * <p>Güvenlik ve Mimari İlkeler (ENG-11 §3.1, Pure Java):</p>
+     * <p>Güvenlik ve Mimari İlkeler (Pure Java):</p>
      * <ul>
      *   <li>1. Yalnızca yöneticiye açıktır.</li>
      *   <li>2. Öğretmen ve öğrenci bilgileri PiiConverter üzerinden güvenle çözülerek PairingDto listesine dönüştürülür.</li>
@@ -317,7 +317,7 @@ public class MembershipService {
     /**
      * unpairStudentWithTeacher: Bir öğrenci ile öğretmen arasındaki eşleşmeyi sonlandırır (T-036).
      * 
-     * <p>Güvenlik ve Sıfır Veri Kaybı Kuralları (APP-03 §3, ENG-11 §3.1, ENG-03 §1.1):</p>
+     * <p>Güvenlik ve Sıfır Veri Kaybı Kuralları:</p>
      * <ul>
      *   <li>1. Girdi kimlikleri doğrulanır (400 BAD_REQUEST).</li>
      *   <li>2. Eşleşme kaydı yoksa 404 NOT_FOUND döner ("Eşleşme kaydı bulunamadı.").</li>
@@ -360,13 +360,13 @@ public class MembershipService {
     /**
      * resetUserPassword: Yöneticinin bir öğretmen veya öğrenci için yeni geçici şifre üretmesini sağlar (T-013).
      * 
-     * <p>Güvenlik ve Mühendislik Kuralları (ENG-11 §1.1, §2.4, §3.1 / APP-01 §2.1, §2.2):</p>
+     * <p>Güvenlik ve Mühendislik Kuralları:</p>
      * <ul>
      *   <li>1. Hedef kullanıcı yoksa 404 NOT_FOUND döner.</li>
      *   <li>2. Hedef kullanıcı MANAGER rolündeyse 400 BAD_REQUEST ile işlem reddedilir (Yetki devralma engeli).</li>
      *   <li>3. PasswordGenerator ile en az 12 karakterlik güvenli şifre üretilir ve BCrypt cost 12 ile hash'lenir.</li>
      *   <li>4. mustChangePassword = true olarak ayarlanır (kullanıcı ilk girişte şifre değiştirmek zorundadır).</li>
-     *   <li>5. ENG-11 §2.4: Kullanıcının tüm açık oturumları (refresh tokens) derhal sonlandırılır.</li>
+     *   <li>5. Kullanıcının tüm açık oturumları (refresh tokens) derhal sonlandırılır.</li>
      *   <li>6. Şifre loga yazılmaz; yalnızca bu metodun tek seferlik yanıtında (ResetPasswordResponse) döner.</li>
      * </ul>
      * 
@@ -390,7 +390,7 @@ public class MembershipService {
         user.setCredentialsInvalidatedAt(java.time.Instant.now());
         userRepository.save(user);
 
-        // ENG-11 §2.4: Tüm aktif ve eski refresh token oturumlarını düşür
+        // Tüm aktif ve eski refresh token oturumlarını düşür
         refreshTokenService.deleteByUserId(user);
 
         UserDto userDto = new UserDto(

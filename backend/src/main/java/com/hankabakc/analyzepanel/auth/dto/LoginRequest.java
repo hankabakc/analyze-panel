@@ -8,7 +8,7 @@ import jakarta.validation.constraints.NotBlank;
  * <p>Mühendislik Standartları:</p>
  * <ul>
  *   <li>T-009 / K1: Telefonu olmayan öğrencilerin e-posta + şifre ile giriş yapabilmesini sağlar.</li>
- *   <li>ENG-11 §1.2: Giriş hatalarında ayrıştırıcı olmayan tek hata mesajı dönülür.</li>
+ *   <li>Giriş hatalarında ayrıştırıcı olmayan tek hata mesajı dönülür.</li>
  *   <li>T-033: rememberMe isteğe bağlıdır; gönderilmezse veya null gelirse false sayılır.</li>
  * </ul>
  */
@@ -26,7 +26,7 @@ public record LoginRequest(
      *
      * <p>T-033: Alan eskiden ilkel {@code boolean} idi; gövdede {@code "rememberMe": null} gelen istek
      * Jackson'da eşlenemeyip <b>HTTP 400</b> ile reddediliyordu. Alan hiç gönderilmediğinde
-     * veya {@code null} geldiğinde güvenli varsayılan olarak {@code false} sayılır (ENG-07, ENG-03 §2).</p>
+     * veya {@code null} geldiğinde güvenli varsayılan olarak {@code false} sayılır.</p>
      */
     public boolean isRememberMe() {
         return Boolean.TRUE.equals(rememberMe);

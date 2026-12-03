@@ -88,7 +88,7 @@ class TopicPriorityUnitTest {
     }
 
     @Test
-    @DisplayName("T-030 Determinizm Testi (APP-01 §2.7): Aynı girdi karıştırılmış sırayla verilse dahi iki liste de aynı sırayı üretir")
+    @DisplayName("T-030 Determinizm Testi: Aynı girdi karıştırılmış sırayla verilse dahi iki liste de aynı sırayı üretir")
     void testDeterminism_ShuffledInputProducesIdenticalLists() {
         AnalysisResponse.TopicDto t1 = new AnalysisResponse.TopicDto(UUID.randomUUID(), "DNA Eşlenmesi", "WRONG", null, 2, 1, 1); // Fen, %50
         AnalysisResponse.TopicDto t2 = new AnalysisResponse.TopicDto(UUID.randomUUID(), "Zekat Faydaları", "WRONG", null, 2, 1, 1); // Din, %50

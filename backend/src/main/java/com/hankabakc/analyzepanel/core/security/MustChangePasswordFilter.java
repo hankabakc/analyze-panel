@@ -23,7 +23,7 @@ import java.util.Set;
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>T-009 / K5 & IST-01 §3.2: Şifre değiştirme zorunluluğu istemciye bırakılmaz, sunucu tarafında
+ *   <li>T-009 / K5 & Şifre değiştirme zorunluluğu istemciye bırakılmaz, sunucu tarafında
  *       izin listesi dışındaki tüm isteklere 403 Forbidden dönerek zorlanır.</li>
  *   <li>İzin Listesi: /api/v1/auth/password/change, /api/v1/auth/logout, /api/v1/auth/me.</li>
  * </ul>

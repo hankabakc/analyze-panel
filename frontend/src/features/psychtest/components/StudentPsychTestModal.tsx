@@ -22,10 +22,10 @@ interface StudentPsychTestModalProps {
  * doldurmasını ve teslim etmesini sağlayan modal bileşeni (T-052C).
  * 
  * Güvenlik ve Kurallar:
- * - APP-03 §4 / §5: Puan ve kaygı etiketi öğrenciye ASLA gösterilmez; yalnızca tamamlandı bilgisi sunulur.
- * - APP-01 §2.1: Seçenek metinleri istemcide uydurulmaz, sunucudan geldiği gibi kullanılır.
- * - IST-02 §1.1 / §3.1: 375×812 ekranda 0 px taşma ve minimum 44×44 px dokunma alanı standartları.
- * - IST-02 §4.1 / §4.2: Eksik maddeler numaralarıyla bildirilir, ilerleme canlı takip edilir.
+ * - Puan ve kaygı etiketi öğrenciye ASLA gösterilmez; yalnızca tamamlandı bilgisi sunulur.
+ * - Seçenek metinleri istemcide uydurulmaz, sunucudan geldiği gibi kullanılır.
+ * - 375×812 ekranda 0 px taşma ve minimum 44×44 px dokunma alanı standartları.
+ * - Eksik maddeler numaralarıyla bildirilir, ilerleme canlı takip edilir.
  */
 export function StudentPsychTestModal({
   assignmentId,
@@ -224,7 +224,7 @@ export function StudentPsychTestModal({
               </p>
             </div>
           ) : isCompleted ? (
-            /* BAŞARI VE TAMAMLANMA EKRANI (PUAN KESİNLİKLE GÖSTERİLMEZ - APP-03 §4, §5) */
+            /* BAŞARI VE TAMAMLANMA EKRANI (PUAN KESİNLİKLE GÖSTERİLMEZ) */
             <div 
               data-testid="test-success-card"
               className="py-12 px-4 text-center max-w-md mx-auto space-y-6 animate-in fade-in duration-300"
@@ -435,7 +435,7 @@ export function StudentPsychTestModal({
         {/* ALT ÇUBUK VE GÖNDERİM BUTONU (STICKY FOOTER) */}
         {!isCompleted && !isLoading && (
           <div className="p-4 sm:p-6 border-t border-slate-100 bg-white/95 sticky bottom-0 z-20 space-y-3">
-            {/* EKSİK MADDE UYARISI (IST-02 §4.1) */}
+            {/* EKSİK MADDE UYARISI */}
             {missingItemNos.length > 0 && (
               <div 
                 data-testid="missing-items-warning"

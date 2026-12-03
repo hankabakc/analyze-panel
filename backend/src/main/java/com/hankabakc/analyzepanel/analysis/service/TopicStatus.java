@@ -5,7 +5,7 @@ package com.hankabakc.analyzepanel.analysis.service;
  *
  * <p>Bu kural eskiden {@code SinavzaKarneParser} ve {@code AnalysisService} içinde
  * birebir aynı gövdeyle iki kez yaşıyordu. Biri değiştiğinde tekil karne ile kümülatif
- * görünüm aynı konuya farklı durum verirdi (ENG-01 §1.2).</p>
+ * görünüm aynı konuya farklı durum verirdi.</p>
  */
 public final class TopicStatus {
 

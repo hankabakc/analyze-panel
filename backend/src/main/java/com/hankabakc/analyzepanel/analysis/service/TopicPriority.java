@@ -12,12 +12,12 @@ import java.util.Set;
  *
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>APP-01 §2.1: Sıralama bir iş kuralıdır ve yalnızca burada yaşar. İstemci sıralamayı
+ *   <li>Sıralama bir iş kuralıdır ve yalnızca burada yaşar. İstemci sıralamayı
  *       yeniden hesaplamaz; sunucunun verdiği hazır iki listeyi (puana ve orana göre) gösterir.</li>
- *   <li>APP-01 §2.7: Kural tabanlı, ücretsiz ve deterministik. Aynı karne her zaman aynı
+ *   <li>Kural tabanlı, ücretsiz ve deterministik. Aynı karne her zaman aynı
  *       sırayı üretir (eşitlik durumlarında ders ve konu adına göre deterministik bağlanır).</li>
- *   <li>ENG-01 §1.2 (DRY): Hem yapısal listeler hem de metin özeti bu tek kaynaktan üretilir.</li>
- *   <li>UYGULAMA_OZELLIKLERI.md §5: Ayarlanabilir parametreler (1 net puan katsayısı) koda
+ *   <li>DRY: Hem yapısal listeler hem de metin özeti bu tek kaynaktan üretilir.</li>
+ *   <li>Ayarlanabilir parametreler (1 net puan katsayısı) koda
  *       gömülmez, dışarıdan parametre olarak alınır.</li>
  * </ul>
  */

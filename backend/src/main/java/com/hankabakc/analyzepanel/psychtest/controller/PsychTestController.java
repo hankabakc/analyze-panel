@@ -30,10 +30,10 @@ import java.util.UUID;
  * PsychTestController: Psikolojik testler (STAI, Bourdon Dikkat Testi) REST API uç noktaları.
  * 
  * Güvenlik ve Mimari Standartlar:
- * - ENG-07: REST API Tasarımı ve Versiyonlama (/api/v1/).
- * - ENG-11 §3.1: IDOR / BOLA yetkilendirme kontrolleri servis katmanında sıkı biçimde uygulanır.
- * - APP-03 §4: Özel Nitelikli Kişisel Veri Açık İstisnası.
- * - APP-01 §2.1: Süre ve iş kuralları sunucu tarafında doğrulanır.
+ * - REST API Tasarımı ve Versiyonlama (/api/v1/).
+ * - IDOR / BOLA yetkilendirme kontrolleri servis katmanında sıkı biçimde uygulanır.
+ * - Özel Nitelikli Kişisel Veri Açık İstisnası.
+ * - Süre ve iş kuralları sunucu tarafında doğrulanır.
  * - Tüm yanıtlar standart ApiResponse<T> zarfı içinde sunulur.
  */
 @RestController
@@ -60,7 +60,7 @@ public class PsychTestController {
     /**
      * GET /api/v1/psych-tests/my-assignments
      * Öğrencinin kendisine atanan testleri listeler.
-     * Puan alanları öğrenciye dönülmez (APP-03 §4).
+     * Puan alanları öğrenciye dönülmez.
      */
     @GetMapping("/my-assignments")
     public ResponseEntity<ApiResponse<List<MyPsychTestAssignmentResponse>>> getMyAssignments() {
@@ -96,7 +96,7 @@ public class PsychTestController {
     /**
      * POST /api/v1/psych-tests/assignments/{id}/start
      * Öğrencinin Bourdon dikkat testini başlatmasını sağlar.
-     * Sunucuda started_at damgası vurulur ve ızgara satırları dönülür (APP-01 §2.1).
+     * Sunucuda started_at damgası vurulur ve ızgara satırları dönülür.
      */
     @PostMapping("/assignments/{id}/start")
     public ResponseEntity<ApiResponse<BourdonStartResponse>> startBourdonTest(
@@ -153,7 +153,7 @@ public class PsychTestController {
     /**
      * GET /api/v1/psych-tests/results/student/{studentId}
      * Belirli bir öğrencinin test sonuçlarını listeler.
-     * Yönetici tüm öğrencileri, öğretmen yalnızca eşleştiği öğrencileri görebilir (APP-03 §3).
+     * Yönetici tüm öğrencileri, öğretmen yalnızca eşleştiği öğrencileri görebilir.
      * Öğrenci bu uca erişemez (403).
      */
     @GetMapping("/results/student/{studentId}")
@@ -166,8 +166,8 @@ public class PsychTestController {
     /**
      * GET /api/v1/psych-tests/unseen-counts
      * Öğretmen veya yöneticinin henüz görmediği tamamlanmış test sayılarını döner (T-062).
-     * - Yan etki üretmez (ENG-07 §1.1).
-     * - Tek sorgu ile N+1 olmadan çalışır (ENG-06).
+     * - Yan etki üretmez.
+     * - Tek sorgu ile N+1 olmadan çalışır.
      * - Öğrenci erişemez (403).
      */
     @GetMapping("/unseen-counts")

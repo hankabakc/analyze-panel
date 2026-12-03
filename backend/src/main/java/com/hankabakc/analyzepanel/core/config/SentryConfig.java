@@ -17,7 +17,7 @@ import java.util.Map;
  *
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>T-070 / S-027: beforeSend kancası ile kişisel veri (e-posta, kullanıcı adı, IP) ve hassas başlıklar (Authorization, Cookie) arındırılır (APP-03 §4, ENG-10 §1).</li>
+ *   <li>T-070 / S-027: beforeSend kancası ile kişisel veri (e-posta, kullanıcı adı, IP) ve hassas başlıklar (Authorization, Cookie) arındırılır.</li>
  *   <li>Correlation ID Sentry olaylarına etiket (tag) olarak eklenir.</li>
  *   <li>SLF4J Logger disiplinine geçilmiştir.</li>
  * </ul>
@@ -63,7 +63,7 @@ public class SentryConfig {
             return null;
         }
 
-        // 1. Kullanıcı PII Arındırması (APP-03 §4)
+        // 1. Kullanıcı PII Arındırması
         if (event.getUser() != null) {
             event.getUser().setEmail(null);
             event.getUser().setUsername(null);

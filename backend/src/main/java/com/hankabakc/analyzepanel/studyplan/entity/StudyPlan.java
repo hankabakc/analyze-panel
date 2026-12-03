@@ -15,7 +15,7 @@ import java.util.UUID;
  * <ul>
  *   <li>Pure Java Politikası: Lombok kullanılmaz; tüm getter, setter ve yapıcı metotlar manuel yazılmıştır.</li>
  *   <li>T-050A: study_plans tablosu ile eşleşir (V35 şeması).</li>
- *   <li>ENG-11 §3.1: student_id ve teacher_id üzerinden IDOR ve erişim yetkisi doğrulanır.</li>
+ *   <li>student_id ve teacher_id üzerinden IDOR ve erişim yetkisi doğrulanır.</li>
  * </ul>
  */
 @Entity

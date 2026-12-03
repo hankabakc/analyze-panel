@@ -15,7 +15,7 @@ import java.util.UUID;
 
 /**
  * RefreshTokenService: Uzun ömürlü oturum token'larının yaşam döngüsünü, rotasyonunu,
- * yeniden kullanım tespitini ve "beni hatırla" sürelerini yönetir (T-006 / T-007 / ENG-11 §2.3, §2.4).
+ * yeniden kullanım tespitini ve "beni hatırla" sürelerini yönetir.
  * 
  * <p>Güvenlik İlkeleri:</p>
  * <ul>
@@ -112,7 +112,7 @@ public class RefreshTokenService {
         RefreshToken oldToken = refreshTokenRepository.findByToken(oldTokenStr)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya süresi doldu."));
 
-        // 2. Yeniden Kullanım Tespiti (ENG-11 §2.3 / K2): Damgalı token tekrar sunuldu -> Tüm aileyi düşür
+        // 2. Yeniden Kullanım Tespiti: Damgalı token tekrar sunuldu -> Tüm aileyi düşür
         if (oldToken.getReplacedAt() != null) {
             deleteByUserId(oldToken.getUser());
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum süresi doldu. Lütfen tekrar giriş yapın.");

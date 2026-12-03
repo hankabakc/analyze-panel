@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * HaveIBeenPwnedPasswordBreachCheckerTest: Canlı sızıntı denetiminin karar mantığını ağa çıkmadan sınar
- * (T-069 / IST-08 §1.1). Servis yanıtı testte verilir; gerçek HTTP çağrısı yapılmaz.
+ *. Servis yanıtı testte verilir; gerçek HTTP çağrısı yapılmaz.
  *
  * <p>"password" şifresinin SHA-1 özeti herkesçe bilinen sabittir:
  * 5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8 → önek 5BAA6, kalan 1E4C9B93F3F0682250B6CF8331B7EE68FD8.</p>
@@ -50,7 +50,7 @@ class HaveIBeenPwnedPasswordBreachCheckerTest {
     }
 
     @Test
-    @DisplayName("T-069 / APP-01 §2.4: Servis hata verirse şifre kabul edilir (fail-open)")
+    @DisplayName("T-069 / Servis hata verirse şifre kabul edilir (fail-open)")
     void testServiceFailure_AcceptsPassword() {
         var checker = checkerWith(prefix -> {
             throw new IllegalStateException("Sızıntı denetim servisine ulaşılamadı");
@@ -59,7 +59,7 @@ class HaveIBeenPwnedPasswordBreachCheckerTest {
     }
 
     @Test
-    @DisplayName("T-069 / APP-03 §4: Servise yalnızca özetin ilk 5 hanesi gider, şifre veya tam özet gitmez")
+    @DisplayName("T-069 / Servise yalnızca özetin ilk 5 hanesi gider, şifre veya tam özet gitmez")
     void testOnlyHashPrefixLeavesTheApplication() {
         List<String> sent = new ArrayList<>();
         var checker = checkerWith(prefix -> {

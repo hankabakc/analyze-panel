@@ -207,7 +207,7 @@ export default function PsychTestAssignmentTab({
       if (res.data && res.data.data) {
         const { assignedStudentIds, skippedStudentIds, message } = res.data.data;
 
-        // Atlanan öğrencilerin adlarını belirle (IST-02 §4.2)
+        // Atlanan öğrencilerin adlarını belirle
         if (skippedStudentIds && skippedStudentIds.length > 0) {
           const names = skippedStudentIds.map((id) => {
             const found = students.find((s) => s.id === id);
@@ -338,16 +338,16 @@ export default function PsychTestAssignmentTab({
               </div>
             </div>
 
-            {/* GİZLİLİK VE KURAL NOTU (APP-03 §4, §5) */}
+            {/* GİZLİLİK VE KURAL NOTU */}
             <div className="mt-6 pt-6 border-t border-slate-100 flex items-start gap-3 text-slate-500 text-xs">
               <ShieldAlert className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                <strong className="text-slate-700">Özel Nitelikli Veri Koruması (APP-03 §4, §5):</strong> Bu ekranda puanlar veya kaygı etiketleri gösterilmez. Yalnızca testin doldurulma durumu (*Atanmadı / Bekliyor / Tamamlandı*) takip edilir.
+                <strong className="text-slate-700">Özel Nitelikli Veri Koruması:</strong> Bu ekranda puanlar veya kaygı etiketleri gösterilmez. Yalnızca testin doldurulma durumu (*Atanmadı / Bekliyor / Tamamlandı*) takip edilir.
               </p>
             </div>
           </Card>
 
-          {/* ATLANAN ÖĞRENCİLER UYARI KUTUSU (IST-02 §4.2) */}
+          {/* ATLANAN ÖĞRENCİLER UYARI KUTUSU */}
           {skippedStudentNames.length > 0 && (
             <div 
               data-testid="skipped-warning"
@@ -566,7 +566,7 @@ export default function PsychTestAssignmentTab({
               </div>
             </div>
 
-            {/* GİZLİLİK VE STAI AÇIKLAMA NOTU (APP-03 §4, S-024, T-061B) */}
+            {/* GİZLİLİK VE STAI AÇIKLAMA NOTU */}
             <StaiExplanationNote variant="purple" />
           </Card>
 

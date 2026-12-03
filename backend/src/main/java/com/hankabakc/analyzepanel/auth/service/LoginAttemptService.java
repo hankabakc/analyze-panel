@@ -12,13 +12,13 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * LoginAttemptService: E-posta bazlı kaba kuvvet (Brute-Force) saldırılarını önlemek için
- * hesap düzeyinde kademeli gecikme (Exponential Backoff) uygular (ENG-11 §1.3 / T-056B).
+ * hesap düzeyinde kademeli gecikme (Exponential Backoff) uygular.
  * 
  * <p>Mühendislik ve Güvenlik Standartları:</p>
  * <ul>
- *   <li>ENG-11 §1.2: Kullanıcı sayımı (User Enumeration) önlenir; var olan ve var olmayan
+ *   <li>Kullanıcı sayımı (User Enumeration) önlenir; var olan ve var olmayan
  *       e-postalar için aynı eşik ve aynı Retry-After uygulanır.</li>
- *   <li>ENG-11 §1.3: Eşik 5 ardışık hatalı denemedir. 5. hatadan sonra kademeli bekleme başlar:
+ *   <li>Eşik 5 ardışık hatalı denemedir. 5. hatadan sonra kademeli bekleme başlar:
  *       1. Kademe: 60 saniye (1 dakika)
  *       2. Kademe: 180 saniye (3 dakika)
  *       3. Kademe: 600 saniye (10 dakika - tavan)</li>

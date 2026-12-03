@@ -12,7 +12,7 @@ import { Logo } from "@/components/Logo";
 const ROLE_LABELS: Record<string, string> = { MANAGER: "Yönetici", TEACHER: "Öğretmen", STUDENT: "Öğrenci" };
 import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 
-// IST-03 §3: Panel sayfaları rota bazlı ayrı parçalara bölünür ve açıldıklarında yüklenir; karşılama sitesine
+// Panel sayfaları rota bazlı ayrı parçalara bölünür ve açıldıklarında yüklenir; karşılama sitesine
 // gelen ziyaretçi panel kodunu (grafik kitaplığı dahil) indirmez (T-066).
 // İlk açılışta gerekmeyen sayfalar ayrı paketlerde: Phosphor ikonları ana paketi 600 kB sınırının üstüne çıkarıyordu.
 const FeaturesPage = lazy(() => import('./features/site/pages/FeaturesPage'));
@@ -76,7 +76,7 @@ function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Çıkış adres değiştirmeden paneli kapatır; kaydedilmemiş değişiklik varsa önce sorulur (IST-02 §4.3, T-063C).
+  // Çıkış adres değiştirmeden paneli kapatır; kaydedilmemiş değişiklik varsa önce sorulur.
   const handleLogout = () => {
     if (confirmLeave()) logout();
   };
@@ -132,7 +132,7 @@ function AppShell() {
         </Suspense>
       </main>
 
-      {/* Mobil Alt Gezinti Çubuğu (Bottom Navigation Bar - IST-02 §1.1 / T-048) */}
+      {/* Mobil Alt Gezinti Çubuğu (Bottom Navigation Bar / T-048) */}
       <nav aria-label="Mobil Gezinme" className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 border-t border-slate-200 z-50 px-2 py-1 flex items-center justify-around shadow-sm safe-area-bottom">
         {navItems.map((item) => {
             const active = location.pathname === item.path;
@@ -163,7 +163,7 @@ function AppShell() {
  * - Oturumsuz ziyaretçi / adresinde karşılama sayfasını, /giris adresinde giriş formunu görür;
  *   panel adreslerine girerse girişe, bilinmeyen adreste karşılamaya yönlenir.
  * - Giriş yapmış kullanıcı / adresinde kendi panelini görür (T-060 kararı korunur).
- * - İlk girişte şifre değiştirmek zorunda olan kullanıcı panel yerine şifre ekranını görür (IST-01 §3.2).
+ * - İlk girişte şifre değiştirmek zorunda olan kullanıcı panel yerine şifre ekranını görür.
  */
 export function AppRoutes() {
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -224,7 +224,7 @@ export function AppRoutes() {
 }
 
 /**
- * Veri yönlendiricisi: kaydedilmemiş değişiklik engeli (`useBlocker`, IST-02 §4.3) yalnızca bununla çalışır.
+ * Veri yönlendiricisi: kaydedilmemiş değişiklik engeli (`useBlocker`) yalnızca bununla çalışır.
  * Rotaların kendisi AppRoutes içinde kalır (T-063C).
  */
 const router = createBrowserRouter([

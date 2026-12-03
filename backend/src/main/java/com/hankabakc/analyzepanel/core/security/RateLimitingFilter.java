@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>ENG-07 §3.1: Açık kimlik doğrulama uç noktaları (/api/v1/auth/login)
+ *   <li>Açık kimlik doğrulama uç noktaları (/api/v1/auth/login)
  *       için IP başına dakikada maksimum 5 istek sınırı uygulanır.</li>
  *   <li>Diğer API uç noktaları için genel sınır dakikada 60 istektir.</li>
  *   <li>429 Too Many Requests yanıtında standart Retry-After başlığı döner.</li>

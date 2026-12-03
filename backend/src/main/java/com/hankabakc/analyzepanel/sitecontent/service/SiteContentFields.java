@@ -7,9 +7,9 @@ import java.util.Map;
 /**
  * SiteContentFields: Karşılama sitesinde doldurulabilecek alanların izin listesi (T-063A / S-026).
  *
- * <p>ENG-12 §2.1: Yalnızca burada tanımlı anahtarlar yazılabilir; her anahtarın azami uzunluğu da
+ * <p>Yalnızca burada tanımlı anahtarlar yazılabilir; her anahtarın azami uzunluğu da
  * burada, tek yerde durur. İstemci sınırları {@code GET /api/v1/site-content/fields} ucundan okur,
- * kendi kopyasını tutmaz (APP-01 §2.1).</p>
+ * kendi kopyasını tutmaz.</p>
  *
  * <p>Özellik açıklamaları yalnızca uygulamada gerçekten bulunan yedi modül içindir (S-026).</p>
  */
@@ -71,7 +71,7 @@ public final class SiteContentFields {
      * clean: Değeri düz metin olarak saklanacak hâle getirir.
      * Satır sonları {@code \n}'e indirilir, satır sonu ve sekme dışındaki kontrol karakterleri
      * (ör. PostgreSQL'in reddettiği NUL) ayıklanır, baştaki ve sondaki boşluk kırpılır.
-     * HTML'e dokunulmaz; kaçış gösterim anında yapılır (ENG-12 §2.2).
+     * HTML'e dokunulmaz; kaçış gösterim anında yapılır.
      */
     public static String clean(String value) {
         if (value == null) {

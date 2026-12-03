@@ -21,11 +21,11 @@ import java.util.function.UnaryOperator;
  *
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>APP-01 §2.6: Sahte adaptör (`MockPasswordBreachChecker`) üretim profilinde etkinleşemez;
+ *   <li>Sahte adaptör (`MockPasswordBreachChecker`) üretim profilinde etkinleşemez;
  *       bu sınıf yalnızca `prod` profilinde devreye girer. İş katmanı (`AuthService`) değişmez.</li>
- *   <li>APP-01 §2.4: Servis yanıt vermezse şifre KABUL EDİLİR (fail-open) ve olay loglanır —
+ *   <li>Servis yanıt vermezse şifre KABUL EDİLİR (fail-open) ve olay loglanır —
  *       dış servisin çökmesi kullanıcının şifresini değiştirmesini engellemez.</li>
- *   <li>APP-03 §4: Şifre veya tam özeti dışarı çıkmaz. k-anonymity: yalnızca SHA-1 özetinin
+ *   <li>Şifre veya tam özeti dışarı çıkmaz. k-anonymity: yalnızca SHA-1 özetinin
  *       ilk 5 hanesi gönderilir, eşleşme yanıtın içinde yerel olarak aranır.</li>
  * </ul>
  *
@@ -42,7 +42,7 @@ public class HaveIBeenPwnedPasswordBreachChecker implements PasswordBreachChecke
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(3);
 
-    /** Özet önekini alıp servisin yanıtını döndürür; testte ağa çıkmadan değiştirilir (IST-08 §1.1). */
+    /** Özet önekini alıp servisin yanıtını döndürür; testte ağa çıkmadan değiştirilir. */
     private final UnaryOperator<String> rangeFetcher;
 
     public HaveIBeenPwnedPasswordBreachChecker() {
@@ -94,7 +94,7 @@ public class HaveIBeenPwnedPasswordBreachChecker implements PasswordBreachChecke
             }
             return false;
         } catch (Exception e) {
-            // APP-01 §2.4: Kullanıcı dış servisin arızasından dolayı engellenmez.
+            // Kullanıcı dış servisin arızasından dolayı engellenmez.
             log.warn("Şifre sızıntı denetimi yapılamadı, şifre kabul ediliyor: {}", e.getMessage());
             return false;
         }

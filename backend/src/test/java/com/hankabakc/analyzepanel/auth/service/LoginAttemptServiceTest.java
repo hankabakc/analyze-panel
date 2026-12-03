@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * LoginAttemptServiceTest: Hesap bekletme kademelerini (60 sn → 3 dk → 10 dk tavan) saat enjeksiyonuyla,
- * gerçek süre beklemeden sınar (ENG-11 §1.3 / T-064). Veritabanına ve mevcut hesaplara dokunmaz.
+ * gerçek süre beklemeden sınar. Veritabanına ve mevcut hesaplara dokunmaz.
  */
 class LoginAttemptServiceTest {
 

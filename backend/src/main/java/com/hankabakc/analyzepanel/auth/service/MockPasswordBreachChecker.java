@@ -13,8 +13,8 @@ import java.util.Set;
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>APP-01 §2.6 & K3: Mock-önce yaklaşımı ile küçük bir sızdırılmış şifre listesi üzerinden karar verir.</li>
- *   <li>APP-01 §2.4: Servis hata verirse veya bağlantı kesilirse şifre KABUL EDİLİR (fail-open) ve olay loglanır.</li>
+ *   <li>Mock-önce yaklaşımı ile küçük bir sızdırılmış şifre listesi üzerinden karar verir.</li>
+ *   <li>Servis hata verirse veya bağlantı kesilirse şifre KABUL EDİLİR (fail-open) ve olay loglanır.</li>
  * </ul>
  */
 @Component
@@ -46,7 +46,7 @@ public class MockPasswordBreachChecker implements PasswordBreachChecker {
 
             return KNOWN_BREACHED_PASSWORDS.contains(password);
         } catch (Exception e) {
-            // APP-01 §2.4 & K3: Servis hatasında kullanıcı mağdur edilmez, şifre kabul edilir ve olay loglanır.
+            // Servis hatasında kullanıcı mağdur edilmez, şifre kabul edilir ve olay loglanır.
             log.warn("Password breach check failed, accepting password as fail-safe: {}", e.getMessage());
             return false;
         }

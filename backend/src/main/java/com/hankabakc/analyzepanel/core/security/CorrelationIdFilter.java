@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * Amaç:
  * 1. Dağıtık veya yerel sistemlerde istemci-sunucu arasındaki istek akışını uçtan uca izlemek (S-027 / T-070).
  * 2. Log kayıtlarında '%X{correlationId}' deseniyle günlükleri eşleştirmek.
- * 3. Virtual Thread (Loom) ortamlarında MDC kirliliğini önlemek amacıyla 'finally' bloğunda MDC temizliği yapmak (ENG-05).
+ * 3. Virtual Thread (Loom) ortamlarında MDC kirliliğini önlemek amacıyla 'finally' bloğunda MDC temizliği yapmak.
  * 4. 'X-Correlation-ID' başlığı ile istemciye yanıt içinde aynı kimliği dönmek.
  */
 @Component

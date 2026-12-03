@@ -24,7 +24,7 @@ import java.util.UUID;
  * <ul>
  *   <li>Okuma herkese açıktır; izin listesindeki her anahtar döner, doldurulmamışlar boş metindir.</li>
  *   <li>Yazma: önce bütün alanlar doğrulanır (izin listesi + azami uzunluk), sonra kaydedilir; biri
- *       geçersizse hiçbiri yazılmaz (ENG-12 §2.1, §2.3).</li>
+ *       geçersizse hiçbiri yazılmaz.</li>
  * </ul>
  */
 @Service

@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * CriticalSecuritySecretsValidator: Uygulama açılışında kritik güvenlik sırlarının
- * ve ortam değişkenlerinin geçerliliğini denetler (ENG-10 §1, T-075 / T-079).
+ * ve ortam değişkenlerinin geçerliliğini denetler.
  *
  * Docker Compose tanımsız değişkenleri boş dize ("") olarak geçirdiğinde Spring yer tutucuları
  * hata vermeden çözebilir. Bu bileşen, açılış aşamasında (InitializingBean) anahtar uzunluklarını,

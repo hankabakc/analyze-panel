@@ -242,7 +242,7 @@ public class BourdonTestIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-053F / APP-01 §2.1: Devam eden (IN_PROGRESS) atamada start çağrıldığında aynı started_at ve ızgara dönmeli, saat sıfırlanmamalıdır")
+    @DisplayName("T-053F / Devam eden (IN_PROGRESS) atamada start çağrıldığında aynı started_at ve ızgara dönmeli, saat sıfırlanmamalıdır")
     void testStartBourdonTest_AlreadyInProgress_ReturnsSameStartedAtAndGrid() throws Exception {
         Instant originalStartedAt = Instant.now().minusSeconds(45).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
         PsychTestAssignment assignment = createInProgressAssignment(studentUser.getId(), originalStartedAt);
@@ -373,7 +373,7 @@ public class BourdonTestIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-053D / APP-01 §2.1: Süre aşımı durumunda (3 dakikadan eski teslim) teslim kabul edilmeli (200 OK), timed_out=true ve status=COMPLETED olmalıdır")
+    @DisplayName("T-053D / Süre aşımı durumunda (3 dakikadan eski teslim) teslim kabul edilmeli (200 OK), timed_out=true ve status=COMPLETED olmalıdır")
     void testSubmitBourdon_TimeExceeded_AcceptedAsTimedOut() throws Exception {
         // started_at 300 saniye (5 dakika) önce
         PsychTestAssignment assignment = createInProgressAssignment(studentUser.getId(), Instant.now().minusSeconds(300));
@@ -433,7 +433,7 @@ public class BourdonTestIntegrationTest {
                         .content(objectMapper.writeValueAsString(new BourdonSubmissionRequest(List.of()))))
                 .andExpect(status().isForbidden());
 
-        // 4. Öğrencinin sonuç görüntüleme denemesi -> 403 (APP-03 §4)
+        // 4. Öğrencinin sonuç görüntüleme denemesi -> 403
         mockMvc.perform(get("/api/v1/psych-tests/assignments/" + assignment.getId() + "/bourdon-result")
                         .with(user(studentUser.getEmail()).roles("STUDENT")))
                 .andExpect(status().isForbidden());
@@ -490,7 +490,7 @@ public class BourdonTestIntegrationTest {
                         .with(user(otherTeacherUser.getEmail()).roles("TEACHER")))
                 .andExpect(status().isForbidden());
 
-        // 4. Öğrenci 403 alır (APP-03 §4)
+        // 4. Öğrenci 403 alır
         mockMvc.perform(get("/api/v1/psych-tests/assignments/" + assignment.getId() + "/bourdon-result")
                         .with(user(studentUser.getEmail()).roles("STUDENT")))
                 .andExpect(status().isForbidden());

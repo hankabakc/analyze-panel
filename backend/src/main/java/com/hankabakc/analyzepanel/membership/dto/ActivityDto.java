@@ -7,7 +7,7 @@ import java.util.UUID;
 /**
  * ActivityDto: Yöneticinin aktiflik ekranı için tek bir kullanıcının özeti (T-037).
  *
- * <p>APP-01 §2.2 / S-008: Yanıtta telefon numarası yer almaz. Yönetici için e-posta istisnası
+ * <p>Yanıtta telefon numarası yer almaz. Yönetici için e-posta istisnası
  * bu ekranda kullanılmıyor; aktiflik sorusu için ad ve rol yeterli.</p>
  *
  * @param lastLoginAt Hiç giriş yapılmadıysa {@code null} — "hiç girmedi" bilgisi uydurulmaz

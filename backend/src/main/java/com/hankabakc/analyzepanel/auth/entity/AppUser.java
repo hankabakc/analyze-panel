@@ -18,7 +18,7 @@ import java.util.UUID;
  *       ile hash'lenir (password sütununda PiiConverter kullanılmaz, hash geri döndürülemez).</li>
  *   <li>T-009 / K5: İlk girişte veya yönetici tarafından atanan şifrelerde mustChangePassword bayrağı ile
  *       zorunlu şifre değişikliği denetlenir.</li>
- *   <li>ENG-13 §1: Kişisel veriler (PII: email, fullName) veritabanında AES-256 (PiiConverter)
+ *   <li>Kişisel veriler (PII: email, fullName) veritabanında AES-256 (PiiConverter)
  *       ile şifrelenmiş olarak saklanır. Base64 çıktısını taşımak için sütun uzunlukları 500 karakterdir.</li>
  *   <li>T-008B / K2: Otomatik ID üretimi (@GeneratedValue) tek standart olarak benimsenmiştir.</li>
  *   <li>T-016 / S-010: Öğrenciler için sınıf seviyesi (grade: 5-12) zorunludur, öğretmen ve yöneticilerde null tutulur.</li>

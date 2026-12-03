@@ -45,11 +45,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>ENG-11 §1.1 & §1.2 & T-009B / K1 (B-19): BCrypt cost 12 sahte hash ile yanıt süreleri eşitlenir (Timing Attack engeli).</li>
+ *   <li>BCrypt cost 12 sahte hash ile yanıt süreleri eşitlenir (Timing Attack engeli).</li>
  *   <li>T-009B / K2, K3 (B-20): REJECTED / PENDING hesaplar şifreli girişte 403 ile reddedilir.</li>
  *   <li>T-009 / K3: Sızıntı servisi hatasında toleranslı kabul (fail-open).</li>
  *   <li>T-009 / K5: must_change_password=true durumunda 403 kapısı (allowlist: me, change, logout).</li>
- *   <li>ENG-11 §2.4: Şifre değiştiğinde tüm refresh token'ların iptal edilmesi.</li>
+ *   <li>Şifre değiştiğinde tüm refresh token'ların iptal edilmesi.</li>
  * </ul>
  */
 @SpringBootTest
@@ -235,7 +235,7 @@ public class PasswordAuthIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-009 / ENG-11 §1.2: Var olmayan e-posta ile giriş AYNI 401 ve AYNI genel mesajı döner (Enumeration Engeli)")
+    @DisplayName("T-009 / Var olmayan e-posta ile giriş AYNI 401 ve AYNI genel mesajı döner (Enumeration Engeli)")
     void testLogin_NonExistentEmail_Returns401AndIdenticalMessage() throws Exception {
         LoginRequest loginRequest = new LoginRequest("olmayan.kullanici@analyzepanel.local", RAW_PASSWORD, false);
 
@@ -353,7 +353,7 @@ public class PasswordAuthIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-009 / K2, K5, ENG-11 §2.4: Şifre değiştiğinde mustChangePassword temizlenir, eski refresh token'lar silinir ve koruma açılır")
+    @DisplayName("T-009 / K2, K5, Şifre değiştiğinde mustChangePassword temizlenir, eski refresh token'lar silinir ve koruma açılır")
     void testChangePassword_Success_ClearsFlagAndRevokesOldRefreshTokens() throws Exception {
         testUser.setMustChangePassword(true);
         testUser = userRepository.saveAndFlush(testUser);
@@ -384,7 +384,7 @@ public class PasswordAuthIntegrationTest {
         assertFalse(freshUser.isMustChangePassword());
         assertTrue(passwordEncoder.matches(newPassword, freshUser.getPassword()));
 
-        // ENG-11 §2.4 Teyidi: Eski refresh token silinmiş olmalı
+        // Teyit: Eski refresh token silinmiş olmalı
         assertTrue(refreshTokenRepository.findByToken(oldRefreshToken).isEmpty());
 
         // Koruma kapısı açılmış olmalı: yeni access token ile korumalı uç çağrılabilir
@@ -626,7 +626,7 @@ public class PasswordAuthIntegrationTest {
     }
 
     @Test
-    @DisplayName("T-041 / ENG-10 §1: Veritabanındaki tüm hesaplar benzersiz BCrypt şifre hash'i taşır")
+    @DisplayName("T-041 / Veritabanındaki tüm hesaplar benzersiz BCrypt şifre hash'i taşır")
     void testNoDuplicatePasswordHashesInDatabase() {
         long totalUsers = userRepository.count();
         long distinctHashes = userRepository.countDistinctPasswordHashes();

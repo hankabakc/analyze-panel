@@ -7,7 +7,7 @@ import java.util.Map;
  * 
  * Standartlar:
  * - Immutability: DTO yapısı Java record tipindedir.
- * - ENG-06: Toplu sayım verisi tek yanıt ile iletilir.
+ * - Toplu sayım verisi tek yanıt ile iletilir.
  *
  * @param totalUnseen Toplam görülmemiş tamamlanmış test sayısı (öğretmen için eşleştiği öğrencilerin toplamı, yönetici için sistem genelindeki toplam).
  * @param studentCounts Öğrenci kimliği -> görülmemiş tamamlanmış test adedi haritası.

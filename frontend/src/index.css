@@ -102,7 +102,7 @@
 }
 
 /**
- * tap-44: Görsel eleman küçük kalır, dokunma/tıklama alanı en az 44 px olur (IST-02 §3.1 / T-032).
+ * tap-44: Görsel eleman küçük kalır, dokunma/tıklama alanı en az 44 px olur.
  *
  * Kural görsel elemanın daha küçük olmasına izin verir, etkileşim alanının olmasına izin vermez.
  * Alan görünmez bir ::after ile büyütülür; böylece düzen, hizalama ve görünüm hiç değişmez —

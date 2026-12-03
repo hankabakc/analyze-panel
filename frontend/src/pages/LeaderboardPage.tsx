@@ -3,7 +3,7 @@ import { RankingBoard } from "@/features/analysis/components/RankingBoard";
 /**
  * LeaderboardPage: Deneme sınavı sonuçlarına göre sınıf bazlı başarı sıralaması sayfası (T-047).
  *
- * <p>Sunucu taraflı maskeleme prensibi (APP-02 §1 / ENG-11 §3.3) gereği:
+ * <p>Sunucu taraflı maskeleme prensibi gereği:
  * - Öğrenci yalnızca kendi sınıf grubunu ve maskelenmiş diğer öğrencileri görür.
  * - Öğretmen ve yönetici tüm sınıfları ve gerçek öğrenci adlarını görür.
  * Maskeleme ve yetki kararları RankingBoard bileşeni içinde sunucudan gelen veriye göre uygulanır.</p>

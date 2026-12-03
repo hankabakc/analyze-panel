@@ -24,7 +24,7 @@ import java.util.Collections;
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>T-009 / K2 & ENG-11 §1.1: PasswordEncoder bean'i BCrypt cost 12 olarak geri getirilmiştir.</li>
+ *   <li>T-009 / K2 & PasswordEncoder bean'i BCrypt cost 12 olarak geri getirilmiştir.</li>
  * </ul>
  */
 @Configuration
@@ -38,7 +38,7 @@ public class ApplicationConfig {
 
     /**
      * passwordEncoder: E-posta ve şifre ile giriş/şifre değiştirme süreçlerinde kullanılan BCrypt algoritması.
-     * ENG-11 §1.1 & K2: cost faktörü 12 (BCryptPasswordEncoder(12)) olarak belirlenmiştir.
+     * cost faktörü 12 (BCryptPasswordEncoder(12)) olarak belirlenmiştir.
      */
     @Bean
     public PasswordEncoder passwordEncoder() {

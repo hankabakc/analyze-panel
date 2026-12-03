@@ -51,7 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * (2) Öğretmen "görüldü" deyince onun sayısı 0 olur, yöneticininki 1 kalır.
  * (3) İkinci "görüldü" çağrısı damgayı değiştirmez (ON CONFLICT DO NOTHING).
  * (4) Eşleşmemiş öğretmenin "görüldü" çağrısı 403, öğrencinin sayım ve "görüldü" çağrıları 403.
- * (5) Sonuç listeleme uçlarını çağırmak sayıyı değiştirmez (ENG-07 §1.1).
+ * (5) Sonuç listeleme uçlarını çağırmak sayıyı değiştirmez.
  *
  * Yöneticinin toplam sayısı sistem genelidir ve geliştirme verisiyle değişir; bu yüzden yönetici için
  * yalnızca testin kendi öğrencisinin sayısı doğrulanır (T-063A engel düzeltmesi).
@@ -317,7 +317,7 @@ public class PsychTestNotificationIntegrationTest {
     }
 
     /**
-     * Kriter 5: Sonuç listeleme uçlarını çağırmak sayıyı değiştirmez (ENG-07 §1.1 - GET yan etki üretmez).
+     * Kriter 5: Sonuç listeleme uçlarını çağırmak sayıyı değiştirmez (GET yan etki üretmez).
      */
     @Test
     @DisplayName("Kriter 5: Sonuç listeleme uçları (GET) yan etki üretmez, sayıyı değiştirmez")
@@ -420,7 +420,7 @@ public class PsychTestNotificationIntegrationTest {
     /**
      * T-062C: Yöneticinin "görüldü" çağrısında atama kimlikleri zorunludur. Kimliksiz (boş gövde),
      * yalnızca studentId veya boş liste ile yapılan çağrı 400 alır ve hiçbir sonuç görüldü sayılmaz.
-     * Kural sunucuda korunur (APP-01 §2.1): istemci ne gönderirse göndersin toptan işaretleme yolu yoktur.
+     * Kural sunucuda korunur: istemci ne gönderirse göndersin toptan işaretleme yolu yoktur.
      */
     @Test
     @DisplayName("T-062C: Yönetici atama kimliği göndermezse (boş gövde, yalnızca studentId, boş liste) 400 alır ve sayım değişmez")

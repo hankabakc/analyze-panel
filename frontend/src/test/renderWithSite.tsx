@@ -12,7 +12,7 @@ export function ready(content: SiteContent): SiteContentState {
 
 /**
  * renderWithSiteContent: Sayfayı yönlendirici ve verilen içerik durumuyla çizer.
- * Ağ kullanılmaz; içerik doğrudan bağlama verilir (IST-08 §1.1).
+ * Ağ kullanılmaz; içerik doğrudan bağlama verilir.
  */
 export function renderWithSiteContent(ui: ReactElement, state: SiteContentState, route = "/") {
   return render(

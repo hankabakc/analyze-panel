@@ -39,7 +39,7 @@ public class SinavzaKarneParser {
     /**
      * T-028B: Ayrıştırıcı katsayıyı kendi {@code @Value} satırından okumaz. Katsayının varsayılanı
      * yalnızca {@link LgsScoreCalculator} içinde, eşiklerin varsayılanı yalnızca
-     * {@link PerformanceBandCalculator} içinde yaşar (ENG-01 §1.2). Kolaylık kurucuları
+     * {@link PerformanceBandCalculator} içinde yaşar. Kolaylık kurucuları
      * kaldırıldı; onlar sabitleri üretim koduna geri getiriyordu.
      */
     public SinavzaKarneParser(LgsScoreCalculator lgsCalculator, PerformanceBandCalculator bandCalculator) {
@@ -122,7 +122,7 @@ public class SinavzaKarneParser {
                 : exams.size();
 
         // T-023: Öncelik sırası tek bir yerde (TopicPriority) hesaplanır; metin özeti de
-        // aynı listeden türetilir. Kural iki yerde yaşasaydı zamanla ayrışırdı (ENG-01 §1.2).
+        // aynı listeden türetilir. Kural iki yerde yaşasaydı zamanla ayrışırdı.
         List<AnalysisResponse.LessonDto> lessonDtos = toLessonDtos(lessons);
         AnalysisResponse.PriorityListsDto priorityLists = TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet());
 

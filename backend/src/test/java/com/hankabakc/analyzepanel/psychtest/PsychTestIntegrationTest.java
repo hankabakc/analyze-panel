@@ -211,7 +211,7 @@ public class PsychTestIntegrationTest {
     }
 
     @Test
-    @DisplayName("Öğrenci my-assignments çağırabilir ve puan alanları DÖNMEZ (APP-03 §4)")
+    @DisplayName("Öğrenci my-assignments çağırabilir ve puan alanları DÖNMEZ")
     void testGetMyAssignments_AsStudent_NoScoresInResponse() throws Exception {
         // Hem bekleyen hem tamamlanmış (puanlı) atama ekle
         PsychTestAssignment a1 = new PsychTestAssignment(
@@ -330,7 +330,7 @@ public class PsychTestIntegrationTest {
     }
 
     @Test
-    @DisplayName("403 Yetki: Başka öğrencinin test atamasını doldurma denemesi engellenir (ENG-11 IDOR)")
+    @DisplayName("403 Yetki: Başka öğrencinin test atamasını doldurma denemesi engellenir (IDOR)")
     void testSubmitTest_OtherStudentAssignment_Forbidden() throws Exception {
         PsychTestAssignment assignment = new PsychTestAssignment(
                 UUID.randomUUID(), "STAI", studentUser.getId(), managerUser.getId(), Instant.now(), PsychTestStatus.PENDING
@@ -402,7 +402,7 @@ public class PsychTestIntegrationTest {
     }
 
     @Test
-    @DisplayName("403 Yetki: Öğrenci sonuç okuma ucu çağıramaz (APP-03 §4)")
+    @DisplayName("403 Yetki: Öğrenci sonuç okuma ucu çağıramaz")
     void testGetStudentResults_AsStudent_Forbidden() throws Exception {
         mockMvc.perform(get("/api/v1/psych-tests/results/student/" + studentUser.getId())
                         .with(user(studentUser.getEmail()).roles("STUDENT")))
@@ -410,7 +410,7 @@ public class PsychTestIntegrationTest {
     }
 
     @Test
-    @DisplayName("403 Yetki: Eşleşmemiş öğretmen sonuç okuma ucu çağıramaz (APP-03 §3)")
+    @DisplayName("403 Yetki: Eşleşmemiş öğretmen sonuç okuma ucu çağıramaz")
     void testGetStudentResults_AsUnpairedTeacher_Forbidden() throws Exception {
         mockMvc.perform(get("/api/v1/psych-tests/results/student/" + studentUser.getId())
                         .with(user(otherTeacherUser.getEmail()).roles("TEACHER")))
@@ -477,7 +477,7 @@ public class PsychTestIntegrationTest {
     }
 
     @Test
-    @DisplayName("Öğrencinin kendi test listesinde puan ve seviye alanları asla yer almaz (APP-03 §4, T-061)")
+    @DisplayName("Öğrencinin kendi test listesinde puan ve seviye alanları asla yer almaz")
     void testGetMyAssignments_AsStudent_DoesNotContainScoresOrLevels() throws Exception {
         PsychTestAssignment assignment = new PsychTestAssignment(
                 UUID.randomUUID(), "STAI", studentUser.getId(), managerUser.getId(), Instant.now(),

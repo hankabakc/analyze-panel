@@ -9,7 +9,7 @@ import { FileBarChart2, ChevronRight, Users, Layers, Info } from "@/components/i
 /**
  * ReportsPage: Kullanıcı rolüne göre analiz raporlarını listeleyen merkezi sayfa (T-047).
  *
- * <p>Erişim Prensipleri (ENG-11 §3.1 / APP-01 §2.2):
+ * <p>Erişim Prensipleri:
  * - Öğrenci: Yalnızca kendi raporlarını görür.
  * - Öğretmen: Yalnızca eşleştiği öğrencileri ve onların raporlarını görür.
  * - Yönetici: Tüm öğrencileri ve raporlarını görür.

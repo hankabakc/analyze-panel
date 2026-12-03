@@ -8,9 +8,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>APP-01 §2.1: Başarı eşikleri ve bant kararları sunucuda çalışır; istemci sayısal eşik bilmez.</li>
- *   <li>ENG-01 §1.2 (DRY): Eşikler tek bir merkezde yönetilir.</li>
- *   <li>UYGULAMA_OZELLIKLERI.md §5: Eşik değerleri koda gömülmez, application.properties üzerinden okunur.</li>
+ *   <li>Başarı eşikleri ve bant kararları sunucuda çalışır; istemci sayısal eşik bilmez.</li>
+ *   <li>DRY: Eşikler tek bir merkezde yönetilir.</li>
+ *   <li>Eşik değerleri koda gömülmez, application.properties üzerinden okunur.</li>
  * </ul>
  */
 @Component

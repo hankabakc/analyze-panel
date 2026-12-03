@@ -160,7 +160,7 @@ public class MembershipController {
      *
      * <p>Her kullanıcı için son giriş zamanı ve rapor görüntüleme sayısı; öğretmenler için ayrıca
      * eşleştiği her öğrenciye <b>en son ne zaman baktığı</b> (hiç bakmadıysa boş) döner.
-     * Yalnızca yöneticiye açıktır (ENG-11 §3.1).</p>
+     * Yalnızca yöneticiye açıktır.</p>
      */
     @GetMapping("/activity")
     @PreAuthorize("hasRole('MANAGER')")
@@ -206,9 +206,9 @@ public class MembershipController {
      * 
      * <p>Güvenlik Standartları:</p>
      * <ul>
-     *   <li>Yalnızca MANAGER rolüne açıktır (ENG-11 §3.1).</li>
-     *   <li>Denetim izi için @AuditAction("PASSWORD_RESET") ile işaretlenir (APP-03 §4).</li>
-     *   <li>Üretilen geçici şifre yalnızca bu yanıtta döner (APP-01 §2.2, ENG-10 §1).</li>
+     *   <li>Yalnızca MANAGER rolüne açıktır.</li>
+     *   <li>Denetim izi için @AuditAction("PASSWORD_RESET") ile işaretlenir.</li>
+     *   <li>Üretilen geçici şifre yalnızca bu yanıtta döner.</li>
      * </ul>
      */
     @PostMapping("/users/{id}/password/reset")

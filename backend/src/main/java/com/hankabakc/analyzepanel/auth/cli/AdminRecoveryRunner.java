@@ -25,13 +25,13 @@ import java.util.function.Consumer;
  * 
  * <p>Mühendislik ve Güvenlik Standartları:</p>
  * <ul>
- *   <li>IST-01 §3.2: Bu kurtarma yolunun hiçbir HTTP API ucu yoktur; yalnızca sunucuya doğrudan erişimi olan
+ *   <li>Bu kurtarma yolunun hiçbir HTTP API ucu yoktur; yalnızca sunucuya doğrudan erişimi olan
  *       yetkili sistem işletmeni CLI üzerinden tetikleyebilir.</li>
- *   <li>ENG-10 §1: Geçici şifreler loglara veya dosyalara KESİNLİKLE yazılmaz; yalnızca çalıştıran yöneticinin
+ *   <li>Geçici şifreler loglara veya dosyalara KESİNLİKLE yazılmaz; yalnızca çalıştıran yöneticinin
  *       terminaline tek seferlik basılır.</li>
- *   <li>ENG-11 §1.2 & §2.4: Kurtarma sonrasında kullanıcının must_change_password bayrağı açılır ve önceki tüm
+ *   <li>Kurtarma sonrasında kullanıcının must_change_password bayrağı açılır ve önceki tüm
  *       oturumları (JWT ve Refresh Token) geçersiz kılınır.</li>
- *   <li>ENG-11 §3.3: İşlem audit_logs tablosuna denetim kaydı olarak düşülür.</li>
+ *   <li>İşlem audit_logs tablosuna denetim kaydı olarak düşülür.</li>
  * </ul>
  */
 @Component
@@ -214,7 +214,7 @@ public class AdminRecoveryRunner implements ApplicationRunner {
         System.out.println("Yönetici E-Posta: " + email);
         System.out.println("Yeni Geçici Şifre: " + rawPassword);
         System.out.println();
-        System.out.println("ÖNEMLİ GÜVENLİK NOTLARI (ENG-10 §1 / ENG-11 §1.2):");
+        System.out.println("ÖNEMLİ GÜVENLİK NOTLARI:");
         System.out.println("1. Bu şifre sistem loglarına KESİNLİKLE kaydedilmemiştir ve bir daha gösterilmeyecektir.");
         System.out.println("2. Yönetici sisteme giriş yaptığında şifresini zorunlu olarak değiştirecektir.");
         System.out.println("3. Önceki tüm açık oturumlar ve belirteçler güvenlik gereği iptal edilmiştir.");
@@ -232,7 +232,7 @@ public class AdminRecoveryRunner implements ApplicationRunner {
         System.out.println("Ad Soyad:        " + fullName);
         System.out.println("İlk Giriş Şifresi: " + rawPassword);
         System.out.println();
-        System.out.println("ÖNEMLİ GÜVENLİK NOTLARI (ENG-10 §1 / ENG-11 §1.2):");
+        System.out.println("ÖNEMLİ GÜVENLİK NOTLARI:");
         System.out.println("1. Bu şifre sistem loglarına KESİNLİKLE kaydedilmemiştir ve bir daha gösterilmeyecektir.");
         System.out.println("2. Yönetici sisteme ilk giriş yaptığında şifresini zorunlu olarak değiştirecektir.");
         System.out.println("3. İşlem denetim günlüğüne (audit_logs) işlenmiştir.");

@@ -62,7 +62,7 @@ public class AuditAspect {
                         if (userByEmail.isPresent()) {
                             userId = userByEmail.get().getId();
                         } else {
-                            // Veritabanında bile yoksa e-posta ASLA düz metin yazılamaz (APP-01 §2.2 / T-042)
+                            // Veritabanında bile yoksa e-posta ASLA düz metin yazılamaz
                             userEmail = "ANONYMOUS";
                         }
                     }

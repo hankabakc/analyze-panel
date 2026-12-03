@@ -11,7 +11,7 @@ const FOCUS_RING =
  * NotFoundPage: Özel 404 Hata Sayfası (T-074 / S-027).
  *
  * Bilinmeyen bir adrese erişildiğinde sessizce ana sayfaya yönlendirmek yerine
- * kullanıcıya anlaşılır bilgi verir ve yararlı sayfa bağlantıları sunar (IST-02 §1.1).
+ * kullanıcıya anlaşılır bilgi verir ve yararlı sayfa bağlantıları sunar.
  */
 export default function NotFoundPage() {
   useDocumentTitle("404 - Sayfa Bulunamadı");

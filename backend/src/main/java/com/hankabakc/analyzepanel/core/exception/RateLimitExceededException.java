@@ -6,12 +6,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * RateLimitExceededException: Hız sınırı ve kademeli gecikme (cooldown) aşıldığında
- * 429 Too Many Requests ve Retry-After başlığı dönen istemci istisnasıdır (ENG-07 §2, T-014).
+ * 429 Too Many Requests ve Retry-After başlığı dönen istemci istisnasıdır.
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>ENG-07 §2: Hız sınırı ihlallerinde HTTP 429 Too Many Requests ve Retry-After başlığı zorunludur.</li>
- *   <li>ENG-03 §2: Bu istisna 4xx istemci hatasıdır; Sentry veya hata loglarını kirletmez.</li>
+ *   <li>Hız sınırı ihlallerinde HTTP 429 Too Many Requests ve Retry-After başlığı zorunludur.</li>
+ *   <li>Bu istisna 4xx istemci hatasıdır; Sentry veya hata loglarını kirletmez.</li>
  * </ul>
  */
 public class RateLimitExceededException extends ResponseStatusException {

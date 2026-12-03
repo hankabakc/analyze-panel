@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <ul>
  *   <li>T-038B: Sıralama kurum genelinden sınıf bazına taşınmıştır. Her grup içinde sıra numarası
  *       1'den başlar. Maskeleme etiketi de grup içi sıraya bağlanır.</li>
- *   <li>APP-02 §1 & T-038B: Öğrenci yalnızca kendi grubunu alır. Başka sınıfın satırı yanıtta
+ *   <li>Öğrenci yalnızca kendi grubunu alır. Başka sınıfın satırı yanıtta
  *       kesinlikle yer almaz — maskeli dahi gönderilmez.</li>
  *   <li>T-038A: Öğretmen ve yönetici tüm grupları gerçek adlarla görür (maskeleme yapılmaz).</li>
  *   <li>Sınıfsız öğrenciler "Sınıfsız" grubu altında listelenir; ekran boş kalmaz.</li>
@@ -273,7 +273,7 @@ public class RankingIntegrationTest {
                 .andReturn();
 
         String rawJson = result.getResponse().getContentAsString();
-        // APP-02 §1 & T-038B: Başka sınıfın adı (12-B) veya başka sınıf öğrencisi (Ayşe, Cem) asla bulunmamalıdır
+        // Başka sınıfın adı (12-B) veya başka sınıf öğrencisi (Ayşe, Cem) asla bulunmamalıdır
         org.junit.jupiter.api.Assertions.assertFalse(rawJson.contains("12-B"),
                 "Öğrenci yanıtında başka bir sınıfın adı bulunmamalıdır");
         org.junit.jupiter.api.Assertions.assertFalse(rawJson.contains("Ayşe Çelik"),

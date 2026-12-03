@@ -28,7 +28,7 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
 
     /**
      * countDistinctPasswordHashes: Sistemdeki benzersiz şifre hash'lerinin sayısını döndürür (T-041).
-     * Mükerrer şifre tespiti ve güvenlik bütünlüğü denetimi için kullanılır (ENG-10 §1).
+     * Mükerrer şifre tespiti ve güvenlik bütünlüğü denetimi için kullanılır.
      */
     @org.springframework.data.jpa.repository.Query("SELECT COUNT(DISTINCT u.password) FROM AppUser u")
     long countDistinctPasswordHashes();

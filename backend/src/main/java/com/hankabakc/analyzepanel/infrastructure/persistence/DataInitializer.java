@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *   <li>T-009 / K6: Yeni yönetici oluşturulurken PasswordGenerator ile güvenli okunabilir şifre üretilir,
  *       BCrypt cost 12 ile hash'lenir ve must_change_password = true yazılır.</li>
- *   <li>T-070 / S-027: Şifreler ve kimlik bilgileri loglara/konsola yazılmaz; SLF4J Logger kullanılır (ENG-10 §1).</li>
+ *   <li>T-070 / S-027: Şifreler ve kimlik bilgileri loglara/konsola yazılmaz; SLF4J Logger kullanılır.</li>
  * </ul>
  */
 @Component
@@ -74,7 +74,7 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     /**
-     * checkDuplicatePasswordHashes: Veritabanında mükerrer (kopya) şifre hash'i bulunup bulunmadığını denetler (T-041 / ENG-10 §1).
+     * checkDuplicatePasswordHashes: Veritabanında mükerrer (kopya) şifre hash'i bulunup bulunmadığını denetler.
      *
      * <p>Rastgele tuzlu BCrypt şifreleyicide iki farklı kullanıcının aynı hash değerine sahip olması
      * matematiksel olarak imkansızdır. Eğer aynı hash birden fazla satırda varsa, bu dışarıdan toplu SQL

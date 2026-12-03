@@ -6,7 +6,7 @@ import java.util.UUID;
 /**
  * PsychTestResultResponse: Yönetici ve yetkili öğretmenin öğrenci test sonuçlarını,
  * puanlarını ve kaygı seviyesi etiketlerini gördüğü DTO (T-061 / S-024).
- * APP-03 §4: Yalnızca yöneticiye ve eşleştiği öğretmene açıktır; öğrenciye dönülmez.
+ * Yalnızca yöneticiye ve eşleştiği öğretmene açıktır; öğrenciye dönülmez.
  */
 public record PsychTestResultResponse(
         UUID id,

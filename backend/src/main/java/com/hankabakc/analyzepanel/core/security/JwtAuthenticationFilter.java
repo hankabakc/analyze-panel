@@ -91,7 +91,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     if (userOpt.isPresent()) {
                         com.hankabakc.analyzepanel.auth.entity.AppUser user = userOpt.get();
 
-                        // T-013B / B-46 & ENG-11 §2.4: Oturum İptal (Credentials Invalidation) Denetimi
+                        // T-013B / B-46 & Oturum İptal (Credentials Invalidation) Denetimi
                         // Şifre sıfırlama veya şifre değişikliği anından önce üretilmiş token'lar reddedilir.
                         if (user.getCredentialsInvalidatedAt() != null) {
                             java.util.Date issuedAt = jwtService.extractIssuedAt(jwt);

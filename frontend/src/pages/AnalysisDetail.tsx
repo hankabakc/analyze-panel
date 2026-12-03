@@ -145,7 +145,7 @@ export default function AnalysisDetail() {
    *
    * <p>Burada eskiden bir "kapsam çarpanı" vardı: seçilen kapsam raporun deneme sayısından
    * farklıysa ders doğru/yanlış/boş sayıları `×2` veya `×0.5` ile yeniden yazılıyordu.
-   * Bu uydurma veriydi (APP-01 §2.1, §2.7 · IST-02 §2) ve arayüzde onu tetikleyecek bir
+   * Bu uydurma veriydi ve arayüzde onu tetikleyecek bir
    * kapsam seçici hiç olmadığı için sessizce yanlış yerde ateşleniyordu: raporun deneme
    * sayısı 5 veya 10 dışında herhangi bir değer olduğunda (örn. kümülatif görünümde 3 veya
    * 7 onaylı deneme) bütün ders sayıları yarıya iniyordu. Çarpan kaldırıldı; sunucudan gelen

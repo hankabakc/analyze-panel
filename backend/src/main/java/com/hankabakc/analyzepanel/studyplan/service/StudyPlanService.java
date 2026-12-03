@@ -34,8 +34,8 @@ import java.util.stream.Collectors;
  * <p>Mühendislik Standartları ve Güvenlik:</p>
  * <ul>
  *   <li>Pure Java Politikası: Lombok kullanılmaz, yalnızca Constructor Injection uygulanır.</li>
- *   <li>ENG-11 §3.1 & APP-03 §3: IDOR ve BOLA koruması gereği her uç noktada veri sahipliği ve öğretmen-öğrenci eşleşmesi ayrı ayrı doğrulanır.</li>
- *   <li>APP-01 §2.1 & §2.7: Konu uydurulmaz; plandaki konular öğrencinin ayrıştırılmış konuları arasında bulunmak zorundadır.</li>
+ *   <li>IDOR ve BOLA koruması gereği her uç noktada veri sahipliği ve öğretmen-öğrenci eşleşmesi ayrı ayrı doğrulanır.</li>
+ *   <li>Konu uydurulmaz; plandaki konular öğrencinin ayrıştırılmış konuları arasında bulunmak zorundadır.</li>
  *   <li>Zaman Damgası Güvenliği: Görev tamamlama zamanı sunucuda Instant.now() ile damgalanır.</li>
  * </ul>
  */
@@ -89,7 +89,7 @@ public class StudyPlanService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Çalışma planı yalnızca öğrencilere atanabilir.");
         }
 
-        // Öğretmen - öğrenci eşleşme kontrolü (APP-03 §3)
+        // Öğretmen - öğrenci eşleşme kontrolü
         if (!membershipService.isTeacherOfStudent(currentUser.getId(), request.studentId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu öğrenciye çalışma planı atama yetkiniz yok.");
         }
@@ -101,7 +101,7 @@ public class StudyPlanService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bitiş zamanı geçmişte olamaz.");
         }
 
-        // Konu uydurulmaz kuralı (APP-01 §2.1, §2.7):
+        // Konu uydurulmaz kuralı:
         // Plandaki tüm konular, öğrencinin analiz raporlarından ayrıştırılmış gerçek konular olmalıdır.
         List<String> validTopics = topicDetailRepository.findDistinctTopicNamesByStudentId(request.studentId());
         for (CreateStudyPlanItemRequest itemReq : request.items()) {
@@ -173,7 +173,7 @@ public class StudyPlanService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
         }
 
-        // Erişim kontrolü (IDOR / BOLA - ENG-11 §3.1, APP-03 §3):
+        // Erişim kontrolü (IDOR / BOLA):
         if (currentUser.getRole() == UserRole.STUDENT) {
             if (!currentUser.getId().equals(studentId)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sadece kendi çalışma planınızı görüntüleyebilirsiniz.");
@@ -191,7 +191,7 @@ public class StudyPlanService {
             return List.of();
         }
 
-        // T-060 / ENG-06: Kalemler N+1 döngüsü yerine tek bir IN sorgusu ile çekilir
+        // T-060 / Kalemler N+1 döngüsü yerine tek bir IN sorgusu ile çekilir
         List<UUID> planIds = plans.stream().map(StudyPlan::getId).toList();
         Map<UUID, List<StudyPlanItem>> itemsByPlanId = studyPlanItemRepository.findAllByPlanIdIn(planIds).stream()
                 .collect(Collectors.groupingBy(StudyPlanItem::getPlanId));
@@ -250,7 +250,7 @@ public class StudyPlanService {
 
         // Henüz tamamlanmamışsa sunucu zamanıyla damgala (idempotent)
         if (item.getCompletedAt() == null) {
-            // Yapılma aralığı sunucuda uygulanır; istemcideki kilit yalnızca görüntüdür (IST-01 §3.2)
+            // Yapılma aralığı sunucuda uygulanır; istemcideki kilit yalnızca görüntüdür
             Instant now = Instant.now();
             if (plan.getStartsAt() != null && now.isBefore(plan.getStartsAt())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Bu görevin yapılma zamanı henüz başlamadı.");
@@ -292,7 +292,7 @@ public class StudyPlanService {
         StudyPlan plan = studyPlanRepository.findById(planId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Çalışma planı bulunamadı."));
 
-        // Eşleşme ve Yetki Denetimi (IDOR / BOLA - ENG-11 §3.1, APP-03 §3):
+        // Eşleşme ve Yetki Denetimi (IDOR / BOLA):
         // Yalnızca planın eşleştiği öğretmen çağırabilir; eşleşmeyen öğretmen veya öğrenci 403 Forbidden alır.
         if (!membershipService.isTeacherOfStudent(currentUser.getId(), plan.getStudentId())
                 || !plan.getTeacherId().equals(currentUser.getId())) {
@@ -317,7 +317,7 @@ public class StudyPlanService {
 
     /**
      * T-050D: Çağıran öğretmenin eşleştiği öğrencileri için tamamlanmış ancak görülmemiş kalem sayılarını döner.
-     * Tek çağrıda toplu sonuç verir (ENG-06). Başka öğretmenin öğrencileri kesinlikle haritada yer almaz.
+     * Tek çağrıda toplu sonuç verir. Başka öğretmenin öğrencileri kesinlikle haritada yer almaz.
      *
      * @return {studentId: okunmamışAdet} haritası
      */

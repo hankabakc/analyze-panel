@@ -6,7 +6,7 @@ const PAGE_WIDTH = "mx-auto max-w-6xl px-4 sm:px-8";
 
 /**
  * SiteContentGate: İçerik yüklenirken, yüklenemediğinde ve hazır olduğunda ne gösterileceğini
- * tek yerde belirler (IST-01 §2.2). Hazır içerik alt bileşene verilir.
+ * tek yerde belirler. Hazır içerik alt bileşene verilir.
  */
 export function SiteContentGate({ children }: { children: (content: SiteContent) => ReactNode }) {
   const state = useSiteContent();
@@ -53,7 +53,7 @@ export function PageHeader({ title }: { title: string }) {
 
 /**
  * Prose: Düz metni satır sonlarını koruyarak gösterir; boşsa hiçbir şey çizmez.
- * Metin HTML olarak yorumlanmaz, kaçışı React yapar (ENG-12 §2.2).
+ * Metin HTML olarak yorumlanmaz, kaçışı React yapar.
  */
 export function Prose({ value, className = "" }: { value: string; className?: string }) {
   if (!value) {

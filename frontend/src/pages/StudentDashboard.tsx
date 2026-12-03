@@ -76,7 +76,7 @@ export default function StudentDashboard() {
       const res = await studyPlansApi.completeItem(itemId);
       if (res.data.success) {
         const updatedItem = res.data.data;
-        // İstemci zaman damgası uydurmaz, sunucudan dönen completedAt kullanılır (APP-01 §2.1)
+        // İstemci zaman damgası uydurmaz, sunucudan dönen completedAt kullanılır
         setStudyPlans(prevPlans =>
           prevPlans.map(plan => {
             if (plan.items.some(item => item.id === itemId)) {

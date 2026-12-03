@@ -7,8 +7,8 @@ package com.hankabakc.analyzepanel.auth.service;
  * 
  * <p>Mühendislik Standartları:</p>
  * <ul>
- *   <li>APP-01 §2.6 & K3: Mock-önce yaklaşımı ile arayüz soyutlanır.</li>
- *   <li>APP-01 §2.4: Servis hatası durumunda şifre kabul edilmeli, kullanıcı engellenmemelidir.</li>
+ *   <li>Mock-önce yaklaşımı ile arayüz soyutlanır.</li>
+ *   <li>Servis hatası durumunda şifre kabul edilmeli, kullanıcı engellenmemelidir.</li>
  * </ul>
  */
 public interface PasswordBreachChecker {

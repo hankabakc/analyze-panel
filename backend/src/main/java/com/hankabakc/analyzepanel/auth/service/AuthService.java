@@ -63,28 +63,28 @@ public class AuthService {
 
     /**
      * login: E-posta ve şifre ile güvenli oturum açma işlemini yürütür (T-009 / K1).
-     * ENG-11 §1.2 & T-009B / K1 (B-19): Kullanıcı bulunamasa veya şifresi null olsa dahi
+     * Kullanıcı bulunamasa veya şifresi null olsa dahi
      * sahte hash üzerinden passwordEncoder.matches çalıştırılarak süre farkı (Timing Attack) sıfırlanır.
-     * ENG-11 §1.3 & T-056B: E-posta bazlı kaba kuvvet ve kademeli gecikme denetlenir.
+     * E-posta bazlı kaba kuvvet ve kademeli gecikme denetlenir.
      *
      * @param request E-posta, şifre ve beni hatırla verilerini içeren LoginRequest
      * @return Oturum token'ları ve UserDto verilerini içeren harita
      */
     @Transactional
     public Map<String, Object> login(LoginRequest request) {
-        // T-056B & ENG-11 §1.3: Hesap bazlı kademeli gecikme (Exponential Backoff) denetimi
+        // T-056B & Hesap bazlı kademeli gecikme (Exponential Backoff) denetimi
         loginAttemptService.checkRateLimit(request.email());
 
         Optional<AppUser> userOpt = userRepository.findByEmail(request.email());
 
-        // K1 & ENG-11 §1.2: Zamanlama saldırısını (Timing Attack) önlemek için kullanıcı olmasa da
+        // K1 & Zamanlama saldırısını (Timing Attack) önlemek için kullanıcı olmasa da
         // veya şifresi null olsa da BCrypt hash karşılaştırması sahte bir hash üzerinden mutlak çalıştırılır.
         boolean userExistsWithPassword = userOpt.isPresent() && userOpt.get().getPassword() != null;
         String hashToCompare = userExistsWithPassword ? userOpt.get().getPassword() : DUMMY_BCRYPT_HASH;
         boolean matches = passwordEncoder.matches(request.password(), hashToCompare);
 
         if (!userExistsWithPassword || !matches) {
-            // T-056B & ENG-11 §1.2 & §1.3: Hatalı deneme sayacı artırılır; 5. hatada kademeli gecikme başlar
+            // T-056B & Hatalı deneme sayacı artırılır; 5. hatada kademeli gecikme başlar
             loginAttemptService.recordFailure(request.email());
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "E-posta veya şifre hatalı.");
         }
@@ -122,7 +122,7 @@ public class AuthService {
 
     /**
      * changePassword: Oturum açmış kullanıcının şifresini güvenle değiştirmesini sağlar (T-009 / K2, K3, K5).
-     * ENG-11 §2.4: Şifre değiştiğinde kullanıcının mevcut tüm refresh token'ları iptal edilir ve yeni token verilir.
+     * Şifre değiştiğinde kullanıcının mevcut tüm refresh token'ları iptal edilir ve yeni token verilir.
      *
      * @param email Oturumdaki kullanıcının e-postası
      * @param request Mevcut ve yeni şifre DTO'su
@@ -134,14 +134,14 @@ public class AuthService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kullanıcı bulunamadı."));
 
         // T-015 & T-056: Mevcut şifre kontrolü yalnızca mustChangePassword = false olan normal kullanıcılar için zorunludur.
-        // mustChangePassword = true olan ilk girişli kullanıcı muaf tutulur (APP-01 §2.1).
+        // mustChangePassword = true olan ilk girişli kullanıcı muaf tutulur.
         if (user.getPassword() != null && !user.isMustChangePassword()) {
             if (request.currentPassword() == null || !passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mevcut şifre hatalı.");
             }
         }
 
-        // T-015 / ENG-11 §1.1: Yeni şifre eski/geçici şifre ile aynı olamaz (Hash üzerinden denetlenir)
+        // T-015 / Yeni şifre eski/geçici şifre ile aynı olamaz (Hash üzerinden denetlenir)
         if (user.getPassword() != null && passwordEncoder.matches(request.newPassword(), user.getPassword())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Yeni şifreniz mevcut şifrenizle aynı olamaz.");
         }
@@ -157,7 +157,7 @@ public class AuthService {
         user.setCredentialsInvalidatedAt(java.time.Instant.now());
         userRepository.save(user);
 
-        // ENG-11 §2.4: Şifre değiştiğinde tüm refresh token'lar silinir (aile iptali)
+        // Şifre değiştiğinde tüm refresh token'lar silinir (aile iptali)
         refreshTokenService.deleteByUserId(user);
 
         // Yeni oturum token'ları oluştur
@@ -196,7 +196,7 @@ public class AuthService {
     }
 
     /**
-     * validateUserActiveStatus: Kullanıcının hesap durumunun ACTIVE olup olmadığını denetler (K2, K3 / ENG-12 §6).
+     * validateUserActiveStatus: Kullanıcının hesap durumunun ACTIVE olup olmadığını denetler.
      *
      * @param user Denetlenecek kullanıcı
      */

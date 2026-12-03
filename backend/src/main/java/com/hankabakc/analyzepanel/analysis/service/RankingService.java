@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
  *
  * <p><b>Sınıf bazlı izolasyon:</b> Sıralama kurum geneli değil, {@code app_users.class_id}
  * alanına göre sınıf bazında gruplanır (T-038B). Öğrenci yalnızca kendi sınıfına ait grubu alır;
- * başka sınıfın satırları yanıtta hiç yer almaz (APP-02 §1).</p>
+ * başka sınıfın satırları yanıtta hiç yer almaz.</p>
  *
  * <p><b>Sınıfsız öğrenciler:</b> Henüz sınıfa atanmamış öğrenciler "Sınıfsız" başlığı altında
  * ayrı bir grup olarak sunulur; sınıfsız öğrenci kendi grubunu görür.</p>
@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
  *
  * <p><b>Kim gerçek adı görür:</b></p>
  * <ul>
- *   <li><b>Öğrenci</b> — yalnızca kendi sınıfında yalnızca kendi adını; diğer herkes maskeli (APP-02 §1).</li>
+ *   <li><b>Öğrenci</b> — yalnızca kendi sınıfında yalnızca kendi adını; diğer herkes maskeli.</li>
  *   <li><b>Öğretmen</b> — tüm sınıfları ve sınıfsızları gerçek öğrenci adlarıyla görür (T-038A).</li>
  *   <li><b>Yönetici</b> — tüm sınıfları ve sınıfsızları gerçek öğrenci adlarıyla görür.</li>
  * </ul>

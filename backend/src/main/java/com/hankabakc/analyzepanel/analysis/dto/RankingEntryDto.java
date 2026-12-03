@@ -4,7 +4,7 @@ package com.hankabakc.analyzepanel.analysis.dto;
  * RankingEntryDto: Sıralama tablosunun tek satırı (T-038).
  *
  * <p><b>Bu kayıtta kimlik taşıyan hiçbir alan yoktur.</b> Öğrenci `id`'si, e-postası, telefonu veya
- * okulu buraya konulmaz (APP-02 §1, APP-01 §2.2). Görüntülenecek ad sunucuda karara bağlanır:
+ * okulu buraya konulmaz. Görüntülenecek ad sunucuda karara bağlanır:
  * bakan kişinin görmeye hakkı olmadığı satırlarda {@code displayName} "3. Öğrenci" gibi
  * <b>sıraya bağlı</b> bir etikettir; kişiye bağlı kalıcı bir takma ad değildir (S-003 → Karar 2).</p>
  *
