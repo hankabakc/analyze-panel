@@ -16,7 +16,7 @@ paths = [
     '''frontend/src/.*\.test\.(ts|tsx)$''',
     '''frontend/scripts/.*''',
     '''backend/src/main/resources/application\.properties\.example''',
-    '''PLANLAMA/.*''',
+    '''REHBERLER/.*''',
     '''README\.md''',
     '''\.github/workflows/.*'''
 ]
