@@ -25,6 +25,8 @@ interface BulkUploadItem {
   id: string;
   file: File;
   studentId: string;
+  /** Karnedeki addan otomatik eşleşme: okunuyor, bulundu ya da bulunamadı */
+  match?: "READING" | "FOUND" | "NONE";
   status: "PENDING" | "UPLOADING" | "PROCESSING" | "PENDING_APPROVAL" | "SUCCESS" | "FAILED" | "TIMEOUT";
   errorMessage?: string;
   reportId?: string;
@@ -434,16 +436,31 @@ export default function TeacherDashboard() {
       id: crypto.randomUUID(),
       file,
       studentId: "",
+      match: "READING",
       status: "PENDING",
     }));
 
     setBulkItems((prev) => [...prev, ...newItems]);
     event.target.value = "";
+
+    for (const item of newItems) {
+      analysisApi.matchStudent(item.file)
+        .then((res) => res.data.data ?? null)
+        .catch(() => null)
+        .then((studentId) => {
+          setBulkItems((prev) => prev.map((it) => it.id !== item.id ? it : {
+            ...it,
+            match: studentId ? "FOUND" : "NONE",
+            // Öğretmen bu arada elle seçtiyse onun seçimi kalır
+            studentId: it.studentId || studentId || "",
+          }));
+        });
+    }
   };
 
   const updateItemStudent = (itemId: string, studentId: string) => {
     setBulkItems((prev) =>
-      prev.map((item) => (item.id === itemId ? { ...item, studentId } : item))
+      prev.map((item) => (item.id === itemId ? { ...item, studentId, match: undefined } : item))
     );
   };
 
@@ -780,7 +797,7 @@ export default function TeacherDashboard() {
             <div className="space-y-2 max-w-xl">
               <h3 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">Toplu karne yükleme</h3>
               <p className="text-xs font-medium text-slate-500">
-                Birden çok PDF karne seçin, her birini ilgili öğrenciyle eşleştirin ve tek akışta yükleyin. Karneden öğrenci bilgisi okunmaz, eşleştirme kontrolü öğretmendedir.
+                Birden çok PDF karne seçin; öğrenci karnedeki addan otomatik seçilir. Bulunamayanları elle seçip tek akışta yükleyin.
               </p>
             </div>
 
@@ -883,6 +900,15 @@ export default function TeacherDashboard() {
                           </option>
                         ))}
                       </select>
+                      {item.match === "READING" && (
+                        <p className="text-xs text-slate-500 mt-1">Karnedeki ad okunuyor…</p>
+                      )}
+                      {item.match === "FOUND" && (
+                        <p className="text-xs text-emerald-700 mt-1">Karnedeki addan seçildi</p>
+                      )}
+                      {item.match === "NONE" && !item.studentId && (
+                        <p className="text-xs text-amber-700 mt-1">Karnedeki ad eşleşmedi, öğrenciyi seçin</p>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 flex-wrap">

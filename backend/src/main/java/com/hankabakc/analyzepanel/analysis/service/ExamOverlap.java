@@ -53,6 +53,22 @@ public final class ExamOverlap {
         return a.containsAll(b) || b.containsAll(a);
     }
 
+    /** Karnedeki adın tek bir öğrenciye uyduğu durumda o öğrenci; ad okunamaz ya da birden çok öğrenciye uyarsa null. */
+    public static UUID matchStudent(String pdfName, Map<UUID, String> students) {
+        if (pdfName == null || pdfName.isBlank()) return null;
+        Set<String> pdf = words(pdfName);
+        // Önce birebir aynı ad; yoksa ikinci ad gibi fazlalığa izin veren eşleşme
+        UUID exact = single(students, n -> words(n).equals(pdf));
+        return exact != null ? exact : single(students, n -> sameStudent(pdfName, n));
+    }
+
+    private static UUID single(Map<UUID, String> students, java.util.function.Predicate<String> uyar) {
+        var hits = students.entrySet().stream()
+                .filter(e -> e.getValue() != null && !e.getValue().isBlank() && uyar.test(e.getValue()))
+                .map(Map.Entry::getKey).limit(2).toList();
+        return hits.size() == 1 ? hits.get(0) : null;
+    }
+
     private static Set<String> words(String name) {
         String s = name.toLowerCase(Locale.forLanguageTag("tr")).replace('ı', 'i');
         s = Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "");

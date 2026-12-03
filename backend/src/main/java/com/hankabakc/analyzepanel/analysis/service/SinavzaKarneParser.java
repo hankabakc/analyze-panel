@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
  * bırakıldığında metin olarak hiçbir iz kalmadığı için kolon ataması koordinattan yapılır.</p>
  *
  * <p><b>Anonimlik:</b> Ayrıştırma yalnızca sınav listesi ve konu tablosu bölümlerini okur. "Numara" hiç
- * okunmaz; "Ad Soyad" yalnızca {@link #studentName} ile, isim uyarısı için bellekte okunur.</p>
+ * okunmaz; "Ad Soyad" yalnızca {@link #studentName} ile, öğrenci eşleştirme ve isim uyarısı için bellekte okunur.</p>
  */
 @Service
 public class SinavzaKarneParser {
@@ -353,7 +353,7 @@ public class SinavzaKarneParser {
 
     /**
      * studentName: Karnenin üst bilgisindeki "Ad Soyad" değeri; bulunamazsa null.
-     * Yalnızca yanlış öğrenciye yükleme uyarısı için bellekte karşılaştırılır, hiçbir yere yazılmaz.
+     * Toplu yüklemede öğrenci eşleştirmek ve yanlış öğrenci uyarısı için bellekte karşılaştırılır, hiçbir yere yazılmaz.
      */
     public String studentName(byte[] pdfBytes) {
         List<List<Glyph>> pages = readPages(pdfBytes);

@@ -38,6 +38,12 @@ public class AnalysisController {
         return ApiResponse.success(analysisService.uploadAndProcess(studentId, file, examCount, reportType), "Başlatıldı.");
     }
 
+    @PostMapping("/match-student")
+    @PreAuthorize("hasAnyRole('TEACHER', 'MANAGER')")
+    public ApiResponse<UUID> matchStudent(@RequestParam("file") MultipartFile file) {
+        return ApiResponse.success(analysisService.matchStudent(file), "Eşleştirildi.");
+    }
+
     @DeleteMapping("/{reportId}")
     @PreAuthorize("hasAnyRole('TEACHER', 'MANAGER')")
     @AuditAction("REPORT_DELETE")

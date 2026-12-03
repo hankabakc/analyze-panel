@@ -26,6 +26,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -230,6 +231,32 @@ public class AnalysisSecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.studentName").value("Öğrenci Bir"))
                 .andExpect(jsonPath("$.data.teacherActionPlan").value("Öğretmen notu"));
+    }
+
+    // Toplu yükleme: karnedeki ad öğretmenin öğrencisine eşlenir; başka öğretmenin öğrencisi dönmez
+    @Test
+    @DisplayName("Karnedeki ad yalnızca çağıran öğretmenin öğrencisine eşlenir")
+    @WithMockUser(username = T_PAIRED_EMAIL, roles = "TEACHER")
+    void testMatchStudent_OnlyOwnStudents() throws Exception {
+        student1.setFullName("Test Öğrenci"); // sentetik karnedeki ad: "TEST ÖĞRENCİ"
+        userRepository.save(student1);
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "k.pdf", "application/pdf",
+                com.hankabakc.analyzepanel.analysis.service.SyntheticKarneBuilder.createValidKarnePdf());
+
+        mockMvc.perform(multipart("/api/v1/analysis/match-student").file(file)
+                        .requestAttr("userId", teacherPaired.getId().toString())
+                        .requestAttr("role", "TEACHER")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(student1.getId().toString()));
+
+        mockMvc.perform(multipart("/api/v1/analysis/match-student").file(file)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(T_UNPAIRED_EMAIL).roles("TEACHER"))
+                        .requestAttr("userId", teacherUnpaired.getId().toString())
+                        .requestAttr("role", "TEACHER")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").doesNotExist());
     }
 
     // 8. Öğrenci kendi karne detayını okuyabilir -> 200 OK

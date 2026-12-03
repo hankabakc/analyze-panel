@@ -23,6 +23,17 @@ class ExamNameAndOverlapTest {
     }
 
     @Test
+    void karnedekiAdlaOgrenciEslesir() {
+        UUID zeynep = UUID.randomUUID(), ali = UUID.randomUUID(), ali2 = UUID.randomUUID();
+        var students = Map.of(zeynep, "Zeynep Arslan", ali, "Ali Kaya", ali2, "Ali Veli Kaya");
+        assertEquals(zeynep, ExamOverlap.matchStudent("ZEYNEP ARSLAN", students));
+        assertEquals(ali, ExamOverlap.matchStudent("ALİ KAYA", students)); // birebir aynı ad, fazlalıklı addan önce gelir
+        org.junit.jupiter.api.Assertions.assertNull(ExamOverlap.matchStudent("Kaya", students)); // iki öğrenciye uyuyor
+        org.junit.jupiter.api.Assertions.assertNull(ExamOverlap.matchStudent("Mehmet Can", students));
+        org.junit.jupiter.api.Assertions.assertNull(ExamOverlap.matchStudent(null, students));
+    }
+
+    @Test
     void ortusme() {
         UUID a = UUID.randomUUID(), b = UUID.randomUUID(), c = UUID.randomUUID();
         var r = ExamOverlap.check(Set.of("x", "y", "z"),

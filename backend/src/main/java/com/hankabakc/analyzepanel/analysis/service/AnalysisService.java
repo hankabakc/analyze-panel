@@ -182,6 +182,23 @@ public class AnalysisService {
         return report.getId();
     }
 
+    /** Toplu yüklemede karnedeki adı, çağıranın öğrencilerinden birine eşler. Ad yalnızca bellekte karşılaştırılır. */
+    @Transactional(readOnly = true)
+    public UUID matchStudent(MultipartFile file) {
+        var currentUser = securityUtils.getCurrentUser();
+        if (currentUser == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Oturum bulunamadı veya geçersiz.");
+        var students = currentUser.getRole() == UserRole.MANAGER
+                ? membershipService.getActiveStudents()
+                : membershipService.getStudentsOfTeacher(currentUser.getId());
+        java.util.Map<UUID, String> names = new java.util.HashMap<>();
+        students.forEach(s -> names.put(s.id(), s.fullName()));
+        try {
+            return ExamOverlap.matchStudent(karneParser.studentName(file.getBytes()), names);
+        } catch (Exception e) {
+            return null; // okunamayan PDF'te öğretmen elle seçer; asıl hata yüklemede görünür
+        }
+    }
+
     @Transactional
     public void removeReport(UUID reportId) {
         AnalysisReport report = reportRepository.findById(reportId)

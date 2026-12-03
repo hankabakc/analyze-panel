@@ -209,6 +209,14 @@ export const analysisApi = {
     api.get<ApiResponse<ClassRankingGroup[]>>('/analysis/ranking'),
 
   // PDF dosyasını yükler ve analiz sürecini başlatır
+  /** Karnedeki adı öğretmenin öğrencilerinden birine eşler; eşleşme yoksa null döner. */
+  matchStudent: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post<ApiResponse<string | null>>('/analysis/match-student', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+  },
   uploadPdf: (studentId: string, examCount: number, reportType: string, file: File) => {
     const formData = new FormData();
     formData.append('studentId', studentId);
