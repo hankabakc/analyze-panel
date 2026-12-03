@@ -433,24 +433,19 @@ export default function StudentDashboard() {
                 <p className="text-slate-400 font-semibold text-xs tracking-normal">Henüz bir analiz raporun bulunmuyor.</p>
              </Card>
            ) : (
-             <div className="grid grid-cols-1 gap-4">
-                {reports.map(report => (
-                  <Card key={report.id} onClick={() => navigate(`/analysis/${report.id}`)} className="rounded-xl sm:rounded-xl border-0 shadow-sm hover:shadow-sm transition-all bg-white group cursor-pointer overflow-hidden">
-                    <CardContent className="p-5 sm:p-8 flex items-center justify-between">
-                       <div className="flex items-center gap-4 sm:gap-6 min-w-0">
-                          <div className="w-12 h-12 sm:w-14 sm:h-14 bg-cyan-50 text-cyan-600 rounded-lg flex items-center justify-center shrink-0"><FileBarChart2 className="h-6 w-6" /></div>
-                          <div className="min-w-0">
-                             <h4 className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight truncate">{report.examTitle}</h4>
-                             <p className="text-sm text-slate-500 mt-1">
-                                Yüklendi {new Date(report.processedAt).toLocaleDateString('tr-TR')}
-                             </p>
-                          </div>
-                       </div>
-                       <ChevronRight className="h-6 w-6 text-slate-300 group-hover:text-cyan-500 transition-colors" />
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
+             // Karneler tek havuzda toplanır; öğrenci karne karne değil gelişim dosyasını görür
+             <Card onClick={() => navigate(`/analysis/cumulative/${user?.id}`)} className="rounded-xl border-0 shadow-sm bg-white group cursor-pointer overflow-hidden">
+                <CardContent className="p-5 sm:p-8 flex items-center justify-between">
+                   <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+                      <div className="w-12 h-12 sm:w-14 sm:h-14 bg-cyan-50 text-cyan-600 rounded-lg flex items-center justify-center shrink-0"><FileBarChart2 className="h-6 w-6" /></div>
+                      <div className="min-w-0">
+                         <h4 className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight">Gelişim dosyası</h4>
+                         <p className="text-sm text-slate-500 mt-1">{reports.length} karnedeki bütün denemeler, tek yerde</p>
+                      </div>
+                   </div>
+                   <ChevronRight className="h-6 w-6 text-slate-300 group-hover:text-cyan-500 transition-colors" />
+                </CardContent>
+             </Card>
             )}
           </div>
         </div>

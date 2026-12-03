@@ -5,7 +5,6 @@ import { useParams, useNavigate } from "react-router-dom";
 import { analysisApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { PriorityTopics } from "@/features/analysis/components/PriorityTopics";
-import { TopicTrendSection } from "@/features/analysis/components/TopicTrendSection";
 import { exportPdf, pdfFileName } from "@/features/analysis/exportPdf";
 import { toast } from "sonner";
 import { 
@@ -21,9 +20,16 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import type { AnalysisData, ReferenceSchool, TopicDetail } from "@/lib/types";
 
-export default function AnalysisDetail() {
-  // İki görünüm: tek karne (/analysis/:reportId) veya öğrencinin gelişim dosyası (/analysis/cumulative/:studentId)
-  const { reportId, studentId } = useParams();
+/**
+ * İki görünüm: öğrencinin gelişim dosyası (/analysis/cumulative/:studentId ya da başka sayfaya gömülü)
+ * ve karne kontrolü (/analysis/:reportId). Analiz yalnızca gelişim dosyasında yapılır; karne sayfası
+ * okunan denemeleri gösterip onay, ret ve silme içindir. Karnenin konu verisi denemelere bölünemediği
+ * için karne başına konu analizi gösterilmez.
+ */
+export default function AnalysisDetail({ embeddedStudentId }: { embeddedStudentId?: string } = {}) {
+  const params = useParams();
+  const reportId = embeddedStudentId ? undefined : params.reportId;
+  const studentId = embeddedStudentId ?? params.studentId;
   const isCumulative = Boolean(studentId);
   const navigate = useNavigate();
   const { user } = useAuth(); 
@@ -214,23 +220,53 @@ export default function AnalysisDetail() {
   if (isLoading) return <div className="flex-1 flex flex-col items-center justify-center gap-6 py-32"><div className="w-12 h-12 border-[6px] border-cyan-500 border-t-transparent rounded-full animate-spin"></div><p className="text-sm text-slate-500">Yükleniyor...</p></div>;
   if (!data) return null;
 
+  const examHistory = (
+             <div className="space-y-6" data-pdf-block>
+                <h3 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight ml-2 sm:ml-4 flex items-center gap-2 sm:gap-3"><Milestone className="h-5 w-5 sm:h-6 sm:w-6 text-blue-500" /> Sınav Tarihçesi</h3>
+                <Card className="rounded-xl border border-slate-200 shadow-none bg-white overflow-hidden">
+                   <div className="overflow-x-auto">
+                      <table className="w-full min-w-[540px] text-left border-collapse">
+                         <thead>
+                            <tr className="bg-slate-50 border-b border-slate-100">
+                               <th className="px-5 py-3 text-xs font-semibold tracking-normal text-slate-500">Sınav Adı</th>
+                               <th className="px-5 py-3 text-xs font-semibold tracking-normal text-slate-500">Tarih</th>
+                               <th className="px-5 py-3 text-xs font-semibold tracking-normal text-slate-500 text-center">Net</th>
+                               <th className="px-5 py-3 text-xs font-semibold tracking-normal text-slate-500 text-right">Durum</th>
+                            </tr>
+                         </thead>
+                         <tbody>
+                            {getExamHistoryData().map((exam, i) => (
+                               <tr key={i} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
+                                  <td className="px-5 py-3 font-semibold text-sm text-slate-900">{exam.examName}</td>
+                                  <td className="px-5 py-3 text-xs font-medium text-slate-500">{exam.examDate}</td>
+                                  <td className="px-5 py-3 text-center"><span className="text-lg font-semibold text-blue-600">{Number(exam.totalScore).toFixed(1)}</span></td>
+                                  <td className="px-5 py-3 text-right"><span className="bg-emerald-50 text-emerald-600 text-xs font-semibold tracking-normal px-3 py-1.5 rounded-lg whitespace-nowrap">Analiz Edildi</span></td>
+                               </tr>
+                            ))}
+                         </tbody>
+                      </table>
+                   </div>
+                </Card>
+             </div>
+  );
+
   return (
     <div ref={pageRef} className={`w-full space-y-8 pb-20 print:pb-0 print:space-y-6 ${printing ? "max-w-[180mm] mx-auto" : ""} ${exporting ? "pdf-mode" : ""}`}>
       
       {/* ÜST BAŞLIK */}
       <div className="space-y-4" data-pdf-block>
         <div className="flex items-center gap-2 print:hidden">
-          <button onClick={() => navigate(-1)} className="tap-44 min-h-[44px] flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900 transition-colors"><ChevronLeft className="h-4 w-4" /> Geri</button>
+          {!embeddedStudentId && <button onClick={() => navigate(-1)} className="tap-44 min-h-[44px] flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900 transition-colors"><ChevronLeft className="h-4 w-4" /> Geri</button>}
           {!isCumulative && (user?.role === 'TEACHER' || user?.role === 'MANAGER') && <button onClick={handleDelete} aria-label="Raporu Sil" title="Raporu sil" className="tap-44 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-red-600 rounded-md transition-colors"><Trash2 className="h-4 w-4" /></button>}
         </div>
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="min-w-0">
             <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight truncate">{isCumulative ? "Gelişim dosyası" : data.examTitle}</h2>
-            <p className="text-sm text-slate-500 mt-1 truncate">{isCumulative ? "Öğrencinin onaylanmış bütün karneleri, tek yerde" : "Bu karnedeki denemeler"}</p>
+            <p className="text-sm text-slate-500 mt-1">{isCumulative ? "Öğrencinin onaylanmış bütün karneleri, tek havuzda" : "Karne kontrolü: okunan denemeler ve ders toplamları. Konu analizi öğrencinin gelişim dosyasındadır."}</p>
             <p className="hidden print:block text-xs text-slate-500 mt-1">{data.studentName && <>Öğrenci: <span className="font-medium text-slate-700">{data.studentName}</span> · </>}Hazırlanma tarihi: {new Date().toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3 print:hidden">
-            {data.status === 'APPROVED' && (
+            {isCumulative && (
               <button onClick={downloadPdf} disabled={exporting} className="disabled:opacity-50 tap-44 h-9 px-4 rounded-md border border-slate-300 bg-white text-sm text-slate-700 flex items-center gap-2 hover:bg-slate-50 transition-colors"><Download className="h-4 w-4" /> PDF indir</button>
             )}
             {user?.role === 'TEACHER' && data.status === 'PENDING_APPROVAL' && (
@@ -284,6 +320,33 @@ export default function AnalysisDetail() {
         );
       })()}
 
+      {!isCumulative && (
+        <div className="space-y-8">
+          {examHistory}
+          <Card className="rounded-xl border border-slate-200 shadow-none bg-white overflow-x-auto">
+            <table className="w-full min-w-[420px] text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100">
+                  {["Ders", "Doğru", "Yanlış", "Boş", "Başarı"].map(h => <th key={h} className="px-5 py-3 text-xs font-semibold text-slate-500">{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {data.consolidatedResult.lessons.map(l => (
+                  <tr key={l.id} className="border-b border-slate-50">
+                    <td className="px-5 py-3 text-sm font-medium text-slate-900">{l.lessonName}</td>
+                    <td className="px-5 py-3 text-sm text-emerald-700">{l.correct}</td>
+                    <td className="px-5 py-3 text-sm text-red-600">{l.wrong}</td>
+                    <td className="px-5 py-3 text-sm text-slate-500">{l.empty}</td>
+                    <td className="px-5 py-3 text-sm text-slate-900">%{l.successRate}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        </div>
+      )}
+
+      {isCumulative && <>
       <div className="print:hidden flex items-center gap-6 border-b border-slate-200 overflow-x-auto [scrollbar-width:none]">
         <button onClick={() => setActiveTab('PERFORMANCE')} className={`tap-44 -mb-px h-11 px-1 border-b-2 text-sm flex items-center gap-2 transition-colors shrink-0 ${activeTab === 'PERFORMANCE' ? 'border-slate-900 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>Performans</button>
         <button onClick={() => setActiveTab('MENTOR')} className={`tap-44 -mb-px h-11 px-1 border-b-2 text-sm flex items-center gap-2 transition-colors shrink-0 ${activeTab === 'MENTOR' ? 'border-slate-900 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>Öncelikler</button>
@@ -318,37 +381,16 @@ export default function AnalysisDetail() {
                 </div>
              </Card>
              ))}
-             <div className="space-y-6" data-pdf-block>
-                <h3 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight ml-2 sm:ml-4 flex items-center gap-2 sm:gap-3"><Milestone className="h-5 w-5 sm:h-6 sm:w-6 text-blue-500" /> Sınav Tarihçesi</h3>
-                <Card className="rounded-xl border border-slate-200 shadow-none bg-white overflow-hidden">
-                   <div className="overflow-x-auto">
-                      <table className="w-full min-w-[540px] text-left border-collapse">
-                         <thead>
-                            <tr className="bg-slate-50 border-b border-slate-100">
-                               <th className="px-5 py-3 text-xs font-semibold tracking-normal text-slate-500">Sınav Adı</th>
-                               <th className="px-5 py-3 text-xs font-semibold tracking-normal text-slate-500">Tarih</th>
-                               <th className="px-5 py-3 text-xs font-semibold tracking-normal text-slate-500 text-center">Net</th>
-                               <th className="px-5 py-3 text-xs font-semibold tracking-normal text-slate-500 text-right">Durum</th>
-                            </tr>
-                         </thead>
-                         <tbody>
-                            {getExamHistoryData().map((exam, i) => (
-                               <tr key={i} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
-                                  <td className="px-5 py-3 font-semibold text-sm text-slate-900">{exam.examName}</td>
-                                  <td className="px-5 py-3 text-xs font-medium text-slate-500">{exam.examDate}</td>
-                                  <td className="px-5 py-3 text-center"><span className="text-lg font-semibold text-blue-600">{Number(exam.totalScore).toFixed(1)}</span></td>
-                                  <td className="px-5 py-3 text-right"><span className="bg-emerald-50 text-emerald-600 text-xs font-semibold tracking-normal px-3 py-1.5 rounded-lg whitespace-nowrap">Analiz Edildi</span></td>
-                               </tr>
-                            ))}
-                         </tbody>
-                      </table>
-                   </div>
-                </Card>
-             </div>
+             {examHistory}
           </div>
         )}
 
-        {(printing || activeTab === 'PERFORMANCE') && isCumulative && <div data-pdf-block><TopicTrendSection data={data} /></div>}
+        {(printing || activeTab === 'PERFORMANCE') && data.globalFeedback && (
+          <Card data-pdf-block className="rounded-xl border border-slate-200 shadow-none bg-white p-6 sm:p-8">
+            <h3 className="text-lg font-semibold tracking-tight text-slate-900">Genel özet</h3>
+            <p className="mt-4 text-slate-700 leading-relaxed whitespace-pre-line">{data.globalFeedback}</p>
+          </Card>
+        )}
 
         {(printing || activeTab === 'MENTOR') && (
           <div className="space-y-8">
@@ -533,6 +575,7 @@ export default function AnalysisDetail() {
           </div>
         )}
       </div>
+      </>}
     </div>
   );
 }

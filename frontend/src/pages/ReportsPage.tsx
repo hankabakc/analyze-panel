@@ -5,7 +5,8 @@ import { useAuth } from "@/lib/auth-context";
 import { analysisApi, membershipApi } from "@/lib/api";
 import type { User, AnalysisData } from "@/lib/types";
 import { Card, CardContent } from "@/components/ui/card";
-import { FileBarChart2, ChevronRight, Users, Layers, Info } from "@/components/icons";
+import { FileBarChart2, ChevronRight, Users, Info } from "@/components/icons";
+import AnalysisDetail from "@/pages/AnalysisDetail";
 
 /**
  * ReportsPage: Kullanıcı rolüne göre analiz raporlarını listeleyen merkezi sayfa (T-047).
@@ -14,7 +15,8 @@ import { FileBarChart2, ChevronRight, Users, Layers, Info } from "@/components/i
  * - Öğrenci: Yalnızca kendi raporlarını görür.
  * - Öğretmen: Yalnızca eşleştiği öğrencileri ve onların raporlarını görür.
  * - Yönetici: Tüm öğrencileri ve raporlarını görür.
- * Rapor kartına tıklandığında detay sayfasına yönlendirilir.</p>
+ * Karneler tek havuzdur: sayfa doğrudan seçili öğrencinin gelişim dosyasını gösterir.
+ * Onaylanmamış karneler üstte listelenir ve kontrol ekranına gider.</p>
  */
 export default function ReportsPage() {
   const { user } = useAuth();
@@ -85,69 +87,21 @@ export default function ReportsPage() {
     );
   }
 
-  // ÖĞRENCİ GÖRÜNÜMÜ
+  // ÖĞRENCİ GÖRÜNÜMÜ: karneler tek havuzda, doğrudan gelişim dosyası
   if (user?.role === "STUDENT") {
-    return (
-      <div className="w-full space-y-8 animate-in fade-in duration-500 pb-20">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex flex-col gap-2">
-            <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight flex items-center gap-3">
-              <FileBarChart2 className="h-7 w-7 sm:h-8 sm:w-8 text-cyan-500" />
-              Analiz Raporlarım
-            </h2>
-            <p className="text-sm text-slate-500">
-              Tamamlanmış ve Onaylanmış Deneme Karneleri
-            </p>
-          </div>
-          {reports.length > 0 && (
-            <button
-              onClick={() => navigate(`/analysis/cumulative/${user.id}`)}
-              className="tap-44 self-start md:self-auto bg-cyan-600 text-white px-6 py-3 rounded-lg font-semibold text-xs tracking-normal hover:bg-cyan-700 transition-all shadow-sm shadow-cyan-100 flex items-center gap-2"
-            >
-              <Layers className="h-4 w-4" /> Gelişim dosyası
-            </button>
-          )}
-        </div>
-
-        {reports.length === 0 ? (
-          <Card className="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 sm:p-24 text-center">
-            <Info className="h-10 w-10 text-slate-300 mx-auto mb-4" />
-            <p className="text-slate-400 font-semibold text-xs tracking-normal">
-              Henüz bir analiz raporun bulunmuyor.
-            </p>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {reports.map((report) => (
-              <Card
-                key={report.id}
-                onClick={() => navigate(`/analysis/${report.id}`)}
-                className="rounded-xl border-0 shadow-sm hover:shadow-sm transition-all bg-white group cursor-pointer overflow-hidden"
-              >
-                <CardContent className="p-5 sm:p-8 flex items-center justify-between">
-                  <div className="flex items-center gap-4 sm:gap-6 min-w-0">
-                    <div className="w-12 h-12 sm:w-14 sm:h-14 bg-cyan-50 text-cyan-600 rounded-lg flex items-center justify-center shrink-0">
-                      <FileBarChart2 className="h-5 w-5 sm:h-6 sm:w-6" />
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight truncate">{report.examTitle}</h4>
-                      <p className="text-sm text-slate-500 mt-1 truncate">
-                        Yüklendi {new Date(report.processedAt).toLocaleDateString("tr-TR")}
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="h-6 w-6 text-slate-300 group-hover:text-cyan-500 transition-colors shrink-0" />
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
+    return reports.length === 0 ? (
+      <Card className="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 sm:p-24 text-center">
+        <Info className="h-10 w-10 text-slate-300 mx-auto mb-4" />
+        <p className="text-slate-400 font-semibold text-xs tracking-normal">Henüz onaylanmış bir karnen bulunmuyor.</p>
+      </Card>
+    ) : (
+      <AnalysisDetail embeddedStudentId={user.id} />
     );
   }
 
   // ÖĞRETMEN VE YÖNETİCİ GÖRÜNÜMÜ
   const selectedStudent = students.find((s) => s.id === selectedStudentId);
+  const pending = reports.filter((r) => r.status !== "APPROVED" && r.status !== "REJECTED");
 
   return (
     <div className="w-full space-y-8 animate-in fade-in duration-500 pb-20">
@@ -213,89 +167,48 @@ export default function ReportsPage() {
             </Card>
           ) : (
             <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-xl border border-slate-100 shadow-sm">
-                <div>
-                  <h4 className="text-lg font-semibold text-slate-900 tracking-tight">
-                    {selectedStudent?.fullName}
-                  </h4>
-                  <p className="text-xs text-slate-500">
-                    Toplam {reports.length} Analiz Raporu
-                  </p>
-                </div>
-                {reports.length > 0 && (
-                  <button
-                    onClick={() => navigate(`/analysis/cumulative/${selectedStudentId}`)}
-                    className="tap-44 self-start sm:self-auto bg-indigo-600 text-white px-6 py-3 rounded-lg font-semibold text-xs tracking-normal hover:bg-indigo-700 transition-all shadow-sm shadow-indigo-100 flex items-center gap-2"
-                  >
-                    <Layers className="h-4 w-4" /> Gelişim dosyası
-                  </button>
-                )}
-              </div>
+              <h4 className="text-lg font-semibold text-slate-900 tracking-tight">{selectedStudent?.fullName}</h4>
 
               {isReportsLoading ? (
                 <div className="py-20 flex flex-col items-center justify-center gap-4">
                   <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-                  <p className="text-sm text-slate-500">Raporlar yükleniyor…</p>
+                  <p className="text-sm text-slate-500">Yükleniyor…</p>
                 </div>
-              ) : reports.length === 0 ? (
-                <Card className="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 sm:p-20 text-center">
-                  <Info className="h-8 w-8 text-slate-300 mx-auto mb-3" />
-                  <p className="text-slate-400 font-semibold text-xs tracking-normal">
-                    Bu öğrenciye ait onaylanmış veya bekleyen analiz raporu bulunmuyor.
-                  </p>
-                </Card>
               ) : (
-                <div className="space-y-4">
-                  {reports.map((report) => (
-                    <Card
-                      key={report.id}
-                      onClick={() => navigate(`/analysis/${report.id}`)}
-                      className={`rounded-xl border-0 shadow-sm hover:shadow-sm transition-all bg-white group cursor-pointer overflow-hidden ${
-                        report.status === "PROCESSING" ? "opacity-60 pointer-events-none" : ""
-                      }`}
-                    >
-                      <CardContent className="p-5 sm:p-7 flex items-center justify-between">
-                        <div className="flex items-center gap-4 sm:gap-6 min-w-0">
-                          <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-lg flex items-center justify-center shrink-0 ${
-                            report.status === "PROCESSING" ? "bg-blue-50 text-blue-500 animate-spin" : "bg-slate-50 text-slate-900"
-                          }`}>
-                            <FileBarChart2 className="h-5 w-5 sm:h-6 sm:w-6" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-                              <h4 className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight truncate">
-                                {report.examTitle}
-                              </h4>
-                              <span
-                                className={`text-xs font-semibold tracking-normal px-2 py-1 rounded-md ${
-                                  report.status === "APPROVED"
-                                    ? "bg-emerald-50 text-emerald-600"
-                                    : report.status === "PROCESSING"
-                                    ? "bg-blue-50 text-blue-600"
-                                    : report.status === "FAILED"
-                                    ? "bg-red-50 text-red-600"
-                                    : "bg-amber-50 text-amber-600"
-                                }`}
-                              >
-                                {report.status === "APPROVED"
-                                  ? "Yayımlandı"
-                                  : report.status === "PROCESSING"
-                                  ? "Hazırlanıyor"
-                                  : report.status === "FAILED"
-                                  ? "Başarısız"
-                                  : "Onay Bekliyor"}
-                              </span>
+                <>
+                  {/* Onaylanmamış karneler havuza girmez; kontrol ekranına buradan gidilir */}
+                  {pending.length > 0 && (
+                    <div className="space-y-3">
+                      <h5 className="text-sm font-medium text-slate-700">Onay bekleyen karneler</h5>
+                      {pending.map((report) => (
+                        <Card
+                          key={report.id}
+                          onClick={() => navigate(`/analysis/${report.id}`)}
+                          className={`rounded-xl border border-amber-200 shadow-none bg-white group cursor-pointer ${report.status === "PROCESSING" ? "opacity-60 pointer-events-none" : ""}`}
+                        >
+                          <CardContent className="p-4 flex items-center justify-between gap-4">
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-slate-900 truncate">{report.examTitle}</p>
+                              <p className="text-xs text-slate-500 mt-0.5">
+                                {report.status === "PROCESSING" ? "Hazırlanıyor" : report.status === "FAILED" ? "Okunamadı" : "Onay bekliyor"} · Yüklendi {new Date(report.processedAt).toLocaleDateString("tr-TR")}
+                              </p>
                             </div>
-                            <p className="text-sm text-slate-500 mt-1">
-                              Yüklendi {new Date(report.processedAt).toLocaleDateString("tr-TR")}
-                            </p>
-                          </div>
-                        </div>
-                        <ChevronRight className="h-6 w-6 text-slate-300 group-hover:text-blue-500 transition-colors" />
-                      </CardContent>
+                            <ChevronRight className="h-5 w-5 text-slate-300 group-hover:text-blue-500 shrink-0" />
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+
+                  {reports.some((r) => r.status === "APPROVED") ? (
+                    <AnalysisDetail key={selectedStudentId} embeddedStudentId={selectedStudentId} />
+                  ) : (
+                    <Card className="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 sm:p-20 text-center">
+                      <Info className="h-8 w-8 text-slate-300 mx-auto mb-3" />
+                      <p className="text-slate-400 font-semibold text-xs tracking-normal">Bu öğrencinin onaylanmış karnesi yok; gelişim dosyası ilk onaydan sonra oluşur.</p>
                     </Card>
-                  ))}
-                </div>
+                  )}
+                </>
               )}
             </div>
           )}
