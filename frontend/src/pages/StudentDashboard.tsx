@@ -16,6 +16,8 @@ import type { AnalysisReportSummary, ReferenceSchool, StudentProfile, User } fro
 import { toast } from "sonner";
 import { Briefcase, FileBarChart2, ChevronRight, Target, School, Search, Trophy, X, MapPin, Calendar, CheckCircle, CheckCircle2, Clock, BookOpen, AlertCircle, Loader2, ClipboardCheck } from "@/components/icons";
 import { Card, CardContent } from "@/components/ui/card";
+import { WeekCalendar } from "@/features/studyplan/WeekCalendar";
+import { windowLabel, windowState } from "@/features/studyplan/planWindow";
 
 export default function StudentDashboard() {
   const navigate = useNavigate();
@@ -202,11 +204,12 @@ export default function StudentDashboard() {
               </Card>
             ) : (
               <div className="space-y-4">
+                <WeekCalendar plans={studyPlans} />
                 {studyPlans.map(plan => {
                   const completedCount = plan.items.filter(i => i.completedAt).length;
                   const totalCount = plan.items.length;
                   const isAllCompleted = totalCount > 0 && completedCount === totalCount;
-                  const isPastDue = new Date(plan.dueDate + 'T23:59:59') < new Date();
+                  const state = windowState(plan);
 
                   return (
                     <Card
@@ -219,14 +222,19 @@ export default function StudentDashboard() {
                           <div className="flex items-center gap-2.5">
                             <Calendar className="h-4 w-4 text-cyan-600 shrink-0" />
                             <span className="font-semibold text-sm text-slate-900">
-                              Teslim Tarihi: {new Date(plan.dueDate).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                              {windowLabel(plan)}
                             </span>
                           </div>
 
                           <div className="flex items-center gap-2 flex-wrap">
-                            {isPastDue && !isAllCompleted && (
+                            {state === "closed" && !isAllCompleted && (
                               <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200/60 flex items-center gap-1">
                                 <AlertCircle className="h-3.5 w-3.5" /> Süresi Geçti
+                              </span>
+                            )}
+                            {state === "upcoming" && (
+                              <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-50 text-slate-600 border border-slate-200 flex items-center gap-1">
+                                <Clock className="h-3.5 w-3.5" /> Henüz başlamadı
                               </span>
                             )}
                             <span className={`px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
@@ -288,7 +296,8 @@ export default function StudentDashboard() {
                                   ) : (
                                     <button
                                       type="button"
-                                      disabled={isCompleting}
+                                      disabled={isCompleting || state !== "open"}
+                                      title={state === "upcoming" ? "Yapılma zamanı henüz başlamadı" : state === "closed" ? "Yapılma süresi doldu" : undefined}
                                       onClick={() => handleCompleteItem(item.id)}
                                       className="tap-44 min-h-[44px] px-5 py-2 bg-cyan-500 hover:bg-cyan-600 active:bg-cyan-700 text-white rounded-xl font-semibold text-xs tracking-normal transition-all shadow-sm flex items-center gap-2 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-none"
                                     >

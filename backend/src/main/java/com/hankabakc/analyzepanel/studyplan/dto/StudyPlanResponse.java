@@ -1,7 +1,6 @@
 package com.hankabakc.analyzepanel.studyplan.dto;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -12,7 +11,8 @@ public record StudyPlanResponse(
     UUID id,
     UUID studentId,
     UUID teacherId,
-    LocalDate dueDate,
+    Instant startsAt,
+    Instant endsAt,
     Instant createdAt,
     List<StudyPlanItemResponse> items
 ) {}

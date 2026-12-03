@@ -33,7 +33,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -220,7 +220,8 @@ public class StudyPlanIntegrationTest {
     void testCreatePlan_AsPairedTeacher_Success() throws Exception {
         CreateStudyPlanRequest request = new CreateStudyPlanRequest(
                 student1.getId(),
-                LocalDate.now().plusDays(7),
+                null,
+                Instant.now().plus(7, ChronoUnit.DAYS),
                 List.of(
                         new CreateStudyPlanItemRequest(VALID_TOPIC_1, 40),
                         new CreateStudyPlanItemRequest(VALID_TOPIC_2, 25)
@@ -260,7 +261,8 @@ public class StudyPlanIntegrationTest {
     void testCreatePlan_AsUnpairedTeacher_Forbidden() throws Exception {
         CreateStudyPlanRequest request = new CreateStudyPlanRequest(
                 student1.getId(),
-                LocalDate.now().plusDays(7),
+                null,
+                Instant.now().plus(7, ChronoUnit.DAYS),
                 List.of(new CreateStudyPlanItemRequest(VALID_TOPIC_1, 30))
         );
 
@@ -303,7 +305,7 @@ public class StudyPlanIntegrationTest {
     @WithMockUser(username = S2_EMAIL, roles = {"STUDENT"})
     void testCompleteItem_AsOtherStudent_Forbidden() throws Exception {
         // Öğrenci 1'e ait bir plan ve kalem oluşturulur
-        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), LocalDate.now().plusDays(5), Instant.now());
+        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), null, Instant.now().plus(5, ChronoUnit.DAYS), Instant.now());
         studyPlanRepository.save(plan);
         createdPlanIds.add(plan.getId());
 
@@ -327,7 +329,8 @@ public class StudyPlanIntegrationTest {
         // Uydurma/ayrıştırılmamış konu ile plan gönderilir
         CreateStudyPlanRequest request = new CreateStudyPlanRequest(
                 student1.getId(),
-                LocalDate.now().plusDays(7),
+                null,
+                Instant.now().plus(7, ChronoUnit.DAYS),
                 List.of(new CreateStudyPlanItemRequest(INVALID_TOPIC, 50))
         );
 
@@ -346,7 +349,7 @@ public class StudyPlanIntegrationTest {
     @DisplayName("Ek Doğrulama: Öğrenci kendi çalışma planını başarıyla görüntüler -> 200")
     @WithMockUser(username = S1_EMAIL, roles = {"STUDENT"})
     void testGetPlansForStudent_AsSelf_Success() throws Exception {
-        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), LocalDate.now().plusDays(3), Instant.now());
+        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), null, Instant.now().plus(3, ChronoUnit.DAYS), Instant.now());
         studyPlanRepository.save(plan);
         createdPlanIds.add(plan.getId());
 
@@ -368,7 +371,7 @@ public class StudyPlanIntegrationTest {
     @DisplayName("Ek Doğrulama: Öğrenci kendi görevini tamamlar -> 200, completedAt damgalanır")
     @WithMockUser(username = S1_EMAIL, roles = {"STUDENT"})
     void testCompleteItem_AsSelf_Success() throws Exception {
-        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), LocalDate.now().plusDays(3), Instant.now());
+        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), null, Instant.now().plus(3, ChronoUnit.DAYS), Instant.now());
         studyPlanRepository.save(plan);
         createdPlanIds.add(plan.getId());
 
@@ -386,6 +389,27 @@ public class StudyPlanIntegrationTest {
         assertNotNull(updatedItem.getCompletedAt());
     }
 
+    @Test
+    @DisplayName("Yapılma aralığı dışında tamamlama sunucuda reddedilir -> 409")
+    @WithMockUser(username = S1_EMAIL, roles = {"STUDENT"})
+    void testCompleteItem_OutsideWindow_Conflict() throws Exception {
+        Instant now = Instant.now();
+        StudyPlan notStarted = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(),
+                now.plus(1, ChronoUnit.HOURS), now.plus(2, ChronoUnit.HOURS), now);
+        StudyPlan expired = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(),
+                null, now.minus(1, ChronoUnit.HOURS), now.minus(2, ChronoUnit.DAYS));
+        for (StudyPlan plan : List.of(notStarted, expired)) {
+            studyPlanRepository.save(plan);
+            createdPlanIds.add(plan.getId());
+            StudyPlanItem item = new StudyPlanItem(UUID.randomUUID(), plan.getId(), VALID_TOPIC_1, 30, null);
+            studyPlanItemRepository.save(item);
+
+            mockMvc.perform(post("/api/v1/study-plans/items/" + item.getId() + "/complete").with(csrf()))
+                    .andExpect(status().isConflict());
+            assertNull(studyPlanItemRepository.findById(item.getId()).orElseThrow().getCompletedAt());
+        }
+    }
+
     // -------------------------------------------------------------
     // TEST 8: T-050D Eşleşmiş öğretmen planı görüldü olarak işaretler -> 200, teacher_seen_at dolar ve idempotenttir
     // -------------------------------------------------------------
@@ -393,7 +417,7 @@ public class StudyPlanIntegrationTest {
     @DisplayName("T-050D: Eşleşmiş öğretmen planı görüldü işaretler -> 200, damga basılır ve idempotenttir")
     @WithMockUser(username = T_PAIRED_EMAIL, roles = {"TEACHER"})
     void testMarkPlanAsSeen_AsPairedTeacher_SuccessAndIdempotent() throws Exception {
-        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), LocalDate.now().plusDays(5), Instant.now());
+        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), null, Instant.now().plus(5, ChronoUnit.DAYS), Instant.now());
         studyPlanRepository.save(plan);
         createdPlanIds.add(plan.getId());
 
@@ -434,7 +458,7 @@ public class StudyPlanIntegrationTest {
     @DisplayName("T-050D: Eşleşmemiş öğretmen görüldü işaretlemeyi dener -> 403 Forbidden")
     @WithMockUser(username = T_UNPAIRED_EMAIL, roles = {"TEACHER"})
     void testMarkPlanAsSeen_AsUnpairedTeacher_Forbidden() throws Exception {
-        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), LocalDate.now().plusDays(5), Instant.now());
+        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), null, Instant.now().plus(5, ChronoUnit.DAYS), Instant.now());
         studyPlanRepository.save(plan);
         createdPlanIds.add(plan.getId());
 
@@ -451,7 +475,7 @@ public class StudyPlanIntegrationTest {
     @DisplayName("T-050D: Öğrenci görüldü işaretlemeyi dener -> 403 Forbidden")
     @WithMockUser(username = S1_EMAIL, roles = {"STUDENT"})
     void testMarkPlanAsSeen_AsStudent_Forbidden() throws Exception {
-        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), LocalDate.now().plusDays(5), Instant.now());
+        StudyPlan plan = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), null, Instant.now().plus(5, ChronoUnit.DAYS), Instant.now());
         studyPlanRepository.save(plan);
         createdPlanIds.add(plan.getId());
 
@@ -482,7 +506,7 @@ public class StudyPlanIntegrationTest {
         membershipService.pairStudentWithTeacher(new PairingRequest(student2.getId(), teacherUnpaired.getId()));
 
         // Öğrenci 1 için Öğretmen Paired tarafından plan aç ve 1 görev tamamlat (unseen)
-        StudyPlan plan1 = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), LocalDate.now().plusDays(5), Instant.now());
+        StudyPlan plan1 = new StudyPlan(UUID.randomUUID(), student1.getId(), teacherPaired.getId(), null, Instant.now().plus(5, ChronoUnit.DAYS), Instant.now());
         studyPlanRepository.save(plan1);
         createdPlanIds.add(plan1.getId());
 
@@ -490,7 +514,7 @@ public class StudyPlanIntegrationTest {
         studyPlanItemRepository.save(item1);
 
         // Öğrenci 2 için Öğretmen Unpaired tarafından plan aç ve 1 görev tamamlat (unseen)
-        StudyPlan plan2 = new StudyPlan(UUID.randomUUID(), student2.getId(), teacherUnpaired.getId(), LocalDate.now().plusDays(5), Instant.now());
+        StudyPlan plan2 = new StudyPlan(UUID.randomUUID(), student2.getId(), teacherUnpaired.getId(), null, Instant.now().plus(5, ChronoUnit.DAYS), Instant.now());
         studyPlanRepository.save(plan2);
         createdPlanIds.add(plan2.getId());
 

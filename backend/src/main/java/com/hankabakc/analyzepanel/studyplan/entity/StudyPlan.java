@@ -5,7 +5,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -32,8 +31,12 @@ public class StudyPlan {
     @Column(name = "teacher_id", nullable = false)
     private UUID teacherId;
 
-    @Column(name = "due_date", nullable = false)
-    private LocalDate dueDate;
+    /** Boşsa ödev hemen başlar ("şu tarihe kadar" kipi). */
+    @Column(name = "starts_at")
+    private Instant startsAt;
+
+    @Column(name = "ends_at", nullable = false)
+    private Instant endsAt;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -41,11 +44,12 @@ public class StudyPlan {
     public StudyPlan() {
     }
 
-    public StudyPlan(UUID id, UUID studentId, UUID teacherId, LocalDate dueDate, Instant createdAt) {
+    public StudyPlan(UUID id, UUID studentId, UUID teacherId, Instant startsAt, Instant endsAt, Instant createdAt) {
         this.id = id;
         this.studentId = studentId;
         this.teacherId = teacherId;
-        this.dueDate = dueDate;
+        this.startsAt = startsAt;
+        this.endsAt = endsAt;
         this.createdAt = createdAt != null ? createdAt : Instant.now();
     }
 
@@ -75,12 +79,20 @@ public class StudyPlan {
         this.teacherId = teacherId;
     }
 
-    public LocalDate getDueDate() {
-        return dueDate;
+    public Instant getStartsAt() {
+        return startsAt;
     }
 
-    public void setDueDate(LocalDate dueDate) {
-        this.dueDate = dueDate;
+    public void setStartsAt(Instant startsAt) {
+        this.startsAt = startsAt;
+    }
+
+    public Instant getEndsAt() {
+        return endsAt;
+    }
+
+    public void setEndsAt(Instant endsAt) {
+        this.endsAt = endsAt;
     }
 
     public Instant getCreatedAt() {

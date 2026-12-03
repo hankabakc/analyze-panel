@@ -94,6 +94,13 @@ public class StudyPlanService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bu öğrenciye çalışma planı atama yetkiniz yok.");
         }
 
+        if (request.startsAt() != null && !request.startsAt().isBefore(request.endsAt())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Başlangıç zamanı bitiş zamanından önce olmalıdır.");
+        }
+        if (!request.endsAt().isAfter(Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bitiş zamanı geçmişte olamaz.");
+        }
+
         // Konu uydurulmaz kuralı (APP-01 §2.1, §2.7):
         // Plandaki tüm konular, öğrencinin analiz raporlarından ayrıştırılmış gerçek konular olmalıdır.
         List<String> validTopics = topicDetailRepository.findDistinctTopicNamesByStudentId(request.studentId());
@@ -114,7 +121,8 @@ public class StudyPlanService {
                 planId,
                 request.studentId(),
                 currentUser.getId(),
-                request.dueDate(),
+                request.startsAt(),
+                request.endsAt(),
                 Instant.now()
         );
         studyPlanRepository.save(plan);
@@ -145,7 +153,8 @@ public class StudyPlanService {
                 plan.getId(),
                 plan.getStudentId(),
                 plan.getTeacherId(),
-                plan.getDueDate(),
+                plan.getStartsAt(),
+                plan.getEndsAt(),
                 plan.getCreatedAt(),
                 itemResponses
         );
@@ -205,7 +214,8 @@ public class StudyPlanService {
                     plan.getId(),
                     plan.getStudentId(),
                     plan.getTeacherId(),
-                    plan.getDueDate(),
+                    plan.getStartsAt(),
+                    plan.getEndsAt(),
                     plan.getCreatedAt(),
                     itemResponses
             ));
@@ -240,7 +250,15 @@ public class StudyPlanService {
 
         // Henüz tamamlanmamışsa sunucu zamanıyla damgala (idempotent)
         if (item.getCompletedAt() == null) {
-            item.setCompletedAt(Instant.now());
+            // Yapılma aralığı sunucuda uygulanır; istemcideki kilit yalnızca görüntüdür (IST-01 §3.2)
+            Instant now = Instant.now();
+            if (plan.getStartsAt() != null && now.isBefore(plan.getStartsAt())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Bu görevin yapılma zamanı henüz başlamadı.");
+            }
+            if (now.isAfter(plan.getEndsAt())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Bu görevin yapılma süresi doldu.");
+            }
+            item.setCompletedAt(now);
             item = studyPlanItemRepository.save(item);
         }
 

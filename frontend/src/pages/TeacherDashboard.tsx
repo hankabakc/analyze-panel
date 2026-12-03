@@ -16,6 +16,8 @@ import { Card, CardContent } from "@/components/ui/card";
 export const BULK_POLLING_TIMEOUT_MS = 120_000; // 2 dakika üst sınır (T-051)
 
 import { StaiLevelBadge, StaiExplanationNote } from "@/features/psychtest/components/StaiLevel";
+import { WeekCalendar } from "@/features/studyplan/WeekCalendar";
+import { buildWindow, validateWindow, windowLabel, type PlanWindowInput } from "@/features/studyplan/planWindow";
 
 interface BulkUploadItem {
   id: string;
@@ -42,7 +44,7 @@ export default function TeacherDashboard() {
   const [availableTopics, setAvailableTopics] = useState<{ lessonName: string; topicName: string }[]>([]);
   const [isLoadingPlans, setIsLoadingPlans] = useState(false);
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
-  const [planDueDate, setPlanDueDate] = useState("");
+  const [planWindow, setPlanWindow] = useState<PlanWindowInput>({ mode: "UNTIL", startDate: "", endDate: "", date: "", startTime: "19:00", endTime: "20:00" });
   const [planItems, setPlanItems] = useState<{
     id: string;
     lessonName?: string;
@@ -281,8 +283,10 @@ export default function TeacherDashboard() {
   };
 
   const openCreatePlanModal = () => {
-    const defaultDate = new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0];
-    setPlanDueDate(defaultDate);
+    const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const today = ymd(new Date());
+    const inWeek = ymd(new Date(Date.now() + 7 * 86400000));
+    setPlanWindow({ mode: "UNTIL", startDate: today, endDate: inWeek, date: today, startTime: "19:00", endTime: "20:00" });
     const initialLesson = availableTopics[0]?.lessonName || "";
     setPlanItems([
       {
@@ -331,14 +335,9 @@ export default function TeacherDashboard() {
     if (e) e.preventDefault();
     if (!selectedStudentId) return;
 
-    if (!planDueDate) {
-      toast.error("Lütfen teslim tarihi seçiniz.");
-      return;
-    }
-
-    const todayStr = new Date().toISOString().split("T")[0];
-    if (planDueDate < todayStr) {
-      toast.error("Teslim tarihi bugünden önceki bir tarih olamaz.");
+    const windowError = validateWindow(planWindow);
+    if (windowError) {
+      toast.error(windowError);
       return;
     }
 
@@ -360,11 +359,13 @@ export default function TeacherDashboard() {
       }
     }
 
+    const win = buildWindow(planWindow);
     setIsSubmittingPlan(true);
     try {
       const response = await studyPlansApi.createPlan({
         studentId: selectedStudentId,
-        dueDate: planDueDate,
+        startsAt: win.startsAt?.toISOString() ?? null,
+        endsAt: win.endsAt.toISOString(),
         items: planItems.map(item => ({
           topicName: item.topicName.trim(),
           questionCount: Number(item.questionCount)
@@ -1073,22 +1074,63 @@ export default function TeacherDashboard() {
                           </div>
                         ) : (
                           <>
-                            {/* Teslim Tarihi */}
-                            <div className="space-y-1.5">
-                              <label htmlFor="plan-due-date" className="block text-xs font-semibold text-slate-700 tracking-normal">
-                                Teslim Tarihi <span className="text-red-500">*</span>
-                              </label>
-                              <div className="relative max-w-xs">
-                                <input
-                                  type="date"
-                                  id="plan-due-date"
-                                  min={new Date().toISOString().split("T")[0]}
-                                  value={planDueDate}
-                                  onChange={(e) => setPlanDueDate(e.target.value)}
-                                  className="tap-44 min-h-[44px] w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl font-medium text-xs text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none shadow-sm"
-                                />
+                            {/* Yapılma Aralığı */}
+                            <fieldset className="space-y-2">
+                              <legend className="block text-xs font-semibold text-slate-700 tracking-normal">
+                                Ne zaman yapılacak? <span className="text-red-500">*</span>
+                              </legend>
+                              <div role="radiogroup" className="flex flex-wrap gap-2">
+                                {([["UNTIL", "Şu tarihe kadar"], ["RANGE", "Tarihler arasında"], ["SLOT", "Belirli gün ve saatte"]] as const).map(([mode, label]) => (
+                                  <button
+                                    key={mode}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={planWindow.mode === mode}
+                                    onClick={() => setPlanWindow(w => ({ ...w, mode }))}
+                                    className={`tap-44 min-h-[44px] px-3 py-2 rounded-xl border text-xs font-medium ${planWindow.mode === mode ? "border-blue-500 bg-blue-50 text-blue-800" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}
+                                  >
+                                    {label}
+                                  </button>
+                                ))}
                               </div>
-                            </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 max-w-xl">
+                                {planWindow.mode === "UNTIL" && (
+                                <div className="space-y-1">
+                                  <label htmlFor="plan-end-date" className="block text-xs font-medium text-slate-600">Son gün</label>
+                                  <input type="date" id="plan-end-date" value={planWindow.endDate} onChange={(e) => setPlanWindow(w => ({ ...w, endDate: e.target.value }))} className="tap-44 min-h-[44px] w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl font-medium text-xs text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none shadow-sm" />
+                                </div>
+                                )}
+                                {planWindow.mode === "RANGE" && (
+                                  <>
+                                <div className="space-y-1">
+                                  <label htmlFor="plan-start-date" className="block text-xs font-medium text-slate-600">İlk gün</label>
+                                  <input type="date" id="plan-start-date" value={planWindow.startDate} onChange={(e) => setPlanWindow(w => ({ ...w, startDate: e.target.value }))} className="tap-44 min-h-[44px] w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl font-medium text-xs text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none shadow-sm" />
+                                </div>
+                                <div className="space-y-1">
+                                  <label htmlFor="plan-end-date" className="block text-xs font-medium text-slate-600">Son gün</label>
+                                  <input type="date" id="plan-end-date" value={planWindow.endDate} onChange={(e) => setPlanWindow(w => ({ ...w, endDate: e.target.value }))} className="tap-44 min-h-[44px] w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl font-medium text-xs text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none shadow-sm" />
+                                </div>
+                                  </>
+                                )}
+                                {planWindow.mode === "SLOT" && (
+                                  <>
+                                <div className="space-y-1">
+                                  <label htmlFor="plan-date" className="block text-xs font-medium text-slate-600">Gün</label>
+                                  <input type="date" id="plan-date" value={planWindow.date} onChange={(e) => setPlanWindow(w => ({ ...w, date: e.target.value }))} className="tap-44 min-h-[44px] w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl font-medium text-xs text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none shadow-sm" />
+                                </div>
+                                <div className="space-y-1">
+                                  <label htmlFor="plan-start-time" className="block text-xs font-medium text-slate-600">Başlangıç</label>
+                                  <input type="time" id="plan-start-time" value={planWindow.startTime} onChange={(e) => setPlanWindow(w => ({ ...w, startTime: e.target.value }))} className="tap-44 min-h-[44px] w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl font-medium text-xs text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none shadow-sm" />
+                                </div>
+                                <div className="space-y-1">
+                                  <label htmlFor="plan-end-time" className="block text-xs font-medium text-slate-600">Bitiş</label>
+                                  <input type="time" id="plan-end-time" value={planWindow.endTime} onChange={(e) => setPlanWindow(w => ({ ...w, endTime: e.target.value }))} className="tap-44 min-h-[44px] w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl font-medium text-xs text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none shadow-sm" />
+                                </div>
+                                  </>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-500">Öğrenci görevi yalnızca bu aralıkta tamamlandı olarak işaretleyebilir.</p>
+                            </fieldset>
 
                             {/* Konu Kalemleri */}
                             <div className="space-y-3">
@@ -1253,6 +1295,7 @@ export default function TeacherDashboard() {
                         </p>
                       ) : (
                         <div className="space-y-4">
+                          <WeekCalendar plans={studyPlans} />
                           {studyPlans.map(plan => {
                             const completedCount = plan.items.filter(i => i.completedAt).length;
                             const totalCount = plan.items.length;
@@ -1267,7 +1310,7 @@ export default function TeacherDashboard() {
                                   <div className="flex items-center gap-3">
                                     <Calendar className="h-4 w-4 text-blue-500 shrink-0" />
                                     <span className="font-semibold text-sm text-slate-900">
-                                      Teslim: {new Date(plan.dueDate).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                                      {windowLabel(plan)}
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-2">

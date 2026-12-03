@@ -268,7 +268,8 @@ export interface CreateStudyPlanItemPayload {
 
 export interface CreateStudyPlanPayload {
   studentId: string;
-  dueDate: string; // YYYY-MM-DD
+  startsAt: string | null; // ISO, UTC; boşsa hemen başlar
+  endsAt: string;          // ISO, UTC
   items: CreateStudyPlanItemPayload[];
 }
 
@@ -285,7 +286,8 @@ export interface StudyPlanDto {
   id: string;
   studentId: string;
   teacherId: string;
-  dueDate: string;
+  startsAt: string | null;
+  endsAt: string;
   createdAt: string;
   items: StudyPlanItemDto[];
 }
