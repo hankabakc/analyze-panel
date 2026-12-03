@@ -280,7 +280,7 @@ export default function AnalysisDetail() {
                       <button onClick={() => setPerformanceView('NET')} className={`tap-44 px-3 py-1.5 rounded-md text-sm flex items-center gap-2 transition-colors ${performanceView === 'NET' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}><TrendingUp className="h-3.5 w-3.5" /> Derslere göre</button>
                    </div>
                 </div>
-                <div className="h-[350px] sm:h-[400px] print:h-[260px] w-full">
+                <div className="h-[350px] sm:h-[400px] print:h-[160px] w-full">
                    <ResponsiveContainer width="100%" height="100%">
                       {performanceView === 'NET' ? (
                         <BarChart data={getFilteredLessons()}>
@@ -367,7 +367,7 @@ export default function AnalysisDetail() {
              )}
 
              <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-1 gap-8 items-start">
-                <Card data-pdf-block className="rounded-xl border border-slate-200 shadow-none bg-white p-6 sm:p-10 space-y-7 lg:sticky lg:top-8 print:static break-inside-avoid">
+                <Card data-pdf-block className="rounded-xl border border-slate-200 shadow-none bg-white p-6 sm:p-10 print:p-5 space-y-7 print:space-y-3 lg:sticky lg:top-8 print:static break-inside-avoid">
                   <div className="space-y-1">
                     <h4 className="font-semibold text-sm tracking-normal text-slate-900">Önce Şu Konular</h4>
                     <p className="text-xs font-medium text-slate-400 leading-relaxed">
@@ -376,6 +376,37 @@ export default function AnalysisDetail() {
                   </div>
                   <PriorityTopics priorityLists={data.priorityLists} onSelect={navigateToTopicByName} hasData={data.consolidatedResult.lessons.length > 0} />
                 </Card>
+                {/* PDF'te konu ağacı yerine ders başına tek satır: her satır ayrı parça, sayfalar boşluksuz dolar */}
+                {printing ? (
+                  <div className="text-xs">
+                    <div data-pdf-block>
+                    <h4 className="px-4 pb-3 font-semibold text-sm text-slate-900">Ders özeti</h4>
+                    <div className="grid grid-cols-[6.5rem_2rem_2rem_2rem_3rem_1fr] gap-3 px-4 pb-2 border-b border-slate-200 text-slate-500 font-semibold">
+                      <span>Ders</span><span>D</span><span>Y</span><span>B</span><span>Başarı</span><span>Eksik konular</span>
+                    </div>
+                    </div>
+                    {data.consolidatedResult.lessons.map(lesson => {
+                      const missing = (band: TopicDetail["performanceBand"]) => [...new Set(lesson.topics.filter(t => t.performanceBand === band).map(t => t.topicName.split(" - ").pop()))].join(", ");
+                      const weak = missing("WEAK"), medium = missing("MEDIUM");
+                      return (
+                        <div key={lesson.id} data-pdf-block className="grid grid-cols-[6.5rem_2rem_2rem_2rem_3rem_1fr] gap-3 px-4 py-2.5 border-b border-slate-100 bg-white">
+                          <span className="font-semibold text-slate-900">{lesson.lessonName}</span>
+                          <span className="text-emerald-700">{lesson.correct}</span>
+                          <span className="text-red-600">{lesson.wrong}</span>
+                          <span className="text-slate-500">{lesson.empty}</span>
+                          <span className="font-semibold text-slate-900">%{lesson.successRate}</span>
+                          <span className="text-slate-600 leading-relaxed">
+                            {weak && <span className="text-red-600">{weak}</span>}
+                            {weak && medium && " · "}
+                            {medium && <span className="text-amber-700">{medium}</span>}
+                            {!weak && !medium && "–"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    <p data-pdf-block className="px-4 pt-2 text-[10px] text-slate-400"><span className="text-red-600">Kırmızı</span>: zayıf · <span className="text-amber-700">turuncu</span>: orta</p>
+                  </div>
+                ) : (
                 <div className="space-y-6">
                    {data.consolidatedResult.lessons.map(lesson => {
                       const { groups, standalone } = getGroupedTopics(lesson.topics);
@@ -384,6 +415,7 @@ export default function AnalysisDetail() {
                       return (<Card key={lesson.id} data-pdf-block className="rounded-xl border-0 shadow-sm bg-white overflow-hidden"><div onClick={() => toggleLesson(lesson.id)} className="bg-slate-50 px-6 sm:px-8 py-5 sm:py-6 flex justify-between items-center cursor-pointer hover:bg-slate-100 transition-colors border-b border-slate-100 group"><div className="flex items-center gap-3 sm:gap-4"><div className={`p-2 rounded-xl transition-all ${isExpanded ? 'bg-blue-600 text-white rotate-180' : 'bg-white text-slate-400 group-hover:bg-blue-50'}`}><ChevronDown className="h-5 w-5" /></div><span className="font-semibold text-xs tracking-normal text-slate-700">{lesson.lessonName}</span></div><span className="text-xs font-semibold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg">%{lesson.successRate} Başarı</span></div>{isExpanded && (<CardContent className="p-5 sm:p-8 space-y-6 animate-in slide-in-from-top-2 duration-300">{Object.keys(groups).map(mainTitle => (<div key={mainTitle} className="space-y-3"><div className="flex items-center gap-3 px-2"><Layers className="h-4 w-4 text-slate-400" /><span className="font-semibold text-xs tracking-normal text-slate-900">{mainTitle}</span></div><div className="space-y-2 border-l-2 border-slate-100 ml-4 pl-4">{groups[mainTitle].map(topic => { const ui = getStatusUI(topic); const isHigh = highlightedTopicId === topic.id; return (<div key={topic.id} ref={el => { scrollRefs.current[topic.id] = el; }} className={`flex items-center justify-between group p-3 rounded-xl transition-all duration-700 ${isHigh ? 'bg-yellow-400/40 scale-105 shadow-[0_0_30px_rgba(250,204,21,0.6)] border-2 border-yellow-400 z-20' : 'hover:bg-slate-50'}`}><div className="flex items-center gap-3"><div className={`${ui.color} ${ui.bg} p-1.5 rounded-lg shadow-sm`}>{ui.icon}</div><span className={`font-medium text-xs ${isHigh ? 'text-slate-900' : 'text-slate-600'}`}>{topic.topicName.split(" - ").pop()}</span></div><div className="text-xs font-semibold text-slate-400">SS: {topic.totalQuestions || '--'} | D: {topic.correctCount || 0}</div></div>); })}</div></div>))}{standalone.length > 0 && (<div className="space-y-2 pt-4 border-t border-slate-50">{standalone.map(topic => { const ui = getStatusUI(topic); const isHigh = highlightedTopicId === topic.id; return (<div key={topic.id} ref={el => { scrollRefs.current[topic.id] = el; }} className={`flex items-center justify-between group p-3 rounded-xl transition-all duration-700 ${isHigh ? 'bg-yellow-400/40 scale-105 shadow-[0_0_30px_rgba(250,204,21,0.6)] border-2 border-yellow-400 z-20' : 'hover:bg-slate-50'}`}><div className="flex items-center gap-3"><div className={`${ui.color} ${ui.bg} p-1.5 rounded-lg shadow-sm`}>{ui.icon}</div><span className={`font-medium text-xs ${isHigh ? 'text-slate-900' : 'text-slate-600'}`}>{topic.topicName}</span></div><div className="text-xs font-semibold text-slate-400">SS: {topic.totalQuestions || '--'} | D: {topic.correctCount || 0}</div></div>); })}</div>)}</CardContent>)}</Card>);
                    })}
                 </div>
+                )}
              </div>
           </div>
         )}

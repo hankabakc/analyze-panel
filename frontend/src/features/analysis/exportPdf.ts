@@ -36,6 +36,10 @@ export async function exportPdf(root: HTMLElement, fileName: string) {
     for (; offset < height; offset += pageH) {
       if (offset > 0) pdf.addPage();
       pdf.addImage(img, "JPEG", MARGIN, MARGIN - offset, width, height);
+      // Kenar boşluklarına taşan kısım beyazla örtülür; yoksa aynı satır iki sayfada görünür
+      pdf.setFillColor(255, 255, 255);
+      pdf.rect(0, 0, PAGE_W, MARGIN, "F");
+      pdf.rect(0, bottom, PAGE_W, MARGIN, "F");
     }
     y = MARGIN + height - (offset - pageH) + GAP;
   }

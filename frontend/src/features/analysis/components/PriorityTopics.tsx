@@ -119,7 +119,7 @@ export function PriorityTopics({ priorityLists, onSelect, hasData = true }: Prio
         </div>
       </div>
 
-      <ol className="space-y-3">
+      <ol className="space-y-3 print:space-y-2">
         {currentTopics.map((t, i) => {
           const oran = Math.round(t.successRate);
           const genislik = (t.totalQuestions / enFazlaSoru) * 100;
@@ -129,7 +129,7 @@ export function PriorityTopics({ priorityLists, onSelect, hasData = true }: Prio
               type="button"
               onClick={() => onSelect?.(t.lessonName, t.topicName)}
               disabled={!onSelect}
-              className="w-full text-left rounded-xl bg-white border border-slate-100 enabled:hover:border-cyan-500 enabled:cursor-pointer transition-colors p-5 flex items-start gap-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2"
+              className="w-full text-left rounded-xl bg-white border border-slate-100 enabled:hover:border-cyan-500 enabled:cursor-pointer transition-colors p-5 print:p-3 flex items-start gap-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2"
              >
               {/* Sıra numarası: liste gerçek bir öncelik sırası olduğu için bilgi taşır */}
               <span
