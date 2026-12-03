@@ -368,7 +368,7 @@ public class AnalysisService {
         List<AnalysisResponse.LessonDto> lessonDtos = cumulativeLessonDtos(studentId);
         AnalysisResponse.TopicTrendDataDto trendData = calculateTopicTrendData(studentId);
         java.util.Set<String> chronicSet = new java.util.HashSet<>(trendData.chronicTopics());
-        String globalFeedback = generateGlobalStrategicSummary(studentId);
+        String globalFeedback = null; // genel özet istemcide ders toplamlarından yapılı gösterilir
         AnalysisResponse.PriorityListsDto priorityLists = TopicPriority.of(lessonDtos, lgsCalculator.getPuanPerNet(), chronicSet);
 
         return new AnalysisResponse(
@@ -633,75 +633,6 @@ public class AnalysisService {
         }
         report.setStatus("REJECTED");
         reportRepository.save(report);
-    }
-
-    /**
-     * generateGlobalStrategicSummary: Onaylanmış tüm raporlardan öğrencinin genel
-     * durumunu özetler.
-     *
-     * <p>Özet doğrudan veritabanındaki sayılardan hesaplanır; dış bir servise
-     * gidilmez. Ders başarı oranları ve en çok yanlış yapılan konular zaten
-     * veride durduğu için önerinin kendisi de veriden çıkar.</p>
-     */
-    @Transactional(readOnly = true)
-    public String generateGlobalStrategicSummary(UUID studentId) {
-        validateAccess(studentId); // IDOR Kontrolü
-
-        @SuppressWarnings("unchecked")
-        List<Object[]> lessonRows = entityManager.createNativeQuery(
-            "SELECT la.lesson_name, SUM(la.correct_count), SUM(la.wrong_count), SUM(la.empty_count) " +
-            "FROM lesson_analyses la JOIN analysis_reports ar ON la.report_id = ar.id " +
-            "WHERE ar.student_id = :sid AND ar.status = 'APPROVED' " +
-            "GROUP BY la.lesson_name")
-            .setParameter("sid", studentId).getResultList();
-
-        if (lessonRows.isEmpty()) return "Henüz onaylanmış bir analiz raporu bulunmuyor.";
-
-        record LessonStat(String name, int correct, int total) {
-            double rate() { return total == 0 ? 0 : correct * 100.0 / total; }
-        }
-        List<LessonStat> stats = new java.util.ArrayList<>();
-        int totalQuestions = 0;
-        int totalCorrect = 0;
-        for (Object[] row : lessonRows) {
-            int correct = toInt(row[1]);
-            int total = correct + toInt(row[2]) + toInt(row[3]);
-            stats.add(new LessonStat((String) row[0], correct, total));
-            totalQuestions += total;
-            totalCorrect += correct;
-        }
-        stats.sort(java.util.Comparator.comparingDouble(LessonStat::rate));
-
-        StringBuilder sb = new StringBuilder();
-        sb.append(String.format("Onaylanmış denemelerde toplam %d soruda %d doğru (%%%.0f genel başarı).%n%n",
-                totalQuestions, totalCorrect, totalQuestions == 0 ? 0 : totalCorrect * 100.0 / totalQuestions));
-
-        LessonStat weakest = stats.get(0);
-        LessonStat strongest = stats.get(stats.size() - 1);
-        sb.append(String.format("En çok desteğe ihtiyaç duyulan ders %s (%%%.0f).%n",
-                weakest.name(), weakest.rate()));
-        if (stats.size() > 1) {
-            sb.append(String.format("En güçlü ders ise %s (%%%.0f).%n", strongest.name(), strongest.rate()));
-        }
-
-        @SuppressWarnings("unchecked")
-        List<Object[]> topicRows = entityManager.createNativeQuery(
-            "SELECT la.lesson_name, td.topic_name, SUM(td.wrong_count) AS yanlis " +
-            "FROM topic_details td " +
-            "JOIN lesson_analyses la ON td.lesson_analysis_id = la.id " +
-            "JOIN analysis_reports ar ON la.report_id = ar.id " +
-            "WHERE ar.student_id = :sid AND ar.status = 'APPROVED' AND td.wrong_count > 0 " +
-            "GROUP BY la.lesson_name, td.topic_name " +
-            "ORDER BY yanlis DESC LIMIT 5")
-            .setParameter("sid", studentId).getResultList();
-
-        if (!topicRows.isEmpty()) {
-            sb.append("\nTekrar edilmesi gereken konular:\n");
-            for (Object[] row : topicRows) {
-                sb.append(String.format("• %s — %s (%d yanlış)%n", row[0], row[1], toInt(row[2])));
-            }
-        }
-        return sb.toString().trim();
     }
 
     private int toInt(Object value) {

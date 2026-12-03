@@ -5,6 +5,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { analysisApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { PriorityTopics } from "@/features/analysis/components/PriorityTopics";
+import { OverallSummary } from "@/features/analysis/components/OverallSummary";
 import { exportPdf, pdfFileName } from "@/features/analysis/exportPdf";
 import { toast } from "sonner";
 import { 
@@ -385,12 +386,7 @@ export default function AnalysisDetail({ embeddedStudentId }: { embeddedStudentI
           </div>
         )}
 
-        {(printing || activeTab === 'PERFORMANCE') && data.globalFeedback && (
-          <Card data-pdf-block className="rounded-xl border border-slate-200 shadow-none bg-white p-6 sm:p-8">
-            <h3 className="text-lg font-semibold tracking-tight text-slate-900">Genel özet</h3>
-            <p className="mt-4 text-slate-700 leading-relaxed whitespace-pre-line">{data.globalFeedback}</p>
-          </Card>
-        )}
+        {(printing || activeTab === 'PERFORMANCE') && <div data-pdf-block><OverallSummary lessons={data.consolidatedResult.lessons} /></div>}
 
         {(printing || activeTab === 'MENTOR') && (
           <div className="space-y-8">
