@@ -157,3 +157,9 @@
   to { transform: scaleX(1); }
 }
 
+/* Yazdırma / PDF: A4, renkler korunur, gölgeler basılmaz (karne sayfası bunu kullanır) */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  html, body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .shadow-sm, .shadow-md { box-shadow: none !important; }
+}

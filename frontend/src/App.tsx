@@ -90,8 +90,8 @@ function AppShell() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <nav className="h-14 bg-white border-b border-slate-200 flex items-center justify-between px-4 sm:px-6 lg:px-10 sticky top-0 z-50">
+    <div className="min-h-screen bg-slate-50 print:bg-white flex flex-col">
+      <nav className="print:hidden h-14 bg-white border-b border-slate-200 flex items-center justify-between px-4 sm:px-6 lg:px-10 sticky top-0 z-50">
         <div className="flex items-center gap-6 lg:gap-10 min-w-0">
           <button type="button" className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500" onClick={() => navigate("/")} aria-label="Panele dön">
             <Logo />
@@ -126,14 +126,14 @@ function AppShell() {
         </div>
       </nav>
 
-      <main className="flex-1 container mx-auto py-6 sm:py-10 lg:py-16 px-4 sm:px-8 lg:px-12 pb-24 lg:pb-16">
+      <main className="flex-1 container mx-auto py-6 sm:py-10 lg:py-16 px-4 sm:px-8 lg:px-12 pb-24 lg:pb-16 print:p-0">
         <Suspense fallback={<PageLoading />}>
           <Outlet />
         </Suspense>
       </main>
 
       {/* Mobil Alt Gezinti Çubuğu (Bottom Navigation Bar / T-048) */}
-      <nav aria-label="Mobil Gezinme" className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 border-t border-slate-200 z-50 px-2 py-1 flex items-center justify-around shadow-sm safe-area-bottom">
+      <nav aria-label="Mobil Gezinme" className="print:hidden lg:hidden fixed bottom-0 inset-x-0 bg-white/95 border-t border-slate-200 z-50 px-2 py-1 flex items-center justify-around shadow-sm safe-area-bottom">
         {navItems.map((item) => {
             const active = location.pathname === item.path;
             return (

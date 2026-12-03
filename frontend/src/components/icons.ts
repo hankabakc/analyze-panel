@@ -9,6 +9,7 @@ export { ArrowUpRight } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
 export { Medal as Award } from "@phosphor-icons/react/dist/csr/Medal";
 export { ChartBar as BarChart3 } from "@phosphor-icons/react/dist/csr/ChartBar";
 export { BookOpen } from "@phosphor-icons/react/dist/csr/BookOpen";
+export { DownloadSimple as Download } from "@phosphor-icons/react/dist/csr/DownloadSimple";
 export { ClipboardText as Brain } from "@phosphor-icons/react/dist/csr/ClipboardText";
 export { Briefcase } from "@phosphor-icons/react/dist/csr/Briefcase";
 export { CalendarBlank as Calendar } from "@phosphor-icons/react/dist/csr/CalendarBlank";

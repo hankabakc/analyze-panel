@@ -88,7 +88,7 @@ export function PriorityTopics({ priorityLists, onSelect, hasData = true }: Prio
           {sortMode === "points" ? "Öncelik: Puan Kaybı" : "Öncelik: Başarı Oranı"}
         </span>
         <div
-          className="flex bg-slate-100 p-1 rounded-xl border border-slate-200"
+          className="print:hidden flex bg-slate-100 p-1 rounded-xl border border-slate-200"
           role="group"
           aria-label="Öncelik sıralama ölçütü"
         >

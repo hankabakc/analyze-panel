@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { flushSync } from "react-dom";
 import { useParams, useNavigate } from "react-router-dom";
 import { analysisApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -13,7 +14,7 @@ import {
   ChevronLeft, 
   CheckCircle2, AlertCircle, Send, Trash2, Milestone, 
   Lightbulb, Compass, Zap, Calendar, BarChart3, TrendingUp, HelpCircle, Layers, Filter,
-  ChevronDown, School, ArrowUpRight, Clock
+  ChevronDown, School, ArrowUpRight, Clock, Download
 } from "@/components/icons";
 import { Card, CardContent } from "@/components/ui/card";
 import type { AnalysisData, ReferenceSchool, TopicDetail } from "@/lib/types";
@@ -37,6 +38,19 @@ export default function AnalysisDetail() {
 
   // OKUL ARAMA VE HEDEF GÜNCELLEME STATE'LERİ
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
+  // Yazdırma/PDF: üç sekme, iki grafik ve tüm dersler açık basılır; grafikler A4 genişliğinde ölçülsün diye sayfa daralır
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const before = () => flushSync(() => setPrinting(true));
+    const after = () => setPrinting(false);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => { window.removeEventListener("beforeprint", before); window.removeEventListener("afterprint", after); };
+  }, []);
+  const downloadPdf = () => {
+    setPrinting(true);
+    setTimeout(() => window.print(), 400); // grafikler yeni genişliği ölçsün
+  };
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<ReferenceSchool[]>([]);
 
@@ -171,11 +185,11 @@ export default function AnalysisDetail() {
   if (!data) return null;
 
   return (
-    <div className="w-full space-y-8 pb-20">
+    <div className={`w-full space-y-8 pb-20 print:pb-0 print:space-y-6 ${printing ? "max-w-[180mm] mx-auto" : ""}`}>
       
       {/* ÜST BAŞLIK */}
       <div className="space-y-4">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 print:hidden">
           <button onClick={() => navigate(-1)} className="tap-44 min-h-[44px] flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900 transition-colors"><ChevronLeft className="h-4 w-4" /> Geri</button>
           {!isCumulative && (user?.role === 'TEACHER' || user?.role === 'MANAGER') && <button onClick={handleDelete} aria-label="Raporu Sil" title="Raporu sil" className="tap-44 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-red-600 rounded-md transition-colors"><Trash2 className="h-4 w-4" /></button>}
         </div>
@@ -183,8 +197,12 @@ export default function AnalysisDetail() {
           <div className="min-w-0">
             <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight truncate">{isCumulative ? "Gelişim dosyası" : data.examTitle}</h2>
             <p className="text-sm text-slate-500 mt-1 truncate">{isCumulative ? "Öğrencinin onaylanmış bütün karneleri, tek yerde" : "Bu karnedeki denemeler"}</p>
+            <p className="hidden print:block text-xs text-slate-500 mt-1">Hazırlanma tarihi: {new Date().toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 print:hidden">
+            {data.status === 'APPROVED' && (
+              <button onClick={downloadPdf} className="tap-44 h-9 px-4 rounded-md border border-slate-300 bg-white text-sm text-slate-700 flex items-center gap-2 hover:bg-slate-50 transition-colors"><Download className="h-4 w-4" /> PDF indir</button>
+            )}
             {user?.role === 'TEACHER' && data.status === 'PENDING_APPROVAL' && (
               <>
                 <button onClick={handleReject} className="tap-44 h-9 px-4 rounded-md border border-slate-300 bg-white text-sm text-slate-700 hover:bg-slate-50 transition-colors">Reddet</button>
@@ -229,24 +247,25 @@ export default function AnalysisDetail() {
         );
       })()}
 
-      <div className="flex items-center gap-6 border-b border-slate-200 overflow-x-auto [scrollbar-width:none]">
+      <div className="print:hidden flex items-center gap-6 border-b border-slate-200 overflow-x-auto [scrollbar-width:none]">
         <button onClick={() => setActiveTab('PERFORMANCE')} className={`tap-44 -mb-px h-11 px-1 border-b-2 text-sm flex items-center gap-2 transition-colors shrink-0 ${activeTab === 'PERFORMANCE' ? 'border-slate-900 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>Performans</button>
         <button onClick={() => setActiveTab('MENTOR')} className={`tap-44 -mb-px h-11 px-1 border-b-2 text-sm flex items-center gap-2 transition-colors shrink-0 ${activeTab === 'MENTOR' ? 'border-slate-900 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>Öncelikler</button>
         <button onClick={() => setActiveTab('TARGET')} className={`tap-44 -mb-px h-11 px-1 border-b-2 text-sm flex items-center gap-2 transition-colors shrink-0 ${activeTab === 'TARGET' ? 'border-slate-900 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>Hedef ve tahmin</button>
       </div>
 
-      <div className="animate-in fade-in slide-in-from-bottom-5 duration-500">
-        {activeTab === 'PERFORMANCE' && (
+      <div className="animate-in fade-in slide-in-from-bottom-5 duration-500 print:animate-none space-y-12 print:space-y-8">
+        {(printing || activeTab === 'PERFORMANCE') && (
           <div className="space-y-12">
-             <Card className="rounded-xl border border-slate-200 shadow-none bg-white p-5 sm:p-10">
-                <div className="flex flex-col md:flex-row items-center justify-between mb-8 sm:mb-10 gap-4 sm:gap-6">
+             {(printing ? (['DATE', 'NET'] as const) : [performanceView]).map(performanceView => (
+             <Card key={performanceView} className="rounded-xl border border-slate-200 shadow-none bg-white p-5 sm:p-10 print:p-5 break-inside-avoid">
+                <div className="flex flex-col md:flex-row items-center justify-between mb-8 sm:mb-10 print:mb-4 gap-4 sm:gap-6">
                    <h4 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight flex items-center gap-2 sm:gap-3"><BarChart3 className="h-5 w-5 sm:h-6 sm:w-6 text-blue-500" /> {performanceView === 'NET' ? 'Derslere göre doğru ve yanlış' : 'Toplam net, deneme sırasıyla'}</h4>
-                   <div className="flex bg-slate-100 p-1 rounded-lg">
+                   <div className="print:hidden flex bg-slate-100 p-1 rounded-lg">
                       <button onClick={() => setPerformanceView('DATE')} className={`tap-44 px-3 py-1.5 rounded-md text-sm flex items-center gap-2 transition-colors ${performanceView === 'DATE' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}><Calendar className="h-3.5 w-3.5" /> Tarihe göre</button>
                       <button onClick={() => setPerformanceView('NET')} className={`tap-44 px-3 py-1.5 rounded-md text-sm flex items-center gap-2 transition-colors ${performanceView === 'NET' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}><TrendingUp className="h-3.5 w-3.5" /> Derslere göre</button>
                    </div>
                 </div>
-                <div className="h-[350px] sm:h-[400px] w-full">
+                <div className="h-[350px] sm:h-[400px] print:h-[260px] w-full">
                    <ResponsiveContainer width="100%" height="100%">
                       {performanceView === 'NET' ? (
                         <BarChart data={getFilteredLessons()}>
@@ -261,6 +280,7 @@ export default function AnalysisDetail() {
                    </ResponsiveContainer>
                 </div>
              </Card>
+             ))}
              <div className="space-y-6">
                 <h3 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight ml-2 sm:ml-4 flex items-center gap-2 sm:gap-3"><Milestone className="h-5 w-5 sm:h-6 sm:w-6 text-blue-500" /> Sınav Tarihçesi</h3>
                 <Card className="rounded-xl border border-slate-200 shadow-none bg-white overflow-hidden">
@@ -291,14 +311,14 @@ export default function AnalysisDetail() {
           </div>
         )}
 
-        {activeTab === 'PERFORMANCE' && isCumulative && <div className="mt-8"><TopicTrendSection data={data} /></div>}
+        {(printing || activeTab === 'PERFORMANCE') && isCumulative && <div><TopicTrendSection data={data} /></div>}
 
-        {activeTab === 'MENTOR' && (
+        {(printing || activeTab === 'MENTOR') && (
           <div className="space-y-8">
              {/* T-039A: Filtre düğmesi panelden ayrıldı. Önce Stratejik Öncelik kartının içindeydi;
                  panel türetilemeyip gizlendiğinde öğretmen filtreyi de kaybediyordu. Artık panelin
                  görünürlüğünden bağımsız, her durumda kullanılabilir. */}
-             <div className="flex justify-end">
+             <div className="flex justify-end print:hidden">
                <button onClick={() => setShowOnlyProblems(!showOnlyProblems)} className={`tap-44 h-9 px-4 rounded-md text-sm flex items-center gap-2 transition-colors border ${showOnlyProblems ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}><Filter className="h-4 w-4" />{showOnlyProblems ? 'Tüm konuları göster' : 'Yalnızca sorunlu konular'}</button>
              </div>
 
@@ -318,7 +338,7 @@ export default function AnalysisDetail() {
 
              {/* ÖĞRETMEN ÖZEL AKSİYON PLANI (SADECE ÖĞRETMEN/MANAGER GÖRÜR) */}
              {(user?.role === 'TEACHER' || user?.role === 'MANAGER') && data.teacherActionPlan && (
-               <Card className="rounded-xl border border-slate-200 shadow-none bg-white p-5 sm:p-6 space-y-4">
+               <Card className="print:hidden rounded-xl border border-slate-200 shadow-none bg-white p-5 sm:p-6 space-y-4">
                   <div className="flex items-center gap-3">
                      <div className="w-9 h-9 bg-slate-100 text-slate-600 rounded-md flex items-center justify-center shrink-0"><Zap className="h-4 w-4" /></div>
                      <div className="min-w-0">
@@ -331,8 +351,8 @@ export default function AnalysisDetail() {
                </Card>
              )}
 
-             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-                <Card className="rounded-xl border border-slate-200 shadow-none bg-white p-6 sm:p-10 space-y-7 lg:sticky lg:top-8">
+             <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-1 gap-8 items-start">
+                <Card className="rounded-xl border border-slate-200 shadow-none bg-white p-6 sm:p-10 space-y-7 lg:sticky lg:top-8 print:static break-inside-avoid">
                   <div className="space-y-1">
                     <h4 className="font-semibold text-sm tracking-normal text-slate-900">Önce Şu Konular</h4>
                     <p className="text-xs font-medium text-slate-400 leading-relaxed">
@@ -345,7 +365,7 @@ export default function AnalysisDetail() {
                    {data.consolidatedResult.lessons.map(lesson => {
                       const { groups, standalone } = getGroupedTopics(lesson.topics);
                       if (showOnlyProblems && Object.keys(groups).length === 0 && standalone.length === 0) return null;
-                      const isExpanded = expandedLessons.includes(lesson.id);
+                      const isExpanded = printing || expandedLessons.includes(lesson.id);
                       return (<Card key={lesson.id} className="rounded-xl border-0 shadow-sm bg-white overflow-hidden"><div onClick={() => toggleLesson(lesson.id)} className="bg-slate-50 px-6 sm:px-8 py-5 sm:py-6 flex justify-between items-center cursor-pointer hover:bg-slate-100 transition-colors border-b border-slate-100 group"><div className="flex items-center gap-3 sm:gap-4"><div className={`p-2 rounded-xl transition-all ${isExpanded ? 'bg-blue-600 text-white rotate-180' : 'bg-white text-slate-400 group-hover:bg-blue-50'}`}><ChevronDown className="h-5 w-5" /></div><span className="font-semibold text-xs tracking-normal text-slate-700">{lesson.lessonName}</span></div><span className="text-xs font-semibold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg">%{lesson.successRate} Başarı</span></div>{isExpanded && (<CardContent className="p-5 sm:p-8 space-y-6 animate-in slide-in-from-top-2 duration-300">{Object.keys(groups).map(mainTitle => (<div key={mainTitle} className="space-y-3"><div className="flex items-center gap-3 px-2"><Layers className="h-4 w-4 text-slate-400" /><span className="font-semibold text-xs tracking-normal text-slate-900">{mainTitle}</span></div><div className="space-y-2 border-l-2 border-slate-100 ml-4 pl-4">{groups[mainTitle].map(topic => { const ui = getStatusUI(topic); const isHigh = highlightedTopicId === topic.id; return (<div key={topic.id} ref={el => { scrollRefs.current[topic.id] = el; }} className={`flex items-center justify-between group p-3 rounded-xl transition-all duration-700 ${isHigh ? 'bg-yellow-400/40 scale-105 shadow-[0_0_30px_rgba(250,204,21,0.6)] border-2 border-yellow-400 z-20' : 'hover:bg-slate-50'}`}><div className="flex items-center gap-3"><div className={`${ui.color} ${ui.bg} p-1.5 rounded-lg shadow-sm`}>{ui.icon}</div><span className={`font-medium text-xs ${isHigh ? 'text-slate-900' : 'text-slate-600'}`}>{topic.topicName.split(" - ").pop()}</span></div><div className="text-xs font-semibold text-slate-400">SS: {topic.totalQuestions || '--'} | D: {topic.correctCount || 0}</div></div>); })}</div></div>))}{standalone.length > 0 && (<div className="space-y-2 pt-4 border-t border-slate-50">{standalone.map(topic => { const ui = getStatusUI(topic); const isHigh = highlightedTopicId === topic.id; return (<div key={topic.id} ref={el => { scrollRefs.current[topic.id] = el; }} className={`flex items-center justify-between group p-3 rounded-xl transition-all duration-700 ${isHigh ? 'bg-yellow-400/40 scale-105 shadow-[0_0_30px_rgba(250,204,21,0.6)] border-2 border-yellow-400 z-20' : 'hover:bg-slate-50'}`}><div className="flex items-center gap-3"><div className={`${ui.color} ${ui.bg} p-1.5 rounded-lg shadow-sm`}>{ui.icon}</div><span className={`font-medium text-xs ${isHigh ? 'text-slate-900' : 'text-slate-600'}`}>{topic.topicName}</span></div><div className="text-xs font-semibold text-slate-400">SS: {topic.totalQuestions || '--'} | D: {topic.correctCount || 0}</div></div>); })}</div>)}</CardContent>)}</Card>);
                    })}
                 </div>
@@ -353,10 +373,10 @@ export default function AnalysisDetail() {
           </div>
         )}
 
-        {activeTab === 'TARGET' && (
-          <div className="space-y-12">
+        {(printing || activeTab === 'TARGET') && (
+          <div className={`space-y-12 ${data.targetComparison ? "" : "print:hidden"}`}>
              {/* OKUL SEÇME MODALI */}
-             {isSearchModalOpen && (
+             {isSearchModalOpen && !printing && (
                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 animate-in fade-in duration-300">
                   <Card className="w-full max-w-2xl rounded-xl sm:rounded-xl border-0 shadow-sm bg-white overflow-hidden">
                      <div className="p-6 sm:p-10 space-y-6 sm:space-y-8">
@@ -386,7 +406,7 @@ export default function AnalysisDetail() {
                </div>
              )}
 
-             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+             <div className="grid grid-cols-1 lg:grid-cols-3 print:grid-cols-3 gap-8 print:gap-4 break-inside-avoid">
                 {/* HEDEF OKUL KARTI */}
                 <Card
                   onClick={() => user?.role === 'STUDENT' && setIsSearchModalOpen(true)}
@@ -397,7 +417,7 @@ export default function AnalysisDetail() {
                       <School className="h-5 w-5 text-slate-400 shrink-0" />
                       <h3 className="text-sm text-slate-500">Hedef okul</h3>
                     </div>
-                    {user?.role === 'STUDENT' && <span className="tap-44 inline-flex items-center text-sm text-slate-600 border border-slate-300 rounded-md px-3 h-8">Hedefi değiştir</span>}
+                    {user?.role === 'STUDENT' && <span className="print:hidden tap-44 inline-flex items-center text-sm text-slate-600 border border-slate-300 rounded-md px-3 h-8">Hedefi değiştir</span>}
                   </div>
                   <h2 className="mt-3 text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 truncate">{data.targetComparison?.schoolName || data.targetSchoolName || "Hedef belirlenmedi"}</h2>
                   {data.targetComparison && (
